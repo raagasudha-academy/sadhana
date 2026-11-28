@@ -235,6 +235,7 @@ export function makeSwaraMitraOutbox(db: DB, now = () => new Date().toISOString(
           institution: row.institutionId,
           classId: row.classId,
           className: row.className || row.classId,
+          resourceId: row.resourceId,
           title: row.title,
           message: row.message,
           createdAt: row.createdAt,

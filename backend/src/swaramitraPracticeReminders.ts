@@ -1,0 +1,471 @@
+/** Per-class scheduled practice reminders for Sadhana learners. */
+import { createHash } from 'node:crypto';
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import {
+  DynamoDBDocumentClient,
+  GetCommand,
+  PutCommand,
+  QueryCommand,
+  ScanCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb';
+import { entityTable } from './entityTables.mjs';
+import type { InstitutionId } from './model.ts';
+import type { DB } from './finalScheduleSessionAdmin.ts';
+import { finalSwaraMitraPreferences } from './finalSwaraMitraPreferences.ts';
+import { swaraMitraOutbox } from './swaramitraOutbox.ts';
+
+const TIME_ZONE = 'Europe/London';
+const DAY_MS = 24 * 60 * 60 * 1000;
+const reminderId = (institution: InstitutionId, classId: string) => `${institution}#${classId}`;
+const validTime = (value: unknown): value is string =>
+  typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+
+function localParts(date: Date) {
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: TIME_ZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(date);
+  const get = (type: string) => Number(parts.find((part) => part.type === type)?.value);
+  return {
+    year: get('year'),
+    month: get('month'),
+    day: get('day'),
+    hour: get('hour'),
+    minute: get('minute'),
+  };
+}
+
+function offsetAt(instant: number) {
+  const local = localParts(new Date(instant));
+  return Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute) - instant;
+}
+
+/** Return the next matching wall-clock time in Europe/London, including DST changes. */
+export function nextPracticeReminderRunAt(from: Date, daysOfWeek: number[], time: string): string {
+  if (
+    !validTime(time) ||
+    !daysOfWeek.length ||
+    daysOfWeek.some((day) => !Number.isInteger(day) || day < 0 || day > 6)
+  )
+    throw new Error('Invalid practice reminder schedule.');
+  const [hour, minute] = time.split(':').map(Number);
+  const current = localParts(from);
+  const currentLocalDate = new Date(Date.UTC(current.year, current.month - 1, current.day));
+  const candidates: number[] = [];
+  for (let offset = 0; offset <= 7; offset++) {
+    const dayDate = new Date(currentLocalDate.getTime() + offset * DAY_MS);
+    if (!daysOfWeek.includes(dayDate.getUTCDay())) continue;
+    const wallClockAsUtc = Date.UTC(
+      dayDate.getUTCFullYear(),
+      dayDate.getUTCMonth(),
+      dayDate.getUTCDate(),
+      hour,
+      minute,
+    );
+    let candidate = wallClockAsUtc - offsetAt(wallClockAsUtc);
+    candidate = wallClockAsUtc - offsetAt(candidate);
+    const actual = localParts(new Date(candidate));
+    // A wall time skipped at the spring DST boundary advances to the next valid minute.
+    if (
+      actual.year !== dayDate.getUTCFullYear() ||
+      actual.month !== dayDate.getUTCMonth() + 1 ||
+      actual.day !== dayDate.getUTCDate()
+    )
+      continue;
+    if (actual.hour !== hour || actual.minute !== minute) {
+      for (let step = 1; step <= 60; step++) {
+        candidate += 60_000;
+        const adjusted = localParts(new Date(candidate));
+        if (adjusted.hour === hour && adjusted.minute === minute) break;
+      }
+    }
+    if (candidate > from.getTime()) candidates.push(candidate);
+  }
+  if (!candidates.length) throw new Error('Unable to calculate the next practice reminder time.');
+  return new Date(Math.min(...candidates)).toISOString();
+}
+
+type Reminder = {
+  reminderId: string;
+  institution: InstitutionId;
+  classId: string;
+  className: string;
+  enabled: boolean;
+  daysOfWeek: number[];
+  time: string;
+  sendWhatsApp: boolean;
+  message: string;
+  nextRunAt?: string;
+  updatedAt: string;
+  updatedBy: string;
+  version: number;
+};
+
+const tableName = () => process.env.SWARAMITRA_PRACTICE_REMINDERS_TABLE || '';
+const cleanReminder = (row: Record<string, any>) => ({
+  reminderId: row.reminderId,
+  institution: row.institution,
+  classId: row.classId,
+  className: row.className,
+  enabled: row.enabled === true,
+  daysOfWeek: Array.isArray(row.daysOfWeek) ? row.daysOfWeek : [],
+  time: row.time || '18:00',
+  sendWhatsApp: row.sendWhatsApp === true,
+  message: row.message || '',
+  nextRunAt: row.nextRunAt,
+  updatedAt: row.updatedAt,
+  version: row.version || 1,
+});
+
+export function makeSwaraMitraPracticeReminderConfig(db: DB, now = () => new Date()) {
+  const requireTable = () => {
+    const value = tableName();
+    if (!value) throw new Error('Practice reminders are not configured.');
+    return value;
+  };
+  return {
+    async list(institution: InstitutionId) {
+      const result = await db.send(
+        new ScanCommand({ TableName: requireTable(), ConsistentRead: true, Limit: 1000 }),
+      );
+      return (result.Items || [])
+        .filter((row: any) => row.institution === institution)
+        .map(cleanReminder);
+    },
+    async save(
+      input: Omit<
+        Reminder,
+        | 'reminderId'
+        | 'institution'
+        | 'className'
+        | 'nextRunAt'
+        | 'updatedAt'
+        | 'updatedBy'
+        | 'version'
+      > & {
+        institution: InstitutionId;
+        classId: string;
+        className: string;
+        actor: string;
+        expectedVersion?: number;
+      },
+    ) {
+      const timestamp = now();
+      const id = reminderId(input.institution, input.classId);
+      const previous = await db.send(
+        new GetCommand({
+          TableName: requireTable(),
+          Key: { reminderId: id },
+          ConsistentRead: true,
+        }),
+      );
+      const version = Number(previous.Item?.version || 0);
+      if (input.expectedVersion !== undefined && input.expectedVersion !== version)
+        throw Object.assign(
+          new Error('Practice reminder settings changed. Refresh and try again.'),
+          { status: 409 },
+        );
+      const nextRunAt = input.enabled
+        ? nextPracticeReminderRunAt(timestamp, input.daysOfWeek, input.time)
+        : undefined;
+      const item: Reminder = {
+        reminderId: id,
+        institution: input.institution,
+        classId: input.classId,
+        className: input.className,
+        enabled: input.enabled,
+        daysOfWeek: input.daysOfWeek,
+        time: input.time,
+        sendWhatsApp: input.sendWhatsApp,
+        message: input.message,
+        ...(nextRunAt ? ({ nextRunAt, GSI1PK: 'enabled', GSI1SK: nextRunAt } as any) : {}),
+        updatedAt: timestamp.toISOString(),
+        updatedBy: input.actor,
+        version: version + 1,
+      };
+      try {
+        await db.send(
+          new PutCommand({
+            TableName: requireTable(),
+            Item: item,
+            ...(version === 0
+              ? { ConditionExpression: 'attribute_not_exists(reminderId)' }
+              : {
+                  ConditionExpression: '#version=:version',
+                  ExpressionAttributeNames: { '#version': 'version' },
+                  ExpressionAttributeValues: { ':version': version },
+                }),
+          }),
+        );
+      } catch (error: any) {
+        if (error?.name === 'ConditionalCheckFailedException')
+          throw Object.assign(
+            new Error('Practice reminder settings changed. Refresh and try again.'),
+            { status: 409 },
+          );
+        throw error;
+      }
+      return cleanReminder(item);
+    },
+  };
+}
+
+export async function swaraMitraPracticeReminderRoute(
+  context: any,
+  deps: any,
+  access: any,
+  env = process.env,
+) {
+  if (env.SADHANA_ENTITY_TABLE_SET !== 'final') return undefined;
+  const { parts, method, query = {}, claims, event = {} } = context;
+  if (
+    parts?.[0] !== 'integrations' ||
+    parts?.[1] !== 'swaramitra' ||
+    parts?.[2] !== 'practice-reminders'
+  )
+    return undefined;
+  if (!claims?.sub) return { status: 401, body: { error: 'Sign in to Sadhana.' } };
+  const institution = query.institution ?? context.inst;
+  if (institution !== 'raaga' && institution !== 'sruti')
+    return { status: 400, body: { error: 'Choose a valid institution.' } };
+  access.view(claims, institution);
+  if (!access.permittedInstitutions(claims).includes(institution))
+    return { status: 403, body: { error: 'Academy administrator required.' } };
+  if (method === 'GET' && parts.length === 3)
+    return { status: 200, body: { records: await deps.config.list(institution) } };
+  if (method !== 'PUT' || parts.length !== 3) return undefined;
+  let data: any;
+  try {
+    data = event.body
+      ? JSON.parse(
+          event.isBase64Encoded ? Buffer.from(event.body, 'base64').toString('utf8') : event.body,
+        )
+      : {};
+  } catch {
+    return { status: 400, body: { error: 'Invalid JSON.' } };
+  }
+  const fields = [
+    'classId',
+    'enabled',
+    'daysOfWeek',
+    'time',
+    'sendWhatsApp',
+    'message',
+    'expectedVersion',
+  ];
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    Array.isArray(data) ||
+    Object.keys(data).some((key) => !fields.includes(key))
+  )
+    return { status: 400, body: { error: 'Invalid practice reminder settings.' } };
+  if (
+    typeof data.classId !== 'string' ||
+    !/^[A-Za-z0-9_-]{4,150}$/.test(data.classId) ||
+    typeof data.enabled !== 'boolean' ||
+    typeof data.sendWhatsApp !== 'boolean' ||
+    !Array.isArray(data.daysOfWeek) ||
+    data.daysOfWeek.some(
+      (day: unknown) => !Number.isInteger(day) || Number(day) < 0 || Number(day) > 6,
+    ) ||
+    new Set(data.daysOfWeek).size !== data.daysOfWeek.length ||
+    !validTime(data.time) ||
+    typeof data.message !== 'string' ||
+    data.message.length > 500 ||
+    (data.expectedVersion !== undefined &&
+      (!Number.isSafeInteger(data.expectedVersion) || data.expectedVersion < 0)) ||
+    (data.enabled && !data.daysOfWeek.length)
+  )
+    return {
+      status: 400,
+      body: { error: 'Choose at least one day, a valid time, and a short message.' },
+    };
+  if (data.sendWhatsApp && env.SADHANA_SWARAMITRA_WHATSAPP !== 'enabled')
+    return { status: 503, body: { error: 'WhatsApp delivery is disabled for this environment.' } };
+  const classes = await deps.directory('classes', institution, claims);
+  const target = (classes?.records || []).find(
+    (row: any) =>
+      row.id === data.classId && row.archived !== true && row.lifecycleStatus !== 'archived',
+  );
+  if (!target) return { status: 404, body: { error: 'Active class not found.' } };
+  const result = await deps.config.save({
+    institution,
+    classId: data.classId,
+    className: String(target.name || target.className || 'Class'),
+    enabled: data.enabled,
+    daysOfWeek: data.daysOfWeek,
+    time: data.time,
+    sendWhatsApp: data.sendWhatsApp,
+    message: data.message.trim(),
+    actor: claims.sub,
+    expectedVersion: data.expectedVersion,
+  });
+  return { status: 200, body: { record: result } };
+}
+
+export function makeSwaraMitraPracticeReminderRunner(
+  db: DB,
+  dependencies: any,
+  now = () => new Date(),
+) {
+  return async (limit = 40) => {
+    const current = now();
+    const query = await db.send(
+      new QueryCommand({
+        TableName: tableName(),
+        IndexName: 'DueReminders',
+        KeyConditionExpression: 'GSI1PK=:enabled AND GSI1SK<=:now',
+        ExpressionAttributeValues: { ':enabled': 'enabled', ':now': current.toISOString() },
+        Limit: limit,
+        ScanIndexForward: true,
+      }),
+    );
+    let completed = 0;
+    for (const row of query.Items || []) {
+      if (row.enabled !== true || !['raaga', 'sruti'].includes(row.institution) || !row.nextRunAt)
+        continue;
+      const slot = row.nextRunAt as string;
+      const enrolments: any[] = [];
+      let cursor: Record<string, any> | undefined;
+      do {
+        const active = await db.send(
+          new QueryCommand({
+            TableName: entityTable('enrolments'),
+            IndexName: 'ClassEnrolmentsIndex',
+            KeyConditionExpression: 'classId=:classId',
+            ExpressionAttributeValues: { ':classId': row.classId },
+            Limit: 200,
+            ExclusiveStartKey: cursor,
+          }),
+        );
+        enrolments.push(...(active.Items || []));
+        cursor = active.LastEvaluatedKey;
+        if (enrolments.length > 2000)
+          throw new Error('Practice reminder class roster exceeds the safe limit.');
+      } while (cursor);
+      const today = new Intl.DateTimeFormat('en-CA', {
+        timeZone: TIME_ZONE,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+      }).format(current);
+      const studentIds = [
+        ...new Set(
+          enrolments
+            .filter(
+              (entry: any) =>
+                entry.institutionId === row.institution &&
+                entry.status === 'active' &&
+                entry.archived !== true &&
+                (!entry.startDate || entry.startDate <= today) &&
+                (!entry.endDate || entry.endDate >= today),
+            )
+            .map((entry: any) => entry.studentId)
+            .filter((id: any) => typeof id === 'string'),
+        ),
+      ];
+      const recipients = await dependencies.preferences.list(row.institution, studentIds);
+      const requestId = createHash('sha256')
+        .update(`practice-reminder\n${row.reminderId}\n${slot}`)
+        .digest('hex');
+      for (const studentId of studentIds) {
+        const notificationId = `NOTIFICATION-${createHash('sha256').update(`${row.reminderId}\n${slot}\n${studentId}`).digest('hex')}`;
+        try {
+          await db.send(
+            new PutCommand({
+              TableName: entityTable('notifications'),
+              Item: {
+                notificationId,
+                recordType: 'learner-activity',
+                institutionId: row.institution,
+                recipientPersonId: studentId,
+                title: 'Practice reminder',
+                detail: `A friendly reminder from ${row.className}. Open Sadhana to log your practice.`,
+                category: 'Practice',
+                resourceId: `practice:${row.classId}`,
+                createdAt: slot,
+                read: false,
+              },
+              ConditionExpression: 'attribute_not_exists(notificationId)',
+            }),
+          );
+        } catch (error: any) {
+          if (error?.name !== 'ConditionalCheckFailedException') throw error;
+        }
+      }
+      const eligible = recipients
+        .filter((record: any) => record.whatsappAllowed === true && record.whatsappReady === true)
+        .map((record: any) => record.studentId);
+      if (row.sendWhatsApp === true && envWhatsappEnabled() && eligible.length) {
+        await dependencies.outbox.enqueue({
+          institution: row.institution,
+          classId: row.classId,
+          className: row.className,
+          studentIds: eligible,
+          resourceId: `practice:${row.classId}`,
+          title: 'Practice reminder',
+          message:
+            row.message ||
+            `A friendly reminder from ${row.className}: take a little time to practise today. Open Sadhana to log your practice.`,
+          requestId,
+        });
+      }
+      const next = nextPracticeReminderRunAt(current, row.daysOfWeek, row.time);
+      try {
+        await db.send(
+          new UpdateCommand({
+            TableName: tableName(),
+            Key: { reminderId: row.reminderId },
+            UpdateExpression:
+              'SET nextRunAt=:next, GSI1SK=:next, lastSentAt=:sent, updatedAt=:sent ADD version :one',
+            ConditionExpression: 'enabled=:enabled AND nextRunAt=:slot',
+            ExpressionAttributeValues: {
+              ':next': next,
+              ':sent': current.toISOString(),
+              ':enabled': true,
+              ':slot': slot,
+              ':one': 1,
+            },
+          }),
+        );
+        completed++;
+      } catch (error: any) {
+        if (error?.name !== 'ConditionalCheckFailedException') throw error;
+      }
+    }
+    return { due: (query.Items || []).length, completed };
+  };
+}
+
+const envWhatsappEnabled = () => process.env.SADHANA_SWARAMITRA_WHATSAPP === 'enabled';
+let config: ReturnType<typeof makeSwaraMitraPracticeReminderConfig> | undefined;
+export function swaraMitraPracticeReminderConfig() {
+  return (config ??= makeSwaraMitraPracticeReminderConfig(
+    DynamoDBDocumentClient.from(
+      new DynamoDBClient({ region: process.env.AWS_REGION || 'us-east-1' }),
+      { marshallOptions: { removeUndefinedValues: true } },
+    ),
+  ));
+}
+export function runSwaraMitraPracticeReminders() {
+  if (
+    process.env.SADHANA_ENTITY_TABLE_SET !== 'final' ||
+    process.env.SADHANA_ENTITY_FINAL_ACK !== 'enabled'
+  )
+    throw new Error('Practice reminder worker requires acknowledged canonical tables.');
+  const db = DynamoDBDocumentClient.from(
+    new DynamoDBClient({ region: process.env.AWS_REGION || 'us-east-1' }),
+    { marshallOptions: { removeUndefinedValues: true } },
+  );
+  return makeSwaraMitraPracticeReminderRunner(db, {
+    preferences: finalSwaraMitraPreferences(),
+    outbox: swaraMitraOutbox(),
+  })();
+}

@@ -14,9 +14,11 @@ import {
 import { institutions } from '../institutions';
 import { getEnrolmentStatus } from '../registry';
 import { dayLabel, displayTime, pct, Pill, PageHeader, EmptyState } from './appShared';
+import { PracticeReminderSettings } from './PracticeReminderSettings';
 
 export function CommsPage({ workspace, cloud }: any) {
   const [history, setHistory] = useState<any[]>([]);
+  const [scheduleRecords, setScheduleRecords] = useState<any[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyLoaded, setHistoryLoaded] = useState(false);
   const [historyError, setHistoryError] = useState('');
@@ -43,11 +45,19 @@ export function CommsPage({ workspace, cloud }: any) {
     setHistoryLoading(true);
     setHistoryError('');
     try {
-      const results = await Promise.all(
-        historyInstitutions.map((institution: any) =>
-          cloud.api.listSwaraMitraNotificationHistory(institution, 20),
+      const [results, schedules] = await Promise.all([
+        Promise.all(
+          historyInstitutions.map((institution: any) =>
+            cloud.api.listSwaraMitraNotificationHistory(institution, 20),
+          ),
         ),
-      );
+        Promise.all(
+          historyInstitutions.map((institution: any) =>
+            cloud.api.listSchedule(institution).catch(() => ({ records: [] })),
+          ),
+        ),
+      ]);
+      setScheduleRecords(schedules.flatMap((result: any) => result.records || []));
       setHistory(
         results
           .flatMap((result: any) => result.records || [])
@@ -97,6 +107,27 @@ export function CommsPage({ workspace, cloud }: any) {
 
   function academyLabel(institution: string) {
     return institution === 'sruti' ? 'Śruti' : 'Raaga Sudha';
+  }
+
+  function historyClassDetails(item: any) {
+    const session = scheduleRecords.find(
+      (record) => record.id === item.resourceId && record.recordType === 'class-session',
+    );
+    const classId = session?.classId || item.classId;
+    const master = scheduleRecords.find(
+      (record) => record.id === classId && record.recordType === 'class',
+    );
+    const storedName = String(item.className || '');
+    const nameLooksLikeId = /^(?:CLASS|CLASS-SESSION)-[A-Za-z0-9-]+$/i.test(storedName);
+    const name = master?.name || session?.name || (nameLooksLikeId ? '' : storedName) || 'Class';
+    const rawDate = session?.date || session?.localDate;
+    const sessionDate = rawDate
+      ? new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Europe/London',
+          dateStyle: 'medium',
+        }).format(new Date(`${rawDate}T12:00:00`))
+      : '';
+    return { name, sessionDate };
   }
 
   function timeLabel(timestamp: string) {
@@ -228,7 +259,7 @@ export function CommsPage({ workspace, cloud }: any) {
             <table className="swara-history-table">
               <thead>
                 <tr>
-                  <th scope="col">Class / academy</th>
+                  <th scope="col">Class / session</th>
                   <th scope="col">Message sent</th>
                   <th scope="col">Result</th>
                   <th scope="col">Status</th>
@@ -236,53 +267,59 @@ export function CommsPage({ workspace, cloud }: any) {
                 </tr>
               </thead>
               <tbody>
-                {visibleHistory.map((item) => (
-                  <tr key={`${item.institution}:${item.requestId}`}>
-                    <td>
-                      <strong className="swara-history-class">
-                        {item.className || item.classId}
-                      </strong>
-                      <span className="swara-history-academy">
-                        {academyLabel(item.institution)}
-                      </span>
-                    </td>
-                    <td className="swara-history-message">{item.message}</td>
-                    <td className="swara-history-result">
-                      <span>
-                        <b>{item.sentCount}</b> sent
-                      </span>
-                      {item.failedCount > 0 && (
-                        <span>
-                          <b>{item.failedCount}</b> failed
+                {visibleHistory.map((item) => {
+                  const details = historyClassDetails(item);
+                  return (
+                    <tr key={`${item.institution}:${item.requestId}`}>
+                      <td>
+                        <strong className="swara-history-class">{details.name}</strong>
+                        {details.sessionDate && (
+                          <span className="swara-history-session-date">
+                            Session · {details.sessionDate}
+                          </span>
+                        )}
+                        <span className="swara-history-academy">
+                          {academyLabel(item.institution)}
                         </span>
-                      )}
-                      {item.queuedCount > 0 && (
+                      </td>
+                      <td className="swara-history-message">{item.message}</td>
+                      <td className="swara-history-result">
                         <span>
-                          <b>{item.queuedCount}</b> queued
+                          <b>{item.sentCount}</b> sent
                         </span>
-                      )}
-                      {item.sendingCount > 0 && (
+                        {item.failedCount > 0 && (
+                          <span>
+                            <b>{item.failedCount}</b> failed
+                          </span>
+                        )}
+                        {item.queuedCount > 0 && (
+                          <span>
+                            <b>{item.queuedCount}</b> queued
+                          </span>
+                        )}
+                        {item.sendingCount > 0 && (
+                          <span>
+                            <b>{item.sendingCount}</b> sending
+                          </span>
+                        )}
+                        {item.notSentCount > 0 && (
+                          <span>
+                            <b>{item.notSentCount}</b> not sent
+                          </span>
+                        )}
                         <span>
-                          <b>{item.sendingCount}</b> sending
+                          <b>{item.recipientCount}</b> eligible
                         </span>
-                      )}
-                      {item.notSentCount > 0 && (
-                        <span>
-                          <b>{item.notSentCount}</b> not sent
-                        </span>
-                      )}
-                      <span>
-                        <b>{item.recipientCount}</b> eligible
-                      </span>
-                    </td>
-                    <td>
-                      <Pill tone={statusTone(item.status)}>{statusLabel(item.status)}</Pill>
-                    </td>
-                    <td className="swara-history-time">
-                      {timeLabel(item.updatedAt || item.createdAt)}
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td>
+                        <Pill tone={statusTone(item.status)}>{statusLabel(item.status)}</Pill>
+                      </td>
+                      <td className="swara-history-time">
+                        {timeLabel(item.updatedAt || item.createdAt)}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -300,9 +337,14 @@ export function CommsPage({ workspace, cloud }: any) {
     </>
   );
 }
-export function SettingsPage({ workspace }: any) {
+export function SettingsPage({ workspace, cloud, availableInstitutions }: any) {
+  const reminderInstitutions =
+    workspace === 'combined'
+      ? (availableInstitutions || []).filter((id: string) => id === 'raaga' || id === 'sruti')
+      : workspace === 'raaga' || workspace === 'sruti'
+        ? [workspace]
+        : [];
   const sections = [
-    { title: 'Practice reminders', text: '7:00 PM UK default; individual overrides preserved.' },
     {
       title: 'Practice alerts',
       text: 'Low practice below 50%; missing submissions 2 expected days.',
@@ -320,8 +362,9 @@ export function SettingsPage({ workspace }: any) {
       <PageHeader
         kicker="INSTITUTION SETTINGS"
         title={`${institutions[workspace].name} settings`}
-        description="Agreed defaults, for reference in this frontend preview."
+        description="Manage academy settings and class reminder schedules."
       />
+      <PracticeReminderSettings cloud={cloud} institutions={reminderInstitutions} />
       <div className="settings-grid">
         {sections.map((s) => (
           <section className="surface setting-card" key={s.title}>
@@ -334,8 +377,8 @@ export function SettingsPage({ workspace }: any) {
         ))}
       </div>
       <div className="info-inline">
-        <Info size={17} /> These are descriptive placeholders. Editing and saving settings will be
-        added after a secure backend is connected.
+        <Info size={17} /> Practice reminder schedules are saved in Sadhana. Other settings shown
+        here are reference defaults for now.
       </div>
     </>
   );

@@ -1447,7 +1447,11 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                       />
                     )
                   ) : (
-                    <SettingsPage workspace={currentWorkspace} />
+                    <SettingsPage
+                      workspace={currentWorkspace}
+                      cloud={cloud}
+                      availableInstitutions={availableInstitutions}
+                    />
                   )}
                 </>
               )}

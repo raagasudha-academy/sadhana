@@ -203,6 +203,39 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         institution,
         params: { classId },
       }),
+    listSwaraMitraPracticeReminders: (institution: InstitutionId) =>
+      request<{
+        records: Array<{
+          reminderId: string;
+          institution: InstitutionId;
+          classId: string;
+          className: string;
+          enabled: boolean;
+          daysOfWeek: number[];
+          time: string;
+          sendWhatsApp: boolean;
+          message: string;
+          nextRunAt?: string;
+          updatedAt: string;
+          version: number;
+        }>;
+      }>('GET', '/integrations/swaramitra/practice-reminders', { institution }),
+    saveSwaraMitraPracticeReminder: (
+      institution: InstitutionId,
+      data: {
+        classId: string;
+        enabled: boolean;
+        daysOfWeek: number[];
+        time: string;
+        sendWhatsApp: boolean;
+        message: string;
+        expectedVersion?: number;
+      },
+    ) =>
+      request<{ record: any }>('PUT', '/integrations/swaramitra/practice-reminders', {
+        institution,
+        body: data,
+      }),
     listSwaraMitraNotificationHistory: (institution: InstitutionId, limit = 20) =>
       request<{
         records: Array<{
@@ -210,6 +243,7 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
           institution: InstitutionId;
           classId: string;
           className: string;
+          resourceId: string;
           title: string;
           message: string;
           createdAt: string;

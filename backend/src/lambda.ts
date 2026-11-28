@@ -126,6 +126,11 @@ import { swaraMitraWhatsappRoute, swaraMitraWhatsappOutboxRoute } from './swaram
 import { swaraMitraPreferencesRoute } from './swaraMitraPreferences.mjs';
 import { finalSwaraMitraPreferences } from './finalSwaraMitraPreferences.ts';
 import { swaraMitraOutbox } from './swaramitraOutbox.ts';
+import {
+  runSwaraMitraPracticeReminders,
+  swaraMitraPracticeReminderConfig,
+  swaraMitraPracticeReminderRoute,
+} from './swaramitraPracticeReminders.ts';
 
 export function createHandler(
   repository: SadhanaRepository,
@@ -313,6 +318,18 @@ export function createHandler(
       const query = event.queryStringParameters ?? {};
       const inst = query.institution as InstitutionId;
       const routeContext = { event, parts, method, query, inst, claims, groups };
+      {
+        const reminders = await swaraMitraPracticeReminderRoute(
+          routeContext,
+          {
+            directory: (action, institution, userClaims) =>
+              getFinalReads().directory(action, institution, userClaims),
+            config: swaraMitraPracticeReminderConfig(),
+          },
+          finalAccess,
+        );
+        if (reminders) return json(reminders.status, reminders.body);
+      }
       {
         const preferences = await swaraMitraPreferencesRoute(
           routeContext,
@@ -1002,7 +1019,14 @@ export function createHandler(
   };
 }
 let cachedHandler: ReturnType<typeof createHandler> | undefined;
-export const handler = async (event: SadhanaHttpEvent): Promise<JsonResponse> => {
+export const handler = async (
+  event: SadhanaHttpEvent & { source?: string },
+): Promise<JsonResponse | Record<string, number>> => {
+  if (event?.source === 'aws.events') {
+    const result = await runSwaraMitraPracticeReminders();
+    console.info('SwaraMitra practice reminder sweep completed', result);
+    return result;
+  }
   if (!cachedHandler)
     cachedHandler = createHandler(
       new SadhanaRepository({
