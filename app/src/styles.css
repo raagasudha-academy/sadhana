@@ -1577,8 +1577,8 @@ a {
 }
 .swara-practice-reminder__row {
   display: grid;
-  grid-template-columns: minmax(145px, 0.7fr) minmax(0, 2fr) 72px;
-  grid-template-areas: 'title controls switch';
+  grid-template-columns: 38px minmax(145px, 0.7fr) minmax(0, 2fr);
+  grid-template-areas: 'switch title controls';
   align-items: center;
   gap: 12px;
   padding: 14px 0;
@@ -1586,8 +1586,12 @@ a {
 }
 .swara-practice-reminder__practice-row.has-message {
   grid-template-areas:
-    'title controls switch'
+    'switch title controls'
     'message message message';
+}
+.swara-practice-reminder__main-switch {
+  grid-area: switch;
+  justify-self: center;
 }
 .swara-practice-reminder__row-title {
   grid-area: title;
@@ -1616,15 +1620,6 @@ a {
   flex-wrap: wrap;
   justify-content: flex-start;
   gap: 9px 14px;
-}
-.swara-practice-reminder__schedule-toggle {
-  grid-area: switch;
-  display: grid;
-  justify-items: center;
-  gap: 5px;
-  color: #64738a;
-  font-size: 10px;
-  font-weight: 700;
 }
 .swara-practice-reminder__lead-time {
   display: grid;
@@ -2646,16 +2641,16 @@ a {
     padding: 0 12px;
   }
   .swara-practice-reminder__row {
-    grid-template-columns: minmax(0, 1fr) 64px;
+    grid-template-columns: 38px minmax(0, 1fr);
     grid-template-areas:
-      'title switch'
+      'switch title'
       'controls controls';
     gap: 11px 10px;
     padding: 13px 0;
   }
   .swara-practice-reminder__practice-row.has-message {
     grid-template-areas:
-      'title switch'
+      'switch title'
       'controls controls'
       'message message';
   }
@@ -2667,9 +2662,6 @@ a {
   .swara-practice-reminder__practice-controls {
     align-items: flex-end;
     gap: 10px;
-  }
-  .swara-practice-reminder__schedule-toggle {
-    justify-items: end;
   }
   .swara-practice-reminder__day-group {
     flex: 1 1 100%;
