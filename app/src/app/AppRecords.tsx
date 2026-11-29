@@ -248,9 +248,7 @@ export function CommsPage({ workspace, cloud, teacherMode = false }: any) {
           </p>
         )}
         {!cloud?.api ? (
-          <p className="swara-history-empty">
-            Sign in to Sadhana to view this history.
-          </p>
+          <p className="swara-history-empty">Sign in to Sadhana to view this history.</p>
         ) : historyLoading && history.length === 0 ? (
           <p className="swara-history-empty" role="status">
             Loading recent updates…
