@@ -348,30 +348,49 @@ export function CommsPage({ workspace, cloud, teacherMode = false }: any) {
   );
 }
 export function SettingsPage({ workspace, cloud, availableInstitutions }: any) {
-  const reminderInstitutions =
-    workspace === 'combined'
-      ? (availableInstitutions || []).filter((id: string) => id === 'raaga' || id === 'sruti')
-      : workspace === 'raaga' || workspace === 'sruti'
-        ? [workspace]
-        : [];
+  const reminderInstitutions = useMemo(
+    () =>
+      workspace === 'combined'
+        ? (availableInstitutions || []).filter((id: string) => id === 'raaga' || id === 'sruti')
+        : workspace === 'raaga' || workspace === 'sruti'
+          ? [workspace]
+          : [],
+    [workspace, availableInstitutions],
+  );
   const sections = [
     {
       title: 'Practice alerts',
-      text: 'Low practice below 50%; missing submissions 2 expected days.',
+      text: 'Planned: notify teachers when practice is low or expected submissions are missing.',
     },
     {
       title: 'Admin audit history',
-      text: 'Planned admin-only log: who changed reminder settings, previous and new values, and when. Delivery history stays in Communications.',
+      text: 'Planned admin-only log of who changed a reminder, what changed, and when. Message delivery history stays in Communications.',
     },
   ];
   return (
     <>
       <PageHeader
-        kicker="INSTITUTION SETTINGS"
-        title={`${institutions[workspace].name} settings`}
-        description="Manage academy settings and class reminder schedules."
+        kicker="COMMUNICATIONS"
+        title="Reminders for admin"
+        description={`${institutions[workspace].name} · Set attendance and practice reminders across your classes.`}
       />
-      <PracticeReminderSettings cloud={cloud} institutions={reminderInstitutions} />
+      <div className="admin-reminders-intro">
+        <div>
+          <strong>Class reminders</strong>
+          <span>
+            In-app reminders stay on. WhatsApp is sent only to students who have allowed it.
+          </span>
+        </div>
+        <span className="admin-reminders-intro__count">
+          {reminderInstitutions.length}{' '}
+          {reminderInstitutions.length === 1 ? 'academy' : 'academies'}
+        </span>
+      </div>
+      <PracticeReminderSettings
+        cloud={cloud}
+        institutions={reminderInstitutions}
+        audience="admin"
+      />
       <div className="settings-grid">
         {sections.map((s) => (
           <section className="surface setting-card" key={s.title}>
@@ -384,8 +403,8 @@ export function SettingsPage({ workspace, cloud, availableInstitutions }: any) {
         ))}
       </div>
       <div className="info-inline">
-        <Info size={17} /> Reminder schedules are saved in Sadhana. Audit history will remain
-        administrator-only and record the actor, the change, previous and new values, and time.
+        <Info size={17} /> Reminder schedules are saved in Sadhana. Admins can manage every class;
+        teachers can manage only their assigned classes.
       </div>
     </>
   );

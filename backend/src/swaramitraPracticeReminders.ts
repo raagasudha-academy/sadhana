@@ -122,6 +122,7 @@ type Reminder = {
   className: string;
   enabled: boolean;
   attendanceEnabled: boolean;
+  attendanceLeadHours: number;
   attendanceSendWhatsApp: boolean;
   daysOfWeek: number[];
   time: string;
@@ -141,6 +142,7 @@ const cleanReminder = (row: Record<string, any>) => ({
   className: row.className,
   enabled: row.enabled === true,
   attendanceEnabled: row.attendanceEnabled !== false,
+  attendanceLeadHours: Number(row.attendanceLeadHours) || 24,
   attendanceSendWhatsApp: row.attendanceSendWhatsApp === true,
   daysOfWeek: Array.isArray(row.daysOfWeek) ? row.daysOfWeek : [],
   time: row.time || '18:00',
@@ -181,6 +183,7 @@ export function makeSwaraMitraPracticeReminderConfig(db: DB, now = () => new Dat
         classId: string;
         className: string;
         attendanceEnabled: boolean;
+        attendanceLeadHours: number;
         attendanceSendWhatsApp: boolean;
         actor: string;
         expectedVersion?: number;
@@ -211,6 +214,7 @@ export function makeSwaraMitraPracticeReminderConfig(db: DB, now = () => new Dat
         className: input.className,
         enabled: input.enabled,
         attendanceEnabled: input.attendanceEnabled,
+        attendanceLeadHours: input.attendanceLeadHours,
         attendanceSendWhatsApp: input.attendanceSendWhatsApp,
         daysOfWeek: input.daysOfWeek,
         time: input.time,
@@ -312,6 +316,7 @@ export async function swaraMitraPracticeReminderRoute(
     'classId',
     'enabled',
     'attendanceEnabled',
+    'attendanceLeadHours',
     'attendanceSendWhatsApp',
     'daysOfWeek',
     'time',
@@ -331,6 +336,7 @@ export async function swaraMitraPracticeReminderRoute(
     !/^[A-Za-z0-9_-]{4,150}$/.test(data.classId) ||
     typeof data.enabled !== 'boolean' ||
     typeof data.attendanceEnabled !== 'boolean' ||
+    ![2, 6, 12, 24].includes(data.attendanceLeadHours) ||
     typeof data.attendanceSendWhatsApp !== 'boolean' ||
     typeof data.sendWhatsApp !== 'boolean' ||
     !Array.isArray(data.daysOfWeek) ||
@@ -371,6 +377,7 @@ export async function swaraMitraPracticeReminderRoute(
     className: String(target.name || target.className || 'Class'),
     enabled: data.enabled,
     attendanceEnabled: data.attendanceEnabled,
+    attendanceLeadHours: data.attendanceLeadHours,
     attendanceSendWhatsApp: data.attendanceSendWhatsApp,
     daysOfWeek: data.daysOfWeek,
     time: data.time,
@@ -504,17 +511,19 @@ async function runAttendanceReminders(db: DB, dependencies: any, now: Date) {
     for (const session of sessions) {
       const classId = session.classId || session.id;
       const startsAt = londonWallTime(session.date, session.startTime);
-      const reminderAt = startsAt - DAY_MS;
+      const setting = settingsByKey.get(`${institution}#${classId}`);
+      const attendanceLeadHours = Number(setting?.attendanceLeadHours) || 24;
+      const reminderAt = startsAt - attendanceLeadHours * 60 * 60_000;
       // The worker runs every five minutes. A short grace period avoids duplicate sends,
       // while allowing a delayed invocation to catch up once.
       if (reminderAt > now.getTime() || now.getTime() - reminderAt > 15 * 60_000) continue;
-      const setting = settingsByKey.get(`${institution}#${classId}`);
       if (setting?.attendanceEnabled === false) continue;
       const studentIds = await activeStudentIds(db, institution, classId, session.date);
       if (!studentIds.length) continue;
       const className = session.name || setting?.className || 'your class';
       const startLabel = session.startTime;
-      const message = `A reminder that ${className} is in 24 hours (${formatDate(session.date)} at ${startLabel} UK time). Please check Sadhana for the latest details.`;
+      const leadLabel = attendanceLeadHours === 24 ? '24 hours' : `${attendanceLeadHours} hours`;
+      const message = `A reminder that ${className} is in ${leadLabel} (${formatDate(session.date)} at ${startLabel} UK time). Please check Sadhana for the latest details.`;
       const requestId = createHash('sha256')
         .update(`attendance-reminder\n${institution}\n${classId}\n${session.date}`)
         .digest('hex');

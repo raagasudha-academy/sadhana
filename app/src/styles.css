@@ -1249,7 +1249,7 @@ a {
 .feature-grid,
 .settings-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 17px;
 }
 .feature-card,
@@ -1408,7 +1408,21 @@ a {
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 14px;
+  margin-bottom: 18px;
+}
+.swara-practice-reminders__icon {
+  display: grid;
+  place-items: center;
+  flex: 0 0 40px;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #eaf5ee;
+  color: #318052;
+}
+.swara-practice-reminders__heading > div:nth-child(2) {
+  min-width: 0;
+  flex: 1;
 }
 .swara-practice-reminders__heading h2 {
   margin: 0;
@@ -1416,10 +1430,45 @@ a {
   font-size: 18px;
 }
 .swara-practice-reminders__heading p {
+  max-width: 760px;
   margin: 4px 0 0;
   color: #8490a4;
-  font-size: 12px;
+  font-size: 13px;
   line-height: 1.5;
+}
+.swara-practice-reminders__count,
+.admin-reminders-intro__count {
+  flex: 0 0 auto;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #f0f3f8;
+  color: #586a85;
+  font-size: 11px;
+  font-weight: 700;
+}
+.admin-reminders-intro {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  margin: 0 0 14px;
+  border: 1px solid #e1e7f2;
+  border-radius: 11px;
+  background: #f8f9fc;
+}
+.admin-reminders-intro > div {
+  display: grid;
+  gap: 3px;
+}
+.admin-reminders-intro strong {
+  color: #34445d;
+  font-size: 13px;
+}
+.admin-reminders-intro > div > span {
+  color: #77859a;
+  font-size: 12px;
+  line-height: 1.45;
 }
 .swara-practice-reminders__list {
   display: grid;
@@ -1428,39 +1477,62 @@ a {
 .swara-practice-reminder {
   overflow: hidden;
   border: 1px solid #e1e7f2;
-  border-radius: 10px;
+  border-radius: 12px;
   background: #fff;
+  transition:
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+.swara-practice-reminder:focus-within {
+  border-color: #bccbe0;
+  box-shadow: 0 2px 8px rgb(42 65 99 / 5%);
 }
 .swara-practice-reminder__summary {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 14px;
+  padding: 13px 15px;
 }
-.swara-practice-reminder__summary > div {
+.swara-practice-reminder__class {
   display: grid;
-  gap: 3px;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 3px 9px;
 }
-.swara-practice-reminder__summary strong {
+.swara-practice-reminder__class strong {
   color: #34445d;
-  font-size: 13px;
+  font-size: 14px;
 }
-.swara-practice-reminder__summary span,
+.swara-practice-reminder__academy {
+  width: max-content;
+  padding: 3px 7px;
+  border-radius: 999px;
+  background: #f0f3f8;
+  color: #60718c;
+  font-size: 10px;
+  font-weight: 700;
+}
+.swara-practice-reminder__class .swara-practice-reminder__status {
+  grid-column: 1 / -1;
+  color: #77859a;
+  font-size: 11px;
+}
 .swara-practice-reminder__actions > span {
   color: #77859a;
   font-size: 11px;
   line-height: 1.45;
 }
 .swara-practice-reminder__edit {
-  min-height: 32px;
-  padding: 0 10px;
+  min-height: 36px;
+  padding: 0 12px;
   font-size: 11px;
+  white-space: nowrap;
 }
 .swara-practice-reminder__form {
   display: grid;
-  gap: 14px;
-  padding: 14px;
+  gap: 12px;
+  padding: 16px;
   border-top: 1px solid #e8edf5;
   background: #fafbfe;
 }
@@ -1487,6 +1559,25 @@ a {
   color: #465670;
   font-size: 12px;
   font-weight: 650;
+}
+.swara-practice-reminder__lead-time {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: fit-content;
+  margin-left: 24px;
+  color: #64738a;
+  font-size: 11px;
+  font-weight: 650;
+}
+.swara-practice-reminder__lead-time select {
+  min-height: 34px;
+  padding: 5px 28px 5px 9px;
+  border: 1px solid #d6dfeb;
+  border-radius: 7px;
+  background: #fff;
+  color: #34445d;
+  font: inherit;
 }
 .swara-practice-reminder__whatsapp svg {
   flex: 0 0 auto;

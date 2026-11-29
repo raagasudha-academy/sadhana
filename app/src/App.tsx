@@ -1199,7 +1199,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                   aria-controls="admin-page-tab-panel"
                   onClick={() => goPage(tab)}
                 >
-                  {tab}
+                  {tab === 'Settings' ? 'Reminders for admin' : tab}
                 </button>
               ))}
             </nav>

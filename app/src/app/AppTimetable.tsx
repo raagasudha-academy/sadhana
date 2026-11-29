@@ -1,5 +1,5 @@
 import { teacherIdentityFailureMessage } from '../teacherIdentityMessages';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
@@ -277,8 +277,16 @@ export function Timetable({
       active = false;
     };
   }, [isTeacher, cloud?.api, cloud?.staff.subject, workspace]);
-  const classes = records.filter(
-    (r) => r.recordType === 'class' && (!isTeacher || assignedTeacherIds.includes(r.teacherId)),
+  const classes = useMemo(
+    () =>
+      records.filter(
+        (r) => r.recordType === 'class' && (!isTeacher || assignedTeacherIds.includes(r.teacherId)),
+      ),
+    [records, isTeacher, assignedTeacherIds],
+  );
+  const classReminderInstitutions = useMemo(
+    () => [...new Set(classes.map((record: any) => record.institution))],
+    [classes],
   );
   const noLinkedClasses =
     isTeacher &&
@@ -1149,8 +1157,9 @@ export function Timetable({
       {isTeacher && calendarSection === 'reminders' && (
         <PracticeReminderSettings
           cloud={cloud}
-          institutions={[...new Set(classes.map((record: any) => record.institution))]}
+          institutions={classReminderInstitutions}
           classRecords={classes}
+          audience="teacher"
         />
       )}
       <ManagedEvents

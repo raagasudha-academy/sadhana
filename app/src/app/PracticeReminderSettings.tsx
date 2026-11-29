@@ -9,6 +9,7 @@ const DEFAULT_MESSAGE =
 type ReminderDraft = {
   enabled: boolean;
   attendanceEnabled: boolean;
+  attendanceLeadHours: number;
   attendanceSendWhatsApp: boolean;
   daysOfWeek: number[];
   time: string;
@@ -20,6 +21,7 @@ type ReminderDraft = {
 const defaultDraft = (): ReminderDraft => ({
   enabled: false,
   attendanceEnabled: true,
+  attendanceLeadHours: 24,
   attendanceSendWhatsApp: false,
   daysOfWeek: [0],
   time: '18:00',
@@ -28,7 +30,12 @@ const defaultDraft = (): ReminderDraft => ({
   version: 0,
 });
 
-export function PracticeReminderSettings({ cloud, institutions, classRecords }: any) {
+export function PracticeReminderSettings({
+  cloud,
+  institutions,
+  classRecords,
+  audience = 'admin',
+}: any) {
   const [classes, setClasses] = useState<ScheduleRecord[]>([]);
   const [drafts, setDrafts] = useState<Record<string, ReminderDraft>>({});
   const [expanded, setExpanded] = useState('');
@@ -66,6 +73,7 @@ export function PracticeReminderSettings({ cloud, institutions, classRecords }: 
           allDrafts[`${record.institution}:${record.classId}`] = {
             enabled: record.enabled,
             attendanceEnabled: record.attendanceEnabled !== false,
+            attendanceLeadHours: record.attendanceLeadHours || 24,
             attendanceSendWhatsApp: record.attendanceSendWhatsApp === true,
             daysOfWeek: record.daysOfWeek,
             time: record.time,
@@ -108,6 +116,7 @@ export function PracticeReminderSettings({ cloud, institutions, classRecords }: 
         classId: record.id,
         enabled: draft.enabled,
         attendanceEnabled: draft.attendanceEnabled,
+        attendanceLeadHours: draft.attendanceLeadHours,
         attendanceSendWhatsApp: draft.attendanceSendWhatsApp,
         daysOfWeek: draft.daysOfWeek,
         time: draft.time,
@@ -130,20 +139,28 @@ export function PracticeReminderSettings({ cloud, institutions, classRecords }: 
 
   return (
     <section
-      className="surface swara-practice-reminders"
+      className={`surface swara-practice-reminders swara-practice-reminders--${audience}`}
       aria-labelledby="practice-reminders-title"
     >
       <div className="swara-practice-reminders__heading">
-        <div className="swara-history-service__icon" aria-hidden="true">
+        <div className="swara-practice-reminders__icon" aria-hidden="true">
           <BellRing size={19} />
         </div>
         <div>
-          <h2 id="practice-reminders-title">Class reminders</h2>
+          <h2 id="practice-reminders-title">
+            {audience === 'teacher' ? 'Your class reminders' : 'Reminder schedules'}
+          </h2>
           <p>
-            Set practice nudges and 24-hour attendance reminders. In-app reminders stay on; WhatsApp
-            follows each student’s permission.
+            {audience === 'teacher'
+              ? 'Manage reminders for classes assigned to you. In-app notices stay on; WhatsApp follows each student’s permission.'
+              : 'Choose attendance and practice reminders for each class. In-app notices stay on; WhatsApp follows each student’s permission.'}
           </p>
         </div>
+        {!loading && classes.length > 0 && (
+          <span className="swara-practice-reminders__count">
+            {classes.length} {classes.length === 1 ? 'class' : 'classes'}
+          </span>
+        )}
       </div>
       {error && (
         <p className="swara-history-error" role="alert">
@@ -159,7 +176,7 @@ export function PracticeReminderSettings({ cloud, institutions, classRecords }: 
         <p className="swara-history-empty">
           Sign in as an academy administrator to manage schedules.
         </p>
-      ) : loading ? (
+      ) : loading && classes.length === 0 ? (
         <p className="swara-history-empty" role="status">
           <LoaderCircle size={15} className="swara-spin" /> Loading class schedules…
         </p>
@@ -175,16 +192,20 @@ export function PracticeReminderSettings({ cloud, institutions, classRecords }: 
               .map((day) => WEEKDAYS[day])
               .join(', ');
             const activeReminderLabels = [
-              draft.attendanceEnabled ? 'Attendance · 24 hours before' : '',
+              draft.attendanceEnabled
+                ? `Attendance · ${draft.attendanceLeadHours} hours before`
+                : '',
               draft.enabled ? `Practice · ${days || 'no days'} at ${draft.time} UK` : '',
             ].filter(Boolean);
             return (
               <article className="swara-practice-reminder" key={key}>
                 <div className="swara-practice-reminder__summary">
-                  <div>
+                  <div className="swara-practice-reminder__class">
                     <strong>{record.name}</strong>
-                    <span>
-                      {record.institution === 'sruti' ? 'Śruti' : 'Raaga Sudha'} ·{' '}
+                    <span className="swara-practice-reminder__academy">
+                      {record.institution === 'sruti' ? 'Śruti' : 'Raaga Sudha'}
+                    </span>
+                    <span className="swara-practice-reminder__status">
                       {activeReminderLabels.join(' · ') || 'Reminders off'}
                     </span>
                   </div>
@@ -193,7 +214,7 @@ export function PracticeReminderSettings({ cloud, institutions, classRecords }: 
                     className="swara-admin-button swara-practice-reminder__edit"
                     onClick={() => setExpanded(expanded === key ? '' : key)}
                   >
-                    {expanded === key ? 'Close' : 'Configure'}
+                    {expanded === key ? 'Done' : 'Edit reminders'}
                   </button>
                 </div>
                 {expanded === key && (
@@ -207,8 +228,26 @@ export function PracticeReminderSettings({ cloud, institutions, classRecords }: 
                             changeDraft(key, { attendanceEnabled: event.target.checked })
                           }
                         />
-                        <span>Attendance reminder · 24 hours before each class</span>
+                        <span>Attendance reminder before each class</span>
                       </label>
+                      {draft.attendanceEnabled && (
+                        <label className="swara-practice-reminder__lead-time">
+                          <span>Send reminder</span>
+                          <select
+                            aria-label="Attendance reminder lead time"
+                            value={draft.attendanceLeadHours}
+                            onChange={(event) =>
+                              changeDraft(key, { attendanceLeadHours: Number(event.target.value) })
+                            }
+                          >
+                            {[2, 6, 12, 24].map((hours) => (
+                              <option key={hours} value={hours}>
+                                {hours === 24 ? '24 hours before' : `${hours} hours before`}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                       <label className="swara-practice-reminder__whatsapp">
                         <input
                           type="checkbox"
