@@ -254,6 +254,7 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
           queuedCount: number;
           sendingCount: number;
           notSentCount: number;
+          failureReason?: string;
           status: 'in-progress' | 'partial' | 'failed' | 'sent' | 'not-sent';
           countsMayBePartial: boolean;
         }>;

@@ -313,6 +313,11 @@ export function CommsPage({ workspace, cloud }: any) {
                       </td>
                       <td>
                         <Pill tone={statusTone(item.status)}>{statusLabel(item.status)}</Pill>
+                        {item.failureReason && (
+                          <small className="swara-history-failure" role="note">
+                            Reason: {item.failureReason}
+                          </small>
+                        )}
                       </td>
                       <td className="swara-history-time">
                         {timeLabel(item.updatedAt || item.createdAt)}

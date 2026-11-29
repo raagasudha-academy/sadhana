@@ -296,12 +296,20 @@ export async function swaraMitraWhatsappOutboxRoute(event: SadhanaHttpEvent) {
       !['sent', 'failed', 'suppressed'].includes(String(input.outcome))
     )
       return json(400, { error: 'Valid delivery outcome required.' });
+    const outcome = input.outcome as 'sent' | 'failed' | 'suppressed';
+    if (input.failureReason !== undefined && typeof input.failureReason !== 'string')
+      return json(400, { error: 'Failure reason must be text.' });
+    const failureReason =
+      outcome === 'failed' && typeof input.failureReason === 'string'
+        ? input.failureReason.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 300)
+        : undefined;
     return json(
       200,
       await outbox.acknowledge(
         input.deliveryId,
         input.leaseToken,
-        input.outcome as 'sent' | 'failed' | 'suppressed',
+        outcome,
+        failureReason,
       ),
     );
   }

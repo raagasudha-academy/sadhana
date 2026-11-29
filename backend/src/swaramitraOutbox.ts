@@ -169,7 +169,12 @@ export function makeSwaraMitraOutbox(db: DB, now = () => new Date().toISOString(
       }
       return claimed;
     },
-    async acknowledge(id: string, leaseToken: string, outcome: 'sent' | 'failed' | 'suppressed') {
+    async acknowledge(
+      id: string,
+      leaseToken: string,
+      outcome: 'sent' | 'failed' | 'suppressed',
+      failureReason?: string,
+    ) {
       const result = await db.send(
         new GetCommand({ TableName: table(), Key: { deliveryId: id }, ConsistentRead: true }),
       );
@@ -183,7 +188,9 @@ export function makeSwaraMitraOutbox(db: DB, now = () => new Date().toISOString(
           TableName: table(),
           Key: { deliveryId: id },
           UpdateExpression:
-            'SET #status=:status, GSI1PK=:status, GSI1SK=:availableAt, availableAt=:availableAt, updatedAt=:now REMOVE leaseUntil, leaseToken, GSI2PK, GSI2SK',
+            outcome === 'failed'
+              ? 'SET #status=:status, GSI1PK=:status, GSI1SK=:availableAt, availableAt=:availableAt, updatedAt=:now, failureReason=:failureReason REMOVE leaseUntil, leaseToken, GSI2PK, GSI2SK'
+              : 'SET #status=:status, GSI1PK=:status, GSI1SK=:availableAt, availableAt=:availableAt, updatedAt=:now REMOVE leaseUntil, leaseToken, GSI2PK, GSI2SK, failureReason',
           ConditionExpression: '#status=:leased AND leaseToken=:leaseToken',
           ExpressionAttributeNames: { '#status': 'status' },
           ExpressionAttributeValues: {
@@ -192,6 +199,9 @@ export function makeSwaraMitraOutbox(db: DB, now = () => new Date().toISOString(
             ':leaseToken': leaseToken,
             ':availableAt': availableAt,
             ':now': now(),
+            ...(outcome === 'failed'
+              ? { ':failureReason': (failureReason || 'WhatsApp send failed.').slice(0, 300) }
+              : {}),
           },
         }),
       );
@@ -257,6 +267,8 @@ export function makeSwaraMitraOutbox(db: DB, now = () => new Date().toISOString(
         else if (row.status === 'pending') existing.queuedCount += 1;
         else if (row.status === 'leased') existing.sendingCount += 1;
         else if (row.status === 'suppressed') existing.notSentCount += 1;
+        if (!existing.failureReason && row.status === 'failed' && row.failureReason)
+          existing.failureReason = row.failureReason;
         if (String(row.updatedAt || '') > String(existing.updatedAt || ''))
           existing.updatedAt = row.updatedAt;
         grouped.set(key, existing);

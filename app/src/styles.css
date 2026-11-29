@@ -1694,6 +1694,15 @@ a {
   color: #71809a !important;
   white-space: nowrap;
 }
+.swara-history-failure {
+  display: block;
+  max-width: 230px;
+  margin-top: 6px;
+  color: #a23c3c;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
 .swara-history-empty,
 .swara-history-note,
 .swara-history-error,
