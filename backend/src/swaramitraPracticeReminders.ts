@@ -14,6 +14,7 @@ import type { InstitutionId } from './model.ts';
 import type { DB } from './finalScheduleSessionAdmin.ts';
 import { finalSwaraMitraPreferences } from './finalSwaraMitraPreferences.ts';
 import { swaraMitraOutbox } from './swaramitraOutbox.ts';
+import { projectSeriesRecord } from './scheduleSeries.ts';
 
 const TIME_ZONE = 'Europe/London';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -44,6 +45,29 @@ function localParts(date: Date) {
 function offsetAt(instant: number) {
   const local = localParts(new Date(instant));
   return Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute) - instant;
+}
+
+function londonDate(date: Date) {
+  const { year, month, day } = localParts(date);
+  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+}
+
+function londonWallTime(date: string, time: string) {
+  const [year, month, day] = date.split('-').map(Number);
+  const [hour, minute] = time.split(':').map(Number);
+  const wallTime = Date.UTC(year, month - 1, day, hour, minute);
+  let instant = wallTime - offsetAt(wallTime);
+  instant = wallTime - offsetAt(instant);
+  return instant;
+}
+
+function formatDate(date: string) {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: TIME_ZONE,
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  }).format(new Date(`${date}T12:00:00Z`));
 }
 
 /** Return the next matching wall-clock time in Europe/London, including DST changes. */
@@ -97,6 +121,8 @@ type Reminder = {
   classId: string;
   className: string;
   enabled: boolean;
+  attendanceEnabled: boolean;
+  attendanceSendWhatsApp: boolean;
   daysOfWeek: number[];
   time: string;
   sendWhatsApp: boolean;
@@ -114,6 +140,8 @@ const cleanReminder = (row: Record<string, any>) => ({
   classId: row.classId,
   className: row.className,
   enabled: row.enabled === true,
+  attendanceEnabled: row.attendanceEnabled !== false,
+  attendanceSendWhatsApp: row.attendanceSendWhatsApp === true,
   daysOfWeek: Array.isArray(row.daysOfWeek) ? row.daysOfWeek : [],
   time: row.time || '18:00',
   sendWhatsApp: row.sendWhatsApp === true,
@@ -152,6 +180,8 @@ export function makeSwaraMitraPracticeReminderConfig(db: DB, now = () => new Dat
         institution: InstitutionId;
         classId: string;
         className: string;
+        attendanceEnabled: boolean;
+        attendanceSendWhatsApp: boolean;
         actor: string;
         expectedVersion?: number;
       },
@@ -180,6 +210,8 @@ export function makeSwaraMitraPracticeReminderConfig(db: DB, now = () => new Dat
         classId: input.classId,
         className: input.className,
         enabled: input.enabled,
+        attendanceEnabled: input.attendanceEnabled,
+        attendanceSendWhatsApp: input.attendanceSendWhatsApp,
         daysOfWeek: input.daysOfWeek,
         time: input.time,
         sendWhatsApp: input.sendWhatsApp,
@@ -279,6 +311,8 @@ export async function swaraMitraPracticeReminderRoute(
   const fields = [
     'classId',
     'enabled',
+    'attendanceEnabled',
+    'attendanceSendWhatsApp',
     'daysOfWeek',
     'time',
     'sendWhatsApp',
@@ -296,6 +330,8 @@ export async function swaraMitraPracticeReminderRoute(
     typeof data.classId !== 'string' ||
     !/^[A-Za-z0-9_-]{4,150}$/.test(data.classId) ||
     typeof data.enabled !== 'boolean' ||
+    typeof data.attendanceEnabled !== 'boolean' ||
+    typeof data.attendanceSendWhatsApp !== 'boolean' ||
     typeof data.sendWhatsApp !== 'boolean' ||
     !Array.isArray(data.daysOfWeek) ||
     data.daysOfWeek.some(
@@ -313,7 +349,10 @@ export async function swaraMitraPracticeReminderRoute(
       status: 400,
       body: { error: 'Choose at least one day, a valid time, and a short message.' },
     };
-  if (data.sendWhatsApp && env.SADHANA_SWARAMITRA_WHATSAPP !== 'enabled')
+  if (
+    (data.sendWhatsApp || data.attendanceSendWhatsApp) &&
+    env.SADHANA_SWARAMITRA_WHATSAPP !== 'enabled'
+  )
     return { status: 503, body: { error: 'WhatsApp delivery is disabled for this environment.' } };
   const classes = await deps.directory('classes', institution, claims);
   const target = (classes?.records || []).find(
@@ -331,6 +370,8 @@ export async function swaraMitraPracticeReminderRoute(
     classId: data.classId,
     className: String(target.name || target.className || 'Class'),
     enabled: data.enabled,
+    attendanceEnabled: data.attendanceEnabled,
+    attendanceSendWhatsApp: data.attendanceSendWhatsApp,
     daysOfWeek: data.daysOfWeek,
     time: data.time,
     sendWhatsApp: data.sendWhatsApp,
@@ -339,6 +380,192 @@ export async function swaraMitraPracticeReminderRoute(
     expectedVersion: data.expectedVersion,
   });
   return { status: 200, body: { record: result } };
+}
+
+async function scheduledRows(db: DB, pk: string) {
+  const rows: any[] = [];
+  let cursor: Record<string, any> | undefined;
+  do {
+    const page = await db.send(
+      new QueryCommand({
+        TableName: process.env.SADHANA_TABLE_NAME || '',
+        KeyConditionExpression: 'PK=:pk',
+        ExpressionAttributeValues: { ':pk': pk },
+        ExclusiveStartKey: cursor,
+        Limit: 250,
+      }),
+    );
+    rows.push(...(page.Items || []));
+    cursor = page.LastEvaluatedKey;
+    if (rows.length > 5000) throw new Error('Attendance reminder schedule exceeds safe limit.');
+  } while (cursor);
+  return rows;
+}
+
+async function attendanceOccurrences(db: DB, institution: InstitutionId, now: Date) {
+  const [records, rules] = await Promise.all([
+    scheduledRows(db, `SCHEDULE#${institution}`),
+    scheduledRows(db, `SCHEDULE_SERIES#${institution}`),
+  ]);
+  const masters = records.filter((row) => row.recordType === 'class');
+  const sessions = records.filter((row) => row.recordType === 'class-session');
+  const explicit = new Map(
+    sessions
+      .filter((row) => row.classId && row.date)
+      .map((row) => [`${row.classId}#${row.date}`, projectSeriesRecord(row, rules, row.date)]),
+  );
+  const candidates = [...explicit.values()];
+  const current = localParts(now);
+  const localToday = new Date(Date.UTC(current.year, current.month - 1, current.day));
+  for (const master of masters) {
+    if (master.status === 'cancelled' || master.recurrence?.frequency !== 'weekly') continue;
+    for (let offset = 0; offset <= 8; offset++) {
+      const date = new Date(localToday.getTime() + offset * DAY_MS).toISOString().slice(0, 10);
+      if (explicit.has(`${master.id}#${date}`)) continue;
+      const effective = projectSeriesRecord(master, rules, date);
+      const weekdays = effective.recurrence?.weekdays;
+      if (
+        effective.status === 'cancelled' ||
+        !Array.isArray(weekdays) ||
+        !weekdays.includes(new Date(`${date}T12:00:00Z`).getUTCDay()) ||
+        !validTime(effective.startTime)
+      )
+        continue;
+      candidates.push({
+        ...effective,
+        recordType: 'class-session',
+        classId: master.id,
+        id: master.id,
+        date,
+      });
+    }
+  }
+  return candidates.filter(
+    (row) => row.status !== 'cancelled' && row.date && validTime(row.startTime),
+  );
+}
+
+async function activeStudentIds(db: DB, institution: InstitutionId, classId: string, date: string) {
+  const enrolments: any[] = [];
+  let cursor: Record<string, any> | undefined;
+  do {
+    const page = await db.send(
+      new QueryCommand({
+        TableName: entityTable('enrolments'),
+        IndexName: 'ClassEnrolmentsIndex',
+        KeyConditionExpression: 'classId=:classId',
+        ExpressionAttributeValues: { ':classId': classId },
+        ExclusiveStartKey: cursor,
+        Limit: 200,
+      }),
+    );
+    enrolments.push(...(page.Items || []));
+    cursor = page.LastEvaluatedKey;
+    if (enrolments.length > 2000)
+      throw new Error('Attendance reminder class roster exceeds safe limit.');
+  } while (cursor);
+  return [
+    ...new Set(
+      enrolments
+        .filter(
+          (entry) =>
+            entry.institutionId === institution &&
+            entry.status === 'active' &&
+            entry.archived !== true &&
+            (!entry.startDate || entry.startDate <= date) &&
+            (!entry.endDate || entry.endDate >= date),
+        )
+        .map((entry) => entry.studentId)
+        .filter((id): id is string => typeof id === 'string'),
+    ),
+  ];
+}
+
+async function runAttendanceReminders(db: DB, dependencies: any, now: Date) {
+  const settings: any[] = [];
+  let cursor: Record<string, any> | undefined;
+  do {
+    const page = await db.send(
+      new ScanCommand({
+        TableName: tableName(),
+        ConsistentRead: true,
+        Limit: 500,
+        ExclusiveStartKey: cursor,
+      }),
+    );
+    settings.push(...(page.Items || []));
+    cursor = page.LastEvaluatedKey;
+    if (settings.length > 5000) throw new Error('Attendance reminder settings exceed safe limit.');
+  } while (cursor);
+  const settingsByKey = new Map(settings.map((row) => [`${row.institution}#${row.classId}`, row]));
+  let sentSessions = 0;
+  for (const institution of ['raaga', 'sruti'] as const) {
+    const sessions = await attendanceOccurrences(db, institution, now);
+    for (const session of sessions) {
+      const classId = session.classId || session.id;
+      const startsAt = londonWallTime(session.date, session.startTime);
+      const reminderAt = startsAt - DAY_MS;
+      // The worker runs every five minutes. A short grace period avoids duplicate sends,
+      // while allowing a delayed invocation to catch up once.
+      if (reminderAt > now.getTime() || now.getTime() - reminderAt > 15 * 60_000) continue;
+      const setting = settingsByKey.get(`${institution}#${classId}`);
+      if (setting?.attendanceEnabled === false) continue;
+      const studentIds = await activeStudentIds(db, institution, classId, session.date);
+      if (!studentIds.length) continue;
+      const className = session.name || setting?.className || 'your class';
+      const startLabel = session.startTime;
+      const message = `A reminder that ${className} is in 24 hours (${formatDate(session.date)} at ${startLabel} UK time). Please check Sadhana for the latest details.`;
+      const requestId = createHash('sha256')
+        .update(`attendance-reminder\n${institution}\n${classId}\n${session.date}`)
+        .digest('hex');
+      for (const studentId of studentIds) {
+        const notificationId = `NOTIFICATION-${createHash('sha256')
+          .update(`attendance-reminder\n${institution}\n${classId}\n${session.date}\n${studentId}`)
+          .digest('hex')}`;
+        try {
+          await db.send(
+            new PutCommand({
+              TableName: entityTable('notifications'),
+              Item: {
+                notificationId,
+                recordType: 'learner-activity',
+                institutionId: institution,
+                recipientPersonId: studentId,
+                title: 'Class reminder',
+                detail: message,
+                category: 'Attendance',
+                resourceId: `class:${classId}`,
+                createdAt: now.toISOString(),
+                read: false,
+              },
+              ConditionExpression: 'attribute_not_exists(notificationId)',
+            }),
+          );
+        } catch (error: any) {
+          if (error?.name !== 'ConditionalCheckFailedException') throw error;
+        }
+      }
+      if (setting?.attendanceSendWhatsApp === true && envWhatsappEnabled()) {
+        const preferences = await dependencies.preferences.list(institution, studentIds);
+        const eligible = preferences
+          .filter((record: any) => record.whatsappAllowed === true && record.whatsappReady === true)
+          .map((record: any) => record.studentId);
+        if (eligible.length)
+          await dependencies.outbox.enqueue({
+            institution,
+            classId,
+            className,
+            studentIds: eligible,
+            resourceId: `class:${classId}`,
+            title: 'Class reminder',
+            message,
+            requestId,
+          });
+      }
+      sentSessions++;
+    }
+  }
+  return sentSessions;
 }
 
 export function makeSwaraMitraPracticeReminderRunner(
@@ -471,7 +698,8 @@ export function makeSwaraMitraPracticeReminderRunner(
         if (error?.name !== 'ConditionalCheckFailedException') throw error;
       }
     }
-    return { due: (query.Items || []).length, completed };
+    const attendanceReminders = await runAttendanceReminders(db, dependencies, current);
+    return { due: (query.Items || []).length, completed, attendanceReminders };
   };
 }
 

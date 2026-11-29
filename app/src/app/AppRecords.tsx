@@ -359,13 +359,10 @@ export function SettingsPage({ workspace, cloud, availableInstitutions }: any) {
       title: 'Practice alerts',
       text: 'Low practice below 50%; missing submissions 2 expected days.',
     },
-    { title: 'Attendance reminders', text: 'Exactly 24 hours before each class starts.' },
     {
-      title: 'Reporting',
-      text: 'Sunday 10:00 AM UK institution summary; 30 minutes before class teacher report.',
+      title: 'Admin audit history',
+      text: 'Planned admin-only log: who changed reminder settings, previous and new values, and when. Delivery history stays in Communications.',
     },
-    { title: 'Online classes', text: 'Links managed externally and not stored in Sadhana.' },
-    { title: 'Audit history', text: 'Important changes and report exports will be logged.' },
   ];
   return (
     <>
@@ -387,8 +384,8 @@ export function SettingsPage({ workspace, cloud, availableInstitutions }: any) {
         ))}
       </div>
       <div className="info-inline">
-        <Info size={17} /> Practice reminder schedules are saved in Sadhana. Other settings shown
-        here are reference defaults for now.
+        <Info size={17} /> Reminder schedules are saved in Sadhana. Audit history will remain
+        administrator-only and record the actor, the change, previous and new values, and time.
       </div>
     </>
   );

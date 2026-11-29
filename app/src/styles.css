@@ -1464,6 +1464,21 @@ a {
   border-top: 1px solid #e8edf5;
   background: #fafbfe;
 }
+.swara-practice-reminder__attendance {
+  display: grid;
+  gap: 12px;
+}
+.swara-practice-reminder__divider {
+  width: 100%;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid #e1e7f2;
+}
+.swara-practice-reminder__form > strong {
+  margin-bottom: -6px;
+  color: #34445d;
+  font-size: 13px;
+}
 .swara-practice-reminder__enable,
 .swara-practice-reminder__whatsapp {
   display: flex;

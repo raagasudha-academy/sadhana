@@ -8,6 +8,8 @@ const DEFAULT_MESSAGE =
 
 type ReminderDraft = {
   enabled: boolean;
+  attendanceEnabled: boolean;
+  attendanceSendWhatsApp: boolean;
   daysOfWeek: number[];
   time: string;
   sendWhatsApp: boolean;
@@ -17,6 +19,8 @@ type ReminderDraft = {
 
 const defaultDraft = (): ReminderDraft => ({
   enabled: false,
+  attendanceEnabled: true,
+  attendanceSendWhatsApp: false,
   daysOfWeek: [0],
   time: '18:00',
   sendWhatsApp: false,
@@ -61,6 +65,8 @@ export function PracticeReminderSettings({ cloud, institutions, classRecords }: 
         for (const record of result.reminders) {
           allDrafts[`${record.institution}:${record.classId}`] = {
             enabled: record.enabled,
+            attendanceEnabled: record.attendanceEnabled !== false,
+            attendanceSendWhatsApp: record.attendanceSendWhatsApp === true,
             daysOfWeek: record.daysOfWeek,
             time: record.time,
             sendWhatsApp: record.sendWhatsApp,
@@ -101,6 +107,8 @@ export function PracticeReminderSettings({ cloud, institutions, classRecords }: 
       const result = await cloud.api.saveSwaraMitraPracticeReminder(record.institution, {
         classId: record.id,
         enabled: draft.enabled,
+        attendanceEnabled: draft.attendanceEnabled,
+        attendanceSendWhatsApp: draft.attendanceSendWhatsApp,
         daysOfWeek: draft.daysOfWeek,
         time: draft.time,
         sendWhatsApp: draft.sendWhatsApp,
@@ -130,8 +138,11 @@ export function PracticeReminderSettings({ cloud, institutions, classRecords }: 
           <BellRing size={19} />
         </div>
         <div>
-          <h2 id="practice-reminders-title">Scheduled practice reminders</h2>
-          <p>Choose when each class gets a gentle nudge. Sadhana in-app notices are always sent.</p>
+          <h2 id="practice-reminders-title">Class reminders</h2>
+          <p>
+            Set practice nudges and 24-hour attendance reminders. In-app reminders stay on; WhatsApp
+            follows each student’s permission.
+          </p>
         </div>
       </div>
       {error && (
@@ -163,6 +174,10 @@ export function PracticeReminderSettings({ cloud, institutions, classRecords }: 
               .sort((a, b) => a - b)
               .map((day) => WEEKDAYS[day])
               .join(', ');
+            const activeReminderLabels = [
+              draft.attendanceEnabled ? 'Attendance · 24 hours before' : '',
+              draft.enabled ? `Practice · ${days || 'no days'} at ${draft.time} UK` : '',
+            ].filter(Boolean);
             return (
               <article className="swara-practice-reminder" key={key}>
                 <div className="swara-practice-reminder__summary">
@@ -170,9 +185,7 @@ export function PracticeReminderSettings({ cloud, institutions, classRecords }: 
                     <strong>{record.name}</strong>
                     <span>
                       {record.institution === 'sruti' ? 'Śruti' : 'Raaga Sudha'} ·{' '}
-                      {draft.enabled
-                        ? `${days || 'No days'} at ${draft.time} UK time`
-                        : 'Reminders off'}
+                      {activeReminderLabels.join(' · ') || 'Reminders off'}
                     </span>
                   </div>
                   <button
@@ -185,6 +198,32 @@ export function PracticeReminderSettings({ cloud, institutions, classRecords }: 
                 </div>
                 {expanded === key && (
                   <div className="swara-practice-reminder__form">
+                    <div className="swara-practice-reminder__attendance">
+                      <label className="swara-practice-reminder__enable">
+                        <input
+                          type="checkbox"
+                          checked={draft.attendanceEnabled}
+                          onChange={(event) =>
+                            changeDraft(key, { attendanceEnabled: event.target.checked })
+                          }
+                        />
+                        <span>Attendance reminder · 24 hours before each class</span>
+                      </label>
+                      <label className="swara-practice-reminder__whatsapp">
+                        <input
+                          type="checkbox"
+                          checked={draft.attendanceSendWhatsApp}
+                          disabled={!draft.attendanceEnabled}
+                          onChange={(event) =>
+                            changeDraft(key, { attendanceSendWhatsApp: event.target.checked })
+                          }
+                        />
+                        <MessageCircle size={16} aria-hidden="true" />
+                        <span>Also send WhatsApp to students who have allowed it</span>
+                      </label>
+                    </div>
+                    <hr className="swara-practice-reminder__divider" />
+                    <strong>Practice reminders</strong>
                     <label className="swara-practice-reminder__enable">
                       <input
                         type="checkbox"
