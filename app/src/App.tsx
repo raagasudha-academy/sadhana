@@ -1198,6 +1198,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                   role="tab"
                   aria-selected={activePage === tab}
                   aria-controls="admin-page-tab-panel"
+                  className={tab === 'Settings' ? 'admin-page-tab--reminders' : undefined}
                   onClick={() => goPage(tab)}
                 >
                   {tab === 'Settings' ? (

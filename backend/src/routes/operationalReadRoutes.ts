@@ -11,7 +11,7 @@ import type { DomainRoute } from './http.ts';
 type Institution = 'raaga' | 'sruti';
 type Row = Record<string, any>;
 export interface M10OperationalReader {
-  audit: (institution: Institution) => Promise<{ records: Row[]; more: boolean }>;
+  audit: (institution: Institution, action?: string) => Promise<{ records: Row[]; more: boolean }>;
   practice: (
     institution: Institution,
     studentId: string,
@@ -31,6 +31,7 @@ async function queryRows(
   value: string,
   institution: Institution,
   limit: number,
+  action?: string,
 ) {
   const records: Row[] = [];
   let cursor: Record<string, unknown> | undefined;
@@ -43,6 +44,7 @@ async function queryRows(
         KeyConditionExpression: '#partition = :value',
         ExpressionAttributeNames: { '#partition': attribute },
         ExpressionAttributeValues: { ':value': value },
+        ...(action ? { ScanIndexForward: false } : {}),
         Limit: 100,
         ExclusiveStartKey: cursor,
       }),
@@ -51,6 +53,7 @@ async function queryRows(
     for (const row of page.Items ?? []) {
       if (
         row.institutionId === institution &&
+        (!action || row.action === action) &&
         !(table === 'practice' && row.recordType === 'operational-feedback')
       )
         records.push(row);
@@ -70,24 +73,28 @@ const original = (row: Row) => {
   return undefined;
 };
 export const finalOperationalReader: M10OperationalReader = {
-  async audit(institution) {
+  async audit(institution, action) {
     const result = await queryRows(
       'audit',
       'InstitutionAuditIndex',
       'institutionId',
       institution,
       institution,
-      100,
+      action ? 20 : 100,
+      action,
     );
     return {
       records: result.items.map(
         (row) =>
           original(row) ?? {
             id: row.auditId,
+            institution: row.institutionId ?? institution,
             type: row.action ?? row.type,
             resource: row.resourceType ?? row.resource,
             at: row.timestamp ?? row.at,
             actorSub: row.actorCognitoSub ?? row.actorSub,
+            actorDisplayName: row.actorDisplayName ?? '',
+            resourceId: row.resourceId ?? '',
             details: row.details ?? {},
           },
       ),
@@ -140,7 +147,11 @@ export function makeM10OperationalReadRoutes(
       return json(503, {
         error: 'M9 operational write not yet migrated; legacy fallback blocked.',
       });
-    if (isAudit) return json(200, await reader.audit(inst));
+    if (isAudit) {
+      const action =
+        query.action === 'SWARAMITRA_REMINDER_SETTINGS_UPDATED' ? query.action : undefined;
+      return json(200, action ? await reader.audit(inst, action) : await reader.audit(inst));
+    }
     const studentId = query.studentId;
     if (!studentId || !/^[-_a-zA-Z0-9]{4,150}$/.test(studentId))
       throw httpError(400, 'Valid studentId required.');

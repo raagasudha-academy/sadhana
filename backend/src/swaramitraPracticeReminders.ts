@@ -1,5 +1,5 @@
 /** Per-class scheduled practice reminders for Sadhana learners. */
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
   DynamoDBDocumentClient,
@@ -7,6 +7,7 @@ import {
   PutCommand,
   QueryCommand,
   ScanCommand,
+  TransactWriteCommand,
   UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 import { entityTable } from './entityTables.mjs';
@@ -186,6 +187,7 @@ export function makeSwaraMitraPracticeReminderConfig(db: DB, now = () => new Dat
         attendanceLeadHours: number;
         attendanceSendWhatsApp: boolean;
         actor: string;
+        actorDisplayName?: string;
         expectedVersion?: number;
       },
     ) {
@@ -225,22 +227,73 @@ export function makeSwaraMitraPracticeReminderConfig(db: DB, now = () => new Dat
         updatedBy: input.actor,
         version: version + 1,
       };
+      const snapshot = (row: Partial<Reminder> | undefined) =>
+        row
+          ? {
+              attendanceEnabled: row.attendanceEnabled !== false,
+              attendanceLeadHours: Number(row.attendanceLeadHours) || 24,
+              attendanceSendWhatsApp: row.attendanceSendWhatsApp === true,
+              enabled: row.enabled === true,
+              daysOfWeek: Array.isArray(row.daysOfWeek) ? [...row.daysOfWeek].sort() : [],
+              time: row.time || '18:00',
+              sendWhatsApp: row.sendWhatsApp === true,
+              message: row.message || '',
+            }
+          : null;
+      const actorDisplayName = String(
+        input.actorDisplayName || input.actor || 'Administrator',
+      ).slice(0, 120);
+      const audit = {
+        auditId: `AUDIT-${randomUUID()}`,
+        institutionId: input.institution,
+        action: 'SWARAMITRA_REMINDER_SETTINGS_UPDATED',
+        actorCognitoSub: input.actor,
+        actorDisplayName,
+        resourceType: 'class-reminder',
+        resourceId: input.classId,
+        resourceKey: `${input.institution}#class-reminder#${input.classId}`,
+        timestamp: timestamp.toISOString(),
+        details: {
+          className: input.className,
+          previous: snapshot(previous.Item),
+          next: snapshot(item),
+        },
+      };
       try {
         await db.send(
-          new PutCommand({
-            TableName: requireTable(),
-            Item: item,
-            ...(version === 0
-              ? { ConditionExpression: 'attribute_not_exists(reminderId)' }
-              : {
-                  ConditionExpression: '#version=:version',
-                  ExpressionAttributeNames: { '#version': 'version' },
-                  ExpressionAttributeValues: { ':version': version },
-                }),
+          new TransactWriteCommand({
+            TransactItems: [
+              {
+                Put: {
+                  TableName: requireTable(),
+                  Item: item,
+                  ...(version === 0
+                    ? { ConditionExpression: 'attribute_not_exists(reminderId)' }
+                    : {
+                        ConditionExpression: '#version=:version',
+                        ExpressionAttributeNames: { '#version': 'version' },
+                        ExpressionAttributeValues: { ':version': version },
+                      }),
+                },
+              },
+              {
+                Put: {
+                  TableName: entityTable('audit'),
+                  Item: audit,
+                  ConditionExpression: 'attribute_not_exists(auditId)',
+                },
+              },
+            ],
           }),
         );
       } catch (error: any) {
-        if (error?.name === 'ConditionalCheckFailedException')
+        const conditionalConflict =
+          error?.name === 'ConditionalCheckFailedException' ||
+          (error?.name === 'TransactionCanceledException' &&
+            error?.CancellationReasons?.some(
+              (reason: any) => reason?.Code === 'ConditionalCheckFailed',
+            ));
+        if (conditionalConflict)
           throw Object.assign(
             new Error('Practice reminder settings changed. Refresh and try again.'),
             { status: 409 },
@@ -384,6 +437,7 @@ export async function swaraMitraPracticeReminderRoute(
     sendWhatsApp: data.sendWhatsApp,
     message: data.message.trim(),
     actor: claims.sub,
+    actorDisplayName: claims.name || claims.email || claims['cognito:username'] || claims.sub,
     expectedVersion: data.expectedVersion,
   });
   return { status: 200, body: { record: result } };

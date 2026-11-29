@@ -268,6 +268,11 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         institution,
         params: { limit: String(limit) },
       }),
+    listAdminAuditHistory: (institution: InstitutionId) =>
+      request<{ records: any[]; more: boolean }>('GET', '/audit', {
+        institution,
+        params: { action: 'SWARAMITRA_REMINDER_SETTINGS_UPDATED' },
+      }),
     sendSwaraMitraScheduleUpdate: (
       institution: InstitutionId,
       classId: string,

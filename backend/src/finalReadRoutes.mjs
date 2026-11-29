@@ -93,7 +93,14 @@ export async function finalReadRoute(context, readers, access, env = process.env
       body: await readers.studentDetails(parts[1], institution, claims),
     };
   }
-  if (audit) return { status: 200, body: await readers.audit(institution) };
+  if (audit) {
+    const action =
+      query.action === 'SWARAMITRA_REMINDER_SETTINGS_UPDATED' ? query.action : undefined;
+    return {
+      status: 200,
+      body: action ? await readers.audit(institution, action) : await readers.audit(institution),
+    };
+  }
   const studentId = query.studentId;
   if (typeof studentId !== 'string' || !/^[-_a-zA-Z0-9]{4,150}$/.test(studentId)) {
     access.badStudent();

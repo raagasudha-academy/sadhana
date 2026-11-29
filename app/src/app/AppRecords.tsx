@@ -3,12 +3,12 @@ import {
   CalendarDays,
   ChevronLeft,
   GraduationCap,
+  History,
   Info,
   LoaderCircle,
   MessageCircle,
   Plus,
   RefreshCw,
-  Settings2,
   Trash2,
 } from 'lucide-react';
 import { institutions } from '../institutions';
@@ -347,6 +347,170 @@ export function CommsPage({ workspace, cloud, teacherMode = false }: any) {
     </>
   );
 }
+const AUDIT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+function reminderAuditChanges(record: any) {
+  const previous = record.details?.previous;
+  const next = record.details?.next;
+  if (!next) return 'Reminder settings saved.';
+  const changes: string[] = [];
+  const add = (label: string, before: unknown, after: unknown) => {
+    if (JSON.stringify(before) !== JSON.stringify(after))
+      changes.push(`${label}: ${before} → ${after}`);
+  };
+  const onOff = (value: unknown) => (value === true ? 'On' : 'Off');
+  if (!previous) {
+    changes.push(`Attendance ${onOff(next.attendanceEnabled)}`);
+    changes.push(`Practice ${onOff(next.enabled)}`);
+    if (next.attendanceEnabled) changes.push(`${next.attendanceLeadHours || 24}h before class`);
+    if (next.enabled) {
+      const days = (next.daysOfWeek || []).map((day: number) => AUDIT_WEEKDAYS[day]).join(', ');
+      changes.push(`${days || 'No days'} at ${next.time || '18:00'}`);
+    }
+    if (next.attendanceSendWhatsApp || next.sendWhatsApp) changes.push('WhatsApp enabled');
+    return changes.join(' · ');
+  }
+  add('Attendance reminder', onOff(previous.attendanceEnabled), onOff(next.attendanceEnabled));
+  add(
+    'Attendance lead time',
+    `${previous.attendanceLeadHours || 24}h`,
+    `${next.attendanceLeadHours || 24}h`,
+  );
+  add(
+    'Attendance WhatsApp',
+    onOff(previous.attendanceSendWhatsApp),
+    onOff(next.attendanceSendWhatsApp),
+  );
+  add('Practice reminder', onOff(previous.enabled), onOff(next.enabled));
+  const previousDays =
+    (previous.daysOfWeek || []).map((day: number) => AUDIT_WEEKDAYS[day]).join(', ') || 'None';
+  const nextDays =
+    (next.daysOfWeek || []).map((day: number) => AUDIT_WEEKDAYS[day]).join(', ') || 'None';
+  add('Repeat days', previousDays, nextDays);
+  add('Practice time', previous.time || '18:00', next.time || '18:00');
+  add('Practice WhatsApp', onOff(previous.sendWhatsApp), onOff(next.sendWhatsApp));
+  if (previous.message !== next.message) changes.push('WhatsApp message edited');
+  return changes.join(' · ') || 'Settings saved; no values changed.';
+}
+
+function AdminReminderAuditHistory({ cloud, institutions: auditInstitutions }: any) {
+  const [records, setRecords] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [loaded, setLoaded] = useState(false);
+  const load = useCallback(async () => {
+    if (!cloud?.api || !auditInstitutions?.length) {
+      setRecords([]);
+      setLoaded(false);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const results = await Promise.all(
+        auditInstitutions.map((institution: string) =>
+          cloud.api.listAdminAuditHistory(institution),
+        ),
+      );
+      setRecords(
+        results
+          .flatMap((result: any) => result.records || [])
+          .filter((record: any) => record.type === 'SWARAMITRA_REMINDER_SETTINGS_UPDATED')
+          .sort((a: any, b: any) => String(b.at).localeCompare(String(a.at)))
+          .slice(0, 20),
+      );
+      setLoaded(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to load reminder audit history.');
+    } finally {
+      setLoading(false);
+    }
+  }, [auditInstitutions, cloud?.api]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const timeLabel = (timestamp: string) => {
+    const date = new Date(timestamp);
+    return !timestamp || Number.isNaN(date.getTime())
+      ? 'Time unavailable'
+      : new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Europe/London',
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        }).format(date);
+  };
+
+  return (
+    <section className="surface admin-audit-card admin-audit-card--history">
+      <div className="setting-icon" aria-hidden="true">
+        <History size={18} />
+      </div>
+      <div className="admin-audit-card__body">
+        <div className="admin-audit-card__title">
+          <strong>Admin audit history</strong>
+          <span>{records.length} recent</span>
+          <button
+            type="button"
+            className="admin-audit-card__refresh"
+            onClick={() => void load()}
+            disabled={loading}
+          >
+            {loading ? <LoaderCircle size={14} className="swara-spin" /> : <RefreshCw size={14} />}
+            Refresh
+          </button>
+        </div>
+        <p>
+          Reminder changes show who changed the class settings, what changed, and when. WhatsApp
+          send results remain in Communications.
+        </p>
+        {error && (
+          <p className="admin-audit-card__error" role="alert">
+            {error}
+          </p>
+        )}
+        {!cloud?.api ? (
+          <p className="admin-audit-card__empty">
+            Sign in as an administrator to view this history.
+          </p>
+        ) : loading && records.length === 0 ? (
+          <p className="admin-audit-card__empty" role="status">
+            Loading reminder history…
+          </p>
+        ) : records.length === 0 ? (
+          <p className="admin-audit-card__empty">
+            {loaded
+              ? 'No changes recorded yet. Saved changes will appear here from now on.'
+              : 'No reminder history available.'}
+          </p>
+        ) : (
+          <ul className="admin-audit-history">
+            {records.map((record) => {
+              const institution = record.institution || record.institutionId;
+              const academy = institution === 'sruti' ? 'Śruti' : 'Raaga Sudha';
+              const className = record.details?.className || 'Class reminder';
+              const actor = record.actorDisplayName || record.actorSub || 'Administrator';
+              return (
+                <li key={record.id}>
+                  <div className="admin-audit-history__topline">
+                    <strong>{className}</strong>
+                    <span>{academy}</span>
+                  </div>
+                  <p>{reminderAuditChanges(record)}</p>
+                  <small>
+                    Changed by {actor} · {timeLabel(record.at)}
+                  </small>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
 export function SettingsPage({ workspace, cloud, availableInstitutions }: any) {
   const reminderInstitutions = useMemo(
     () =>
@@ -381,22 +545,7 @@ export function SettingsPage({ workspace, cloud, availableInstitutions }: any) {
         institutions={reminderInstitutions}
         audience="admin"
       />
-      <section className="surface admin-audit-card">
-        <div className="setting-icon" aria-hidden="true">
-          <Settings2 size={18} />
-        </div>
-        <div>
-          <div className="admin-audit-card__title">
-            <strong>Admin audit history</strong>
-            <span>Planned</span>
-          </div>
-          <p>
-            When added, this will record who changed reminder settings, which class was affected,
-            the previous and new values, and when. Message delivery history remains in
-            Communications.
-          </p>
-        </div>
-      </section>
+      <AdminReminderAuditHistory cloud={cloud} institutions={reminderInstitutions} />
       <div className="info-inline">
         <Info size={17} /> Reminder schedules are saved in Sadhana. Admins can manage every class;
         teachers can manage only their assigned classes.

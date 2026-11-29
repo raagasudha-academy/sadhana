@@ -1271,9 +1271,16 @@ a {
 .admin-audit-card > div:last-child {
   min-width: 0;
 }
+.admin-audit-card--history {
+  align-items: flex-start;
+}
+.admin-audit-card__body {
+  flex: 1;
+}
 .admin-audit-card__title {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 9px;
   color: #34445d;
   font-size: 13px;
@@ -1289,6 +1296,65 @@ a {
 .admin-audit-card p {
   margin: 5px 0 0;
   color: #77859a;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.admin-audit-card__refresh {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 9px;
+  margin-left: auto;
+  border: 1px solid #d6dfeb;
+  border-radius: 8px;
+  background: #fff;
+  color: #52627a;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+.admin-audit-card__refresh:disabled {
+  cursor: progress;
+  opacity: 0.6;
+}
+.admin-audit-card__error {
+  color: #a3424f !important;
+}
+.admin-audit-card__empty {
+  padding: 10px 0 0;
+  color: #77859a;
+  font-size: 12px;
+}
+.admin-audit-history {
+  display: grid;
+  gap: 0;
+  max-height: 390px;
+  padding: 0;
+  margin: 12px 0 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.admin-audit-history li {
+  padding: 11px 0;
+  border-top: 1px solid #e8edf5;
+}
+.admin-audit-history__topline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 10px;
+  color: #34445d;
+  font-size: 12px;
+}
+.admin-audit-history__topline > span,
+.admin-audit-history small {
+  color: #77859a;
+  font-size: 11px;
+}
+.admin-audit-history li p {
+  margin: 4px 0;
+  color: #52627a;
   font-size: 12px;
   line-height: 1.5;
 }
