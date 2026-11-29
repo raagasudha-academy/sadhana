@@ -8,6 +8,7 @@ import './sessionFooter.css';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   Bell,
+  BellRing,
   Check,
   CheckCircle2,
   ChevronDown,
@@ -1199,7 +1200,13 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                   aria-controls="admin-page-tab-panel"
                   onClick={() => goPage(tab)}
                 >
-                  {tab === 'Settings' ? 'Reminders for admin' : tab}
+                  {tab === 'Settings' ? (
+                    <>
+                      <BellRing size={16} aria-hidden="true" /> Class reminders
+                    </>
+                  ) : (
+                    tab
+                  )}
                 </button>
               ))}
             </nav>

@@ -371,7 +371,7 @@ export function SettingsPage({ workspace, cloud, availableInstitutions }: any) {
     <>
       <PageHeader
         kicker="COMMUNICATIONS"
-        title="Reminders for admin"
+        title="Class reminders"
         description={`${institutions[workspace].name} · Set attendance and practice reminders across your classes.`}
       />
       <div className="admin-reminders-intro">
