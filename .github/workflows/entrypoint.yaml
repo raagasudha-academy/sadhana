@@ -87,7 +87,8 @@ jobs:
         if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
         run: npm run test:e2e
       - name: Package Lambda code
-                  mkdir -p "$RUNNER_TEMP/sadhana-lambda/src"
+        run: |
+          mkdir -p "$RUNNER_TEMP/sadhana-lambda/src"
           cp dist/lambda.mjs "$RUNNER_TEMP/sadhana-lambda/src/lambda.mjs"
           (cd "$RUNNER_TEMP/sadhana-lambda" && zip -q -r lambda.zip src/lambda.mjs)
       - uses: actions/upload-artifact@v4
