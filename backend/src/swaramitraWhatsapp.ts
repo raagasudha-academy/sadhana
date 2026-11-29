@@ -301,16 +301,14 @@ export async function swaraMitraWhatsappOutboxRoute(event: SadhanaHttpEvent) {
       return json(400, { error: 'Failure reason must be text.' });
     const failureReason =
       outcome === 'failed' && typeof input.failureReason === 'string'
-        ? input.failureReason.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, 300)
+        ? input.failureReason
+            .replace(/[\u0000-\u001f\u007f]/g, ' ')
+            .trim()
+            .slice(0, 300)
         : undefined;
     return json(
       200,
-      await outbox.acknowledge(
-        input.deliveryId,
-        input.leaseToken,
-        outcome,
-        failureReason,
-      ),
+      await outbox.acknowledge(input.deliveryId, input.leaseToken, outcome, failureReason),
     );
   }
   if (input.action !== 'poll') return json(400, { error: 'Unsupported worker action.' });
