@@ -357,16 +357,6 @@ export function SettingsPage({ workspace, cloud, availableInstitutions }: any) {
           : [],
     [workspace, availableInstitutions],
   );
-  const sections = [
-    {
-      title: 'Practice alerts',
-      text: 'Planned: notify teachers when practice is low or expected submissions are missing.',
-    },
-    {
-      title: 'Admin audit history',
-      text: 'Planned admin-only log of who changed a reminder, what changed, and when. Message delivery history stays in Communications.',
-    },
-  ];
   return (
     <>
       <PageHeader
@@ -391,17 +381,22 @@ export function SettingsPage({ workspace, cloud, availableInstitutions }: any) {
         institutions={reminderInstitutions}
         audience="admin"
       />
-      <div className="settings-grid">
-        {sections.map((s) => (
-          <section className="surface setting-card" key={s.title}>
-            <div className="setting-icon">
-              <Settings2 size={18} />
-            </div>
-            <strong>{s.title}</strong>
-            <p>{s.text}</p>
-          </section>
-        ))}
-      </div>
+      <section className="surface admin-audit-card">
+        <div className="setting-icon" aria-hidden="true">
+          <Settings2 size={18} />
+        </div>
+        <div>
+          <div className="admin-audit-card__title">
+            <strong>Admin audit history</strong>
+            <span>Planned</span>
+          </div>
+          <p>
+            When added, this will record who changed reminder settings, which class was affected,
+            the previous and new values, and when. Message delivery history remains in
+            Communications.
+          </p>
+        </div>
+      </section>
       <div className="info-inline">
         <Info size={17} /> Reminder schedules are saved in Sadhana. Admins can manage every class;
         teachers can manage only their assigned classes.
