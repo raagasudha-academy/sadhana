@@ -2722,6 +2722,14 @@ h2,
   background: #f2ebf5;
   color: #7e5f8d;
 }
+.swara-history-table .pill-green {
+  background: #e8f5ec;
+  color: #267344;
+}
+.swara-history-table .pill-violet {
+  background: #e8efff;
+  color: #4566ad;
+}
 .pill-red {
   background: #faedf0;
   color: #a35764;

@@ -248,13 +248,13 @@ export default function TeacherWorkspace({
       }
       let whatsappError = '';
       let whatsappSent = 0;
-      if (!wasEditing && homeworkWhatsAppDraft.enabled) {
+      if (homeworkWhatsAppDraft.enabled) {
         try {
           const message = homeworkWhatsAppDraft.message.trim();
           if (!message) throw new Error('Enter a message, or untick the WhatsApp option.');
           const queued = await cloud.api.sendSwaraMitraScheduleUpdate(workspace, effectiveClass, {
             resourceId: id,
-            title: 'New homework',
+            title: wasEditing ? 'Homework updated' : 'New homework',
             message,
             requestId: crypto.randomUUID(),
           });
@@ -274,13 +274,19 @@ export default function TeacherWorkspace({
       await loadAssignments(effectiveClass);
       if (whatsappError) {
         setError(
-          `Homework was published and students have in-app notices, but WhatsApp was not fully queued. ${whatsappError}`,
+          `Homework was ${wasEditing ? 'republished' : 'published'} and students have in-app notices, but WhatsApp was not fully queued. ${whatsappError}`,
         );
-        setNotice('Homework published to enrolled students in Sadhana');
+        setNotice(
+          wasEditing
+            ? 'Homework republished to enrolled students in Sadhana'
+            : 'Homework published to enrolled students in Sadhana',
+        );
       } else {
         setNotice(
           wasEditing
-            ? 'Homework republished'
+            ? homeworkWhatsAppDraft.enabled
+              ? `Homework republished. WhatsApp queued for ${whatsappSent} opted-in students.`
+              : 'Homework republished'
             : homeworkWhatsAppDraft.enabled
               ? `Homework published. WhatsApp queued for ${whatsappSent} opted-in students.`
               : 'Homework published to enrolled students in Sadhana',
@@ -921,18 +927,16 @@ export default function TeacherWorkspace({
                         </div>
                       ))}
                     </div>
-                    {!editingHomework && (
-                      <div className="sv1276-hw-wide">
-                        <SwaraMitraAudience
-                          cloud={cloud}
-                          institution={workspace}
-                          classId={effectiveClass}
-                          draft={homeworkWhatsAppDraft}
-                          suggestedMessage={`New homework: ${homeworkTitle || 'your assignment'}${homeworkDue ? `, due ${homeworkDue}` : ''}. Open Sadhana to view the instructions.`}
-                          onDraftChange={setHomeworkWhatsAppDraft}
-                        />
-                      </div>
-                    )}
+                    <div className="sv1276-hw-wide">
+                      <SwaraMitraAudience
+                        cloud={cloud}
+                        institution={workspace}
+                        classId={effectiveClass}
+                        draft={homeworkWhatsAppDraft}
+                        suggestedMessage={`${editingHomework ? 'Homework updated' : 'New homework'}: ${homeworkTitle || 'your assignment'}${homeworkDue ? `, due ${homeworkDue}` : ''}. Open Sadhana to view the instructions.`}
+                        onDraftChange={setHomeworkWhatsAppDraft}
+                      />
+                    </div>
                     <div className="sv1276-hw-wide sv1276-hw-actions">
                       <button
                         className="sadhana-hw-primary"

@@ -458,6 +458,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
             'My Classes',
             'My Students',
             'Student Work',
+            'Communications',
             'Syllabus & Resources',
             'Messages',
             'Teachers',
@@ -1410,7 +1411,11 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                       teacherMode={teacherMode}
                     />
                   ) : activePage === 'Communications' ? (
-                    <CommsPage workspace={currentWorkspace} cloud={cloud} />
+                    <CommsPage
+                      workspace={currentWorkspace}
+                      cloud={cloud}
+                      teacherMode={teacherMode}
+                    />
                   ) : activePage === 'Venues' ? (
                     <VenueManager
                       venues={venues}

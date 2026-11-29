@@ -36,9 +36,23 @@ export async function swaraMitraPreferencesRoute(context, deps, access, env = pr
   access.view(claims, inst);
   const isAdmin = access.permittedInstitutions(claims).includes(inst);
   if (isHistory) {
-    if (!isAdmin) return { status: 403, body: { error: 'Academy administrator required.' } };
+    let classScope;
+    if (!isAdmin) {
+      const teacher = await deps.directory('teacherMe', inst, claims);
+      if (!teacher?.linked || !teacher.teacherId)
+        return { status: 403, body: { error: 'Verified academy teacher required.' } };
+      const classes = await deps.directory('classes', inst, claims);
+      classScope = (classes?.records ?? [])
+        .filter(
+          (row) =>
+            row.teacherId === teacher.teacherId &&
+            row.archived !== true &&
+            row.lifecycleStatus !== 'archived',
+        )
+        .map((row) => row.id);
+    }
     const limit = Number(query.limit) || 20;
-    return { status: 200, body: await deps.outbox.history(inst, limit) };
+    return { status: 200, body: await deps.outbox.history(inst, limit, classScope) };
   }
 
   const requestedClassId = isList ? classId : input.classId;

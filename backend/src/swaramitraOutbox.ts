@@ -207,7 +207,8 @@ export function makeSwaraMitraOutbox(db: DB, now = () => new Date().toISOString(
       );
       return { ok: true };
     },
-    async history(institution: InstitutionId, limit = 20) {
+    async history(institution: InstitutionId, limit = 20, allowedClassIds?: readonly string[]) {
+      const allowedClasses = allowedClassIds ? new Set(allowedClassIds) : undefined;
       const states = ['pending', 'leased', 'sent', 'failed', 'suppressed'];
       const rows: Record<string, any>[] = [];
       let truncated = false;
@@ -227,7 +228,11 @@ export function makeSwaraMitraOutbox(db: DB, now = () => new Date().toISOString(
             }),
           );
           for (const row of page.Items || []) {
-            if (row.institutionId === institution) rows.push(row);
+            if (
+              row.institutionId === institution &&
+              (!allowedClasses || allowedClasses.has(String(row.classId || '')))
+            )
+              rows.push(row);
           }
           read += (page.Items || []).length;
           cursor = page.LastEvaluatedKey;

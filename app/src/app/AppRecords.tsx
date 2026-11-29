@@ -16,7 +16,7 @@ import { getEnrolmentStatus } from '../registry';
 import { dayLabel, displayTime, pct, Pill, PageHeader, EmptyState } from './appShared';
 import { PracticeReminderSettings } from './PracticeReminderSettings';
 
-export function CommsPage({ workspace, cloud }: any) {
+export function CommsPage({ workspace, cloud, teacherMode = false }: any) {
   const [history, setHistory] = useState<any[]>([]);
   const [scheduleRecords, setScheduleRecords] = useState<any[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -51,11 +51,13 @@ export function CommsPage({ workspace, cloud }: any) {
             cloud.api.listSwaraMitraNotificationHistory(institution, 20),
           ),
         ),
-        Promise.all(
-          historyInstitutions.map((institution: any) =>
-            cloud.api.listSchedule(institution).catch(() => ({ records: [] })),
-          ),
-        ),
+        teacherMode
+          ? Promise.resolve([])
+          : Promise.all(
+              historyInstitutions.map((institution: any) =>
+                cloud.api.listSchedule(institution).catch(() => ({ records: [] })),
+              ),
+            ),
       ]);
       setScheduleRecords(schedules.flatMap((result: any) => result.records || []));
       setHistory(
@@ -73,7 +75,7 @@ export function CommsPage({ workspace, cloud }: any) {
     } finally {
       setHistoryLoading(false);
     }
-  }, [cloud?.api, historyInstitutions]);
+  }, [cloud?.api, historyInstitutions, teacherMode]);
 
   useEffect(() => {
     void loadHistory();
@@ -147,7 +149,11 @@ export function CommsPage({ workspace, cloud }: any) {
       <PageHeader
         kicker="COMMUNICATIONS"
         title="Communications"
-        description={`SwaraMitra WhatsApp updates for ${institutionName}.`}
+        description={
+          teacherMode
+            ? `SwaraMitra WhatsApp updates for your assigned ${institutionName} classes.`
+            : `SwaraMitra WhatsApp updates for ${institutionName}.`
+        }
         right={
           <button
             className="swara-admin-button"
@@ -195,6 +201,7 @@ export function CommsPage({ workspace, cloud }: any) {
             <h2 id="swara-history-title">Recent WhatsApp updates</h2>
             <p>
               See the class message and how sending went. No student or phone details are shown.
+              {teacherMode && ' Only classes assigned to you are included.'}
             </p>
           </div>
           <div className="swara-history-filters" aria-label="Filter WhatsApp history">
@@ -242,7 +249,7 @@ export function CommsPage({ workspace, cloud }: any) {
         )}
         {!cloud?.api ? (
           <p className="swara-history-empty">
-            Sign in as an academy administrator to view this history.
+            Sign in to Sadhana to view this history.
           </p>
         ) : historyLoading && history.length === 0 ? (
           <p className="swara-history-empty" role="status">
