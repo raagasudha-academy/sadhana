@@ -24,7 +24,7 @@ const defaultDraft = (): ReminderDraft => ({
   version: 0,
 });
 
-export function PracticeReminderSettings({ cloud, institutions }: any) {
+export function PracticeReminderSettings({ cloud, institutions, classRecords }: any) {
   const [classes, setClasses] = useState<ScheduleRecord[]>([]);
   const [drafts, setDrafts] = useState<Record<string, ReminderDraft>>({});
   const [expanded, setExpanded] = useState('');
@@ -40,14 +40,18 @@ export function PracticeReminderSettings({ cloud, institutions }: any) {
     try {
       const results = await Promise.all(
         institutions.map(async (institution: string) => {
-          const [schedule, reminders] = await Promise.all([
-            cloud.api.listSchedule(institution),
-            cloud.api.listSwaraMitraPracticeReminders(institution),
-          ]);
-          const rows = (schedule.records || []).filter(
-            (record: ScheduleRecord) =>
-              record.recordType === 'class' && record.lifecycleStatus !== 'archived',
-          );
+          const reminders = await cloud.api.listSwaraMitraPracticeReminders(institution);
+          const rows = classRecords
+            ? classRecords.filter(
+                (record: ScheduleRecord) =>
+                  record.institution === institution &&
+                  record.recordType === 'class' &&
+                  record.lifecycleStatus !== 'archived',
+              )
+            : (await cloud.api.listSchedule(institution)).records.filter(
+                (record: ScheduleRecord) =>
+                  record.recordType === 'class' && record.lifecycleStatus !== 'archived',
+              );
           return { rows, reminders: reminders.records || [] };
         }),
       );
@@ -72,7 +76,7 @@ export function PracticeReminderSettings({ cloud, institutions }: any) {
     } finally {
       setLoading(false);
     }
-  }, [cloud?.api, institutions]);
+  }, [cloud?.api, institutions, classRecords]);
 
   useEffect(() => {
     void load();

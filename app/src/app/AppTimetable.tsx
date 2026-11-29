@@ -4,6 +4,7 @@ import {
   ArrowRight,
   ArrowUpRight,
   CalendarDays,
+  BellRing,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
@@ -34,6 +35,7 @@ import {
 } from './appShared';
 import { ManagedEvents } from './AppManagedEvents';
 import { inferWeeklyWeekday } from '../inferWeeklyWeekday';
+import { PracticeReminderSettings } from './PracticeReminderSettings';
 
 export function Timetable({
   workspace,
@@ -60,7 +62,9 @@ export function Timetable({
   const [lifecycleError, setLifecycleError] = useState('');
   const [lifecycleConfirm, setLifecycleConfirm] = useState<null | 'paused' | 'archived'>(null);
   const [selectedCalendarClass, setSelectedCalendarClass] = useState('');
-  const [calendarSection, setCalendarSection] = useState<'calendar' | 'classes'>('calendar');
+  const [calendarSection, setCalendarSection] = useState<'calendar' | 'classes' | 'reminders'>(
+    'calendar',
+  );
   const [eventOpen, setEventOpen] = useState<any>(null);
   const [anchor, setAnchor] = useState(ukToday);
   const [records, setRecords] = useState<any[]>([]);
@@ -694,6 +698,16 @@ export function Timetable({
         >
           <GraduationCap size={16} /> Master classes <span>{classes.length}</span>
         </button>
+        {isTeacher && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={calendarSection === 'reminders'}
+            onClick={() => setCalendarSection('reminders')}
+          >
+            <BellRing size={16} /> Class reminders
+          </button>
+        )}
       </div>
       {calendarSection === 'calendar' && (
         <>
@@ -1131,6 +1145,13 @@ export function Timetable({
             />
           )}
         </section>
+      )}
+      {isTeacher && calendarSection === 'reminders' && (
+        <PracticeReminderSettings
+          cloud={cloud}
+          institutions={[...new Set(classes.map((record: any) => record.institution))]}
+          classRecords={classes}
+        />
       )}
       <ManagedEvents
         cloud={cloud}

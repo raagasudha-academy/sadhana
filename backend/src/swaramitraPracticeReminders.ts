@@ -235,10 +235,36 @@ export async function swaraMitraPracticeReminderRoute(
   if (institution !== 'raaga' && institution !== 'sruti')
     return { status: 400, body: { error: 'Choose a valid institution.' } };
   access.view(claims, institution);
-  if (!access.permittedInstitutions(claims).includes(institution))
-    return { status: 403, body: { error: 'Academy administrator required.' } };
-  if (method === 'GET' && parts.length === 3)
-    return { status: 200, body: { records: await deps.config.list(institution) } };
+  const isAdmin = access.permittedInstitutions(claims).includes(institution);
+  let assignedClassIds: Set<string> | undefined;
+  if (!isAdmin) {
+    const teacher = await deps.directory('teacherMe', institution, claims);
+    if (!teacher?.linked || !teacher.teacherId)
+      return { status: 403, body: { error: 'Verified academy teacher required.' } };
+    const classes = await deps.directory('classes', institution, claims);
+    assignedClassIds = new Set(
+      (classes?.records || [])
+        .filter(
+          (row: any) =>
+            row?.teacherId === teacher.teacherId &&
+            row?.lifecycleStatus !== 'archived' &&
+            row?.archived !== true,
+        )
+        .map((row: any) => row.id)
+        .filter((id: unknown): id is string => typeof id === 'string' && id.length > 0),
+    );
+  }
+  if (method === 'GET' && parts.length === 3) {
+    const records = await deps.config.list(institution);
+    return {
+      status: 200,
+      body: {
+        records: assignedClassIds
+          ? records.filter((record: any) => assignedClassIds?.has(record.classId))
+          : records,
+      },
+    };
+  }
   if (method !== 'PUT' || parts.length !== 3) return undefined;
   let data: any;
   try {
@@ -295,6 +321,11 @@ export async function swaraMitraPracticeReminderRoute(
       row.id === data.classId && row.archived !== true && row.lifecycleStatus !== 'archived',
   );
   if (!target) return { status: 404, body: { error: 'Active class not found.' } };
+  if (assignedClassIds && !assignedClassIds.has(data.classId))
+    return {
+      status: 403,
+      body: { error: 'You can only change reminders for your assigned classes.' },
+    };
   const result = await deps.config.save({
     institution,
     classId: data.classId,
