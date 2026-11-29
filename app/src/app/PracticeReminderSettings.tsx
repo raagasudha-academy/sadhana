@@ -39,6 +39,7 @@ export function PracticeReminderSettings({
   const [classes, setClasses] = useState<ScheduleRecord[]>([]);
   const [drafts, setDrafts] = useState<Record<string, ReminderDraft>>({});
   const [expanded, setExpanded] = useState('');
+  const [editingMessage, setEditingMessage] = useState('');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState('');
   const [error, setError] = useState('');
@@ -192,10 +193,8 @@ export function PracticeReminderSettings({
               .map((day) => WEEKDAYS[day])
               .join(', ');
             const activeReminderLabels = [
-              draft.attendanceEnabled
-                ? `Attendance · ${draft.attendanceLeadHours} hours before`
-                : '',
-              draft.enabled ? `Practice · ${days || 'no days'} at ${draft.time} UK` : '',
+              draft.attendanceEnabled ? `Attendance · ${draft.attendanceLeadHours}h` : '',
+              draft.enabled ? `Practice · ${days || 'no days'} at ${draft.time}` : '',
             ].filter(Boolean);
             return (
               <article className="swara-practice-reminder" key={key}>
@@ -219,101 +218,140 @@ export function PracticeReminderSettings({
                 </div>
                 {expanded === key && (
                   <div className="swara-practice-reminder__form">
-                    <div className="swara-practice-reminder__attendance">
-                      <label className="swara-practice-reminder__enable">
-                        <input
-                          type="checkbox"
-                          checked={draft.attendanceEnabled}
-                          onChange={(event) =>
-                            changeDraft(key, { attendanceEnabled: event.target.checked })
-                          }
-                        />
-                        <span>Attendance reminder before each class</span>
-                      </label>
-                      {draft.attendanceEnabled && (
+                    <div className="swara-practice-reminder__row">
+                      <div className="swara-practice-reminder__row-title">
+                        <strong>Attendance reminder</strong>
+                        <span>In-app reminder stays on</span>
+                      </div>
+                      <div className="swara-practice-reminder__row-controls">
                         <label className="swara-practice-reminder__lead-time">
-                          <span>Send reminder</span>
+                          <span>Before class</span>
                           <select
-                            aria-label="Attendance reminder lead time"
+                            aria-label={`Attendance reminder lead time for ${record.name}`}
                             value={draft.attendanceLeadHours}
+                            disabled={!draft.attendanceEnabled}
                             onChange={(event) =>
                               changeDraft(key, { attendanceLeadHours: Number(event.target.value) })
                             }
                           >
                             {[2, 6, 12, 24].map((hours) => (
                               <option key={hours} value={hours}>
-                                {hours === 24 ? '24 hours before' : `${hours} hours before`}
+                                {hours === 24 ? '24 hours' : `${hours} hours`}
                               </option>
                             ))}
                           </select>
                         </label>
-                      )}
-                      <label className="swara-practice-reminder__whatsapp">
-                        <input
-                          type="checkbox"
-                          checked={draft.attendanceSendWhatsApp}
-                          disabled={!draft.attendanceEnabled}
-                          onChange={(event) =>
-                            changeDraft(key, { attendanceSendWhatsApp: event.target.checked })
-                          }
-                        />
-                        <MessageCircle size={16} aria-hidden="true" />
-                        <span>Also send WhatsApp to students who have allowed it</span>
-                      </label>
-                    </div>
-                    <hr className="swara-practice-reminder__divider" />
-                    <strong>Practice reminders</strong>
-                    <label className="swara-practice-reminder__enable">
-                      <input
-                        type="checkbox"
-                        checked={draft.enabled}
-                        onChange={(event) => changeDraft(key, { enabled: event.target.checked })}
-                      />
-                      <span>Turn on reminders for this class</span>
-                    </label>
-                    <fieldset disabled={!draft.enabled}>
-                      <legend>Repeat on</legend>
-                      <div className="swara-practice-reminder__days">
-                        {WEEKDAYS.map((day, index) => (
-                          <label key={day}>
-                            <input
-                              type="checkbox"
-                              checked={draft.daysOfWeek.includes(index)}
-                              onChange={(event) =>
-                                changeDraft(key, {
-                                  daysOfWeek: event.target.checked
-                                    ? [...draft.daysOfWeek, index].sort()
-                                    : draft.daysOfWeek.filter((item) => item !== index),
-                                })
-                              }
-                            />
-                            {day}
-                          </label>
-                        ))}
+                        <div className="swara-practice-reminder__switch-label">
+                          <MessageCircle size={15} aria-hidden="true" /> WhatsApp
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={draft.attendanceSendWhatsApp}
+                            aria-label={`Attendance WhatsApp reminder for ${record.name}`}
+                            className={`swara-practice-reminder__switch ${draft.attendanceSendWhatsApp ? 'is-on' : ''}`}
+                            disabled={!draft.attendanceEnabled}
+                            onClick={() =>
+                              changeDraft(key, {
+                                attendanceSendWhatsApp: !draft.attendanceSendWhatsApp,
+                              })
+                            }
+                          >
+                            <span />
+                          </button>
+                        </div>
                       </div>
-                      <label className="swara-practice-reminder__time">
-                        <span>Time (UK)</span>
-                        <input
-                          type="time"
-                          value={draft.time}
-                          onChange={(event) => changeDraft(key, { time: event.target.value })}
-                        />
-                      </label>
-                      <label className="swara-practice-reminder__whatsapp">
-                        <input
-                          type="checkbox"
-                          checked={draft.sendWhatsApp}
-                          onChange={(event) =>
-                            changeDraft(key, { sendWhatsApp: event.target.checked })
-                          }
-                        />
-                        <MessageCircle size={16} aria-hidden="true" />
-                        <span>Also send WhatsApp to students who have allowed it</span>
-                      </label>
-                      {draft.sendWhatsApp && (
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={draft.attendanceEnabled}
+                        aria-label={`Attendance reminder for ${record.name}`}
+                        className={`swara-practice-reminder__switch ${draft.attendanceEnabled ? 'is-on' : ''}`}
+                        onClick={() =>
+                          changeDraft(key, { attendanceEnabled: !draft.attendanceEnabled })
+                        }
+                      >
+                        <span className="swara-sr-only">Attendance reminder</span>
+                        <span />
+                      </button>
+                    </div>
+                    <div
+                      className={`swara-practice-reminder__row swara-practice-reminder__practice-row ${draft.sendWhatsApp && editingMessage === key ? 'has-message' : ''}`}
+                    >
+                      <div className="swara-practice-reminder__row-title">
+                        <strong>Practice reminder</strong>
+                        <span>In-app reminder stays on</span>
+                      </div>
+                      <div className="swara-practice-reminder__practice-controls">
+                        <div
+                          className={`swara-practice-reminder__day-group ${!draft.enabled ? 'is-disabled' : ''}`}
+                        >
+                          <span className="swara-practice-reminder__field-label">Repeat</span>
+                          <div className="swara-practice-reminder__days" aria-label="Repeat days">
+                            {WEEKDAYS.map((day, index) => {
+                              const selected = draft.daysOfWeek.includes(index);
+                              return (
+                                <button
+                                  key={day}
+                                  type="button"
+                                  className={`swara-practice-reminder__day ${selected ? 'is-selected' : ''}`}
+                                  aria-pressed={selected}
+                                  disabled={!draft.enabled}
+                                  onClick={() =>
+                                    changeDraft(key, {
+                                      daysOfWeek: selected
+                                        ? draft.daysOfWeek.filter((item) => item !== index)
+                                        : [...draft.daysOfWeek, index].sort(),
+                                    })
+                                  }
+                                >
+                                  {day}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                        <label className="swara-practice-reminder__time">
+                          <span>Time (UK)</span>
+                          <input
+                            type="time"
+                            value={draft.time}
+                            disabled={!draft.enabled}
+                            onChange={(event) => changeDraft(key, { time: event.target.value })}
+                          />
+                        </label>
+                        <div className="swara-practice-reminder__switch-label">
+                          <MessageCircle size={15} aria-hidden="true" /> WhatsApp
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={draft.sendWhatsApp}
+                            aria-label={`Practice WhatsApp reminder for ${record.name}`}
+                            className={`swara-practice-reminder__switch ${draft.sendWhatsApp ? 'is-on' : ''}`}
+                            disabled={!draft.enabled}
+                            onClick={() => {
+                              changeDraft(key, { sendWhatsApp: !draft.sendWhatsApp });
+                              setEditingMessage('');
+                            }}
+                          >
+                            <span />
+                          </button>
+                        </div>
+                        {draft.sendWhatsApp && (
+                          <button
+                            type="button"
+                            className="swara-practice-reminder__message-edit"
+                            disabled={!draft.enabled}
+                            onClick={() => setEditingMessage(editingMessage === key ? '' : key)}
+                          >
+                            {editingMessage === key ? 'Hide message' : 'Edit message'}
+                          </button>
+                        )}
+                      </div>
+                      {draft.sendWhatsApp && editingMessage === key && (
                         <label className="swara-practice-reminder__message">
                           <span>WhatsApp message</span>
                           <textarea
+                            className="swara-practice-reminder__message-input"
                             maxLength={500}
                             rows={2}
                             value={draft.message}
@@ -321,9 +359,22 @@ export function PracticeReminderSettings({
                           />
                         </label>
                       )}
-                    </fieldset>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={draft.enabled}
+                        aria-label={`Practice reminder for ${record.name}`}
+                        className={`swara-practice-reminder__switch ${draft.enabled ? 'is-on' : ''}`}
+                        onClick={() => changeDraft(key, { enabled: !draft.enabled })}
+                      >
+                        <span className="swara-sr-only">Practice reminder</span>
+                        <span />
+                      </button>
+                    </div>
                     <div className="swara-practice-reminder__actions">
-                      <span>Students with WhatsApp turned off still get the in-app reminder.</span>
+                      <span>
+                        In-app reminders stay on · WhatsApp only reaches students who allowed it.
+                      </span>
                       <button
                         type="button"
                         className="swara-admin-button"
