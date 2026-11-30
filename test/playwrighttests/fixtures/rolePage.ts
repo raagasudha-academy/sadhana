@@ -97,11 +97,10 @@ export async function assertRolePage(page: Page, role: PortalRole, label: string
         ? undefined
         : label === 'My Profile'
           ? 'My Profile'
-          : ['Families & Students', 'Website Registrations', 'Account Access'].includes(label)
-            ? 'Manage people'
+          : ['Families', 'Registrations', 'Access'].includes(label)
+            ? 'People & access'
             : [
                   'Calendar',
-                  'Classes & Timetable',
                   'Master classes',
                   'Class reminders',
                   'Communications',

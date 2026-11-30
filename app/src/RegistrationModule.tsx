@@ -1064,9 +1064,8 @@ export default function RegistrationModule({
         <>
           <div className="reg-page-header">
             <div>
-              <p className="reg-kicker">FAMILY & STUDENT MANAGEMENT</p>
-              <h1>All Students</h1>
-              <p>Browse students and linked family records for {institutions[workspace].name}.</p>
+              <h1>Families</h1>
+              <p>Browse families and student records for {institutions[workspace].name}.</p>
             </div>
           </div>
           <section className="surface reg-section">

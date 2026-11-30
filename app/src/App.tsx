@@ -34,10 +34,10 @@ import { messageThreadNotifications } from './messageNotifications';
 import { teacherPortraitFallbackUrl } from './teacherPortraits';
 import {
   adminNavigationGroup,
-  adminPeopleTabs,
+  adminPeoplePages,
   adminRunClassPages,
   adminSidebarPages,
-  adminWorkspaceTabs,
+  adminWorkspacePages,
   needsAcademySelection,
 } from './workspacePolicy';
 
@@ -498,9 +498,9 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
   const isAdminPage =
     person.admin &&
     !teacherMode &&
-    ((adminPeopleTabs as readonly string[]).includes(page) ||
+    ((adminPeoplePages as readonly string[]).includes(page) ||
       (adminRunClassPages as readonly string[]).includes(page) ||
-      (adminWorkspaceTabs as readonly string[]).includes(page));
+      (adminWorkspacePages as readonly string[]).includes(page));
   const activePage =
     page === 'My Profile' || nav.includes(page) || isAdminPage ? page : 'Dashboard';
   const activeNavPage = adminNavigationGroup(activePage);
@@ -515,10 +515,10 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     : ['Teachers', 'Administrators', 'Venues'].includes(activeNavPage)
       ? 'academy'
       : '';
-  const adminActiveGroup = (adminPeopleTabs as readonly string[]).includes(activePage)
+  const adminActiveGroup = (adminPeoplePages as readonly string[]).includes(activePage)
     ? 'people'
     : (adminRunClassPages as readonly string[]).includes(activePage) ||
-        ['Student Work', 'Classes & Timetable'].includes(activePage)
+        activePage === 'Student Work'
       ? 'classes'
       : [
             'Teachers',
@@ -539,11 +539,9 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     if (!teacherMode || !teacherActiveGroup) return;
     setTeacherOpenGroups((groups) => new Set(groups).add(teacherActiveGroup));
   }, [teacherMode, teacherActiveGroup]);
-  const adminTabPages = (adminPeopleTabs as readonly string[]).includes(activePage)
-    ? adminPeopleTabs
-    : (adminRunClassPages as readonly string[]).includes(activePage)
-      ? adminRunClassPages
-      : undefined;
+  const adminTabPages = (adminRunClassPages as readonly string[]).includes(activePage)
+    ? adminRunClassPages
+    : undefined;
   const notificationInstitutions: InstitutionId[] =
     person.admin && currentRole === 'admin'
       ? availableInstitutions
@@ -777,11 +775,13 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     setPage(
       destination === 'People & Access'
         ? 'Families & Students'
-        : destination === 'Academy Workspace' || (destination === 'My Classes' && !teacherMode)
+        : destination === 'Classes & Timetable' && adminMode
           ? 'Calendar'
-          : destination === 'Syllabus & Starter Pack'
-            ? 'Syllabus & Resources'
-            : destination,
+          : destination === 'Academy Workspace' || (destination === 'My Classes' && !teacherMode)
+            ? 'Calendar'
+            : destination === 'Syllabus & Starter Pack'
+              ? 'Syllabus & Resources'
+              : destination,
     );
     setStudent(null);
     setClassProfile(null);
@@ -805,7 +805,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     setStudent(null);
     setSession(null);
     setProfileTab('Overview');
-    setPage(teacherMode ? 'My Classes' : 'Classes & Timetable');
+    setPage(teacherMode ? 'My Classes' : 'Calendar');
   };
   const enrolFromClass = (id) => {
     setRegisterOpenStudent('');
@@ -913,7 +913,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
   // This prevents one frame of another academy's student being passed to StudentHome.
   const workspaceName =
     currentWorkspace === 'combined' ? 'All Institutions' : institutions[currentWorkspace].name;
-  const renderNavLink = (p: string) => {
+  const renderNavLink = (p: string, label = p) => {
     const Icon = ICONS[p] || Sparkles;
     const pendingCount = pendingWebsiteRegistrations?.count ?? 0;
     const active = adminMode ? activePage === p : activeNavPage === p;
@@ -928,12 +928,12 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
           p === 'Messages' && unreadMessageCount > 0
             ? `Messages, ${unreadMessageCount} unread`
             : p === 'Website Registrations' && pendingCount > 0
-              ? `Website Registrations, ${pendingCount}${pendingWebsiteRegistrations!.more ? ' or more' : ''} pending`
+              ? `${label}, ${pendingCount}${pendingWebsiteRegistrations!.more ? ' or more' : ''} pending`
               : undefined
         }
       >
         <Icon size={18} />
-        <span>{p}</span>
+        <span>{label}</span>
         {p === 'Website Registrations' && pendingCount > 0 && (
           <span className="nav-unread-badge" aria-hidden="true">
             {pendingCount > 99
@@ -1147,14 +1147,16 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                   aria-expanded={adminOpenGroups.has('people')}
                   onClick={() => toggleAdminGroup('people')}
                 >
-                  <span>Manage people</span>
+                  <span>People &amp; access</span>
                   <ChevronDown size={15} aria-hidden="true" />
                 </button>
                 {adminOpenGroups.has('people') && (
-                  <nav aria-label="Manage people navigation" className="admin-task-links">
-                    {['Families & Students', 'Website Registrations', 'Account Access'].map((p) =>
-                      renderNavLink(p),
-                    )}
+                  <nav aria-label="People & access navigation" className="admin-task-links">
+                    {[
+                      ['Families & Students', 'Families'],
+                      ['Website Registrations', 'Registrations'],
+                      ['Account Access', 'Access'],
+                    ].map(([page, label]) => renderNavLink(page, label))}
                   </nav>
                 )}
               </section>
@@ -1172,7 +1174,6 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                   <nav aria-label="Run classes navigation" className="admin-task-links">
                     {[
                       'Calendar',
-                      'Classes & Timetable',
                       'Master classes',
                       'Class reminders',
                       'Communications',
@@ -1225,7 +1226,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                 </button>
                 {studentLearningOpen && (
                   <nav aria-label="Learning navigation" className="teacher-nav-links">
-                    {['My classes', 'My learning', 'My Syllabus'].map(renderNavLink)}
+                    {['My classes', 'My learning', 'My Syllabus'].map((p) => renderNavLink(p))}
                   </nav>
                 )}
               </section>
@@ -1241,7 +1242,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                 </button>
                 {studentConnectOpen && (
                   <nav aria-label="Connect navigation" className="teacher-nav-links">
-                    {['Messages', 'My academy'].map(renderNavLink)}
+                    {['Messages', 'My academy'].map((p) => renderNavLink(p))}
                   </nav>
                 )}
               </section>
@@ -1269,7 +1270,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                 {teacherOpenGroups.has('teaching') && (
                   <nav aria-label="My Teaching navigation" className="teacher-nav-links">
                     {['My Classes', 'My Students', 'Student Work', 'Syllabus & Resources'].map(
-                      renderNavLink,
+                      (p) => renderNavLink(p),
                     )}
                   </nav>
                 )}
@@ -1286,7 +1287,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                 </button>
                 {teacherOpenGroups.has('academy') && (
                   <nav aria-label="My Academy navigation" className="teacher-nav-links">
-                    {['Teachers', 'Administrators', 'Venues'].map(renderNavLink)}
+                    {['Teachers', 'Administrators', 'Venues'].map((p) => renderNavLink(p))}
                   </nav>
                 )}
               </section>
@@ -1427,19 +1428,6 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
           </div>
         )}
         <main className="content">
-          {!studentMode && !teacherMode && person.admin && activeNavPage === 'People & Access' && (
-            <header className="people-access-heading">
-              <p>
-                {currentWorkspace === 'combined'
-                  ? 'RAAGASUDHA × ŚRUTI VEDAM'
-                  : institutions[currentWorkspace as InstitutionId]?.name?.toLocaleUpperCase(
-                      'en-GB',
-                    )}{' '}
-                · ADMINISTRATOR
-              </p>
-              <h1>People &amp; Access</h1>
-            </header>
-          )}
           {!studentMode && !teacherMode && person.admin && adminTabPages && (
             <nav className="admin-page-tabs" role="tablist" aria-label={activeNavPage}>
               {adminTabPages.map((tab) => (

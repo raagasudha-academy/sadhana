@@ -7,10 +7,9 @@ import {
 } from '../fixtures/rolePage';
 
 const adminGroups = {
-  'Manage people': ['Families & Students', 'Website Registrations', 'Account Access'],
+  'People & access': ['Families', 'Registrations', 'Access'],
   'Run classes': [
     'Calendar',
-    'Classes & Timetable',
     'Master classes',
     'Class reminders',
     'Communications',
@@ -27,7 +26,7 @@ const adminGroups = {
 } as const;
 
 const roleNavigation: Record<PortalRole, string[]> = {
-  admin: ['Dashboard', 'Manage people', 'Run classes', 'Academy setup', 'My Profile'],
+  admin: ['Dashboard', 'People & access', 'Run classes', 'Academy setup', 'My Profile'],
   teacher: [
     'Dashboard',
     'My Classes',
@@ -189,7 +188,7 @@ async function selectAcademy(page: Page, institution: 'raaga' | 'sruti') {
 async function visitRoleNavigation(page: Page, role: PortalRole, workspace: string) {
   if (role === 'admin') {
     await visitDirectPage(page, role, workspace, 'Dashboard');
-    await visitAdminGroup(page, workspace, 'Manage people');
+    await visitAdminGroup(page, workspace, 'People & access');
     await visitAdminGroup(page, workspace, 'Run classes');
     await visitAdminGroup(page, workspace, 'Academy setup');
     await visitDirectPage(page, role, workspace, 'My Profile');
@@ -230,11 +229,11 @@ test.describe('complete role navigation and tab visual regression', () => {
     await openRoleSession(page, 'admin', 'detail-tabs');
     await selectAcademy(page, 'sruti');
 
-    const people = await navButton(page, 'Manage people');
+    const people = await navButton(page, 'People & access');
     if ((await people.getAttribute('aria-expanded')) !== 'true') await people.click();
     await page
-      .getByRole('navigation', { name: 'Manage people navigation' })
-      .getByRole('button', { name: 'Families & Students', exact: true })
+      .getByRole('navigation', { name: 'People & access navigation' })
+      .getByRole('button', { name: 'Families', exact: true })
       .click();
     await page
       .getByRole('button', { name: 'Open student profile: Visual Fixture Student' })

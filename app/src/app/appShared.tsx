@@ -19,7 +19,6 @@ import {
   UsersRound,
 } from 'lucide-react';
 import { Inbox } from 'lucide-react';
-import { WhatsAppIcon } from './WhatsAppIcon';
 
 export const ICONS = {
   Dashboard: LayoutDashboard,
@@ -34,7 +33,7 @@ export const ICONS = {
   'My Classes': CalendarDays,
   'My Students': UsersRound,
   'Student Work': ClipboardList,
-  Communications: WhatsAppIcon,
+  Communications: MessageCircle,
   Venues: MapPin,
   Settings: Settings2,
   'My learning': BookOpen,

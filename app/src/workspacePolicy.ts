@@ -9,7 +9,6 @@ export const adminPages = [
   'Calendar',
   'Master classes',
   'Class reminders',
-  'Classes & Timetable',
   'Student Work',
   'Communications',
   'Teachers',
@@ -17,12 +16,12 @@ export const adminPages = [
   'Administrators',
 ] as const;
 
-export const adminPeopleTabs = [
+export const adminPeoplePages = [
   'Families & Students',
   'Website Registrations',
   'Account Access',
 ] as const;
-export const adminWorkspaceTabs = ['Classes & Timetable', 'Communications', 'Settings'] as const;
+export const adminWorkspacePages = ['Settings'] as const;
 export const adminRunClassPages = [
   'Calendar',
   'Master classes',
@@ -35,7 +34,6 @@ export const adminSidebarPages = [
   'Master classes',
   'Class reminders',
   'Communications',
-  'Classes & Timetable',
   'Student Work',
   'Syllabus & Resources',
   'Messages',
@@ -45,9 +43,10 @@ export const adminSidebarPages = [
 ] as const;
 
 export function adminNavigationGroup(page: string): string {
-  if ((adminPeopleTabs as readonly string[]).includes(page)) return 'People & Access';
-  if ((adminWorkspaceTabs as readonly string[]).includes(page)) return 'Academy Workspace';
-  if (page === 'Academy Workspace') return 'Academy Workspace';
+  if ((adminPeoplePages as readonly string[]).includes(page)) return 'People & access';
+  if ((adminWorkspacePages as readonly string[]).includes(page)) return 'Academy setup';
+  if (page === 'Academy Workspace') return 'Academy setup';
+  if (page === 'Classes & Timetable') return 'Calendar';
   if (page === 'Syllabus & Starter Pack') return 'Syllabus & Resources';
   return page;
 }

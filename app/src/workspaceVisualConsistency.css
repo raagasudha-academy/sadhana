@@ -233,34 +233,6 @@
   line-height: 1.45;
 }
 
-.app-shell .people-access-heading {
-  margin: 0 0 15px;
-}
-
-.app-shell .people-access-heading > p {
-  margin: 0 0 6px;
-  color: var(--sadhana-accent);
-  font-size: 11px;
-  font-weight: 780;
-  letter-spacing: 0.16em;
-  line-height: 1.35;
-  text-transform: uppercase;
-}
-
-.app-shell .people-access-heading > h1 {
-  margin: 0;
-  color: #29364b;
-  font: inherit;
-  font-size: clamp(27px, 2.45vw, 35px);
-  font-weight: 740;
-  letter-spacing: -0.035em;
-  line-height: 1.18;
-}
-
-.app-shell .admin-page-tabs[aria-label='People & Access'] {
-  margin-bottom: 22px;
-}
-
 .student-portal-v123 .sv-registration-venue-link,
 .app-shell .sv1296-embedded-root .sv-registration-venue-link {
   appearance: none !important;
@@ -596,8 +568,7 @@
   }
 }
 
-/* People & Access tabs share a page canvas; keep Account Access controls
-   inside that canvas instead of nesting the whole tab in another page card. */
+/* Keep Account Access controls on the page canvas rather than nesting them in a card. */
 .app-shell .access-console.access-page-panel {
   width: 100%;
   max-width: none;
@@ -624,7 +595,7 @@
   margin: 0 0 20px;
 }
 
-.app-shell .access-console.access-page-panel > header h2 {
+.app-shell .access-console.access-page-panel > header h1 {
   margin: 0 0 6px;
   color: #29364b;
   font-size: clamp(27px, 2.45vw, 35px);

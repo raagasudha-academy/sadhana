@@ -2,9 +2,10 @@ import { test, expect } from 'vitest';
 import {
   adminNavigationGroup,
   adminPages,
-  adminPeopleTabs,
+  adminPeoplePages,
   adminSidebarPages,
-  adminWorkspaceTabs,
+  adminWorkspacePages,
+  adminRunClassPages,
   calendarScopes,
   filterCalendarResponses,
   needsAcademySelection,
@@ -53,25 +54,32 @@ const responses: [
 ];
 
 test('all workspaces have visible navigation beyond Dashboard', () => {
-  expect(adminPages).toContain('Classes & Timetable');
+  expect(adminPages).toContain('Calendar');
   expect(adminPages).toContain('Venues');
   expect(adminPages).toContain('Families & Students');
-  expect(adminPeopleTabs).toEqual([
+  expect(adminPages).not.toContain('Classes & Timetable');
+  expect(adminPeoplePages).toEqual([
     'Families & Students',
     'Website Registrations',
     'Account Access',
   ]);
-  expect(adminWorkspaceTabs).toEqual(['Classes & Timetable', 'Communications', 'Settings']);
+  expect(adminWorkspacePages).toEqual(['Settings']);
+  expect(adminRunClassPages).toEqual([
+    'Calendar',
+    'Master classes',
+    'Class reminders',
+    'Communications',
+  ]);
   expect(
     ['Student Work', 'Teachers', 'Venues', 'Administrators'].every((page) =>
       adminSidebarPages.includes(page as any),
     ),
   ).toBe(true);
   expect(adminNavigationGroup('Student Work')).toBe('Student Work');
-  expect(adminNavigationGroup('Account Access')).toBe('People & Access');
+  expect(adminNavigationGroup('Account Access')).toBe('People & access');
   expect(adminNavigationGroup('Practice & Reports')).toBe('Practice & Reports');
   expect(needsAcademySelection('combined', 'Website Registrations')).toBe(true);
-  expect(needsAcademySelection('combined', 'Classes & Timetable')).toBe(false);
+  expect(needsAcademySelection('combined', 'Calendar')).toBe(false);
   expect(needsAcademySelection('combined', 'Families & Students')).toBe(true);
   expect(needsAcademySelection('sruti', 'Families & Students')).toBe(false);
 });

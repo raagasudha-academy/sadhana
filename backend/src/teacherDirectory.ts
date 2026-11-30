@@ -1,6 +1,10 @@
 import { makeRoutedClient } from './tableRouter.ts';
 /** Admin-owned teacher registry. Names are never authorization keys. */
 import { randomUUID } from 'node:crypto';
+import {
+  CognitoIdentityProviderClient,
+  ListUsersCommand,
+} from '@aws-sdk/client-cognito-identity-provider';
 import { signedProfilePhoto } from './profilePhotos.ts';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import {
@@ -20,6 +24,18 @@ import {
 import type { Claims, InstitutionId } from './model.ts';
 
 const db = makeRoutedClient();
+const cognito = new CognitoIdentityProviderClient({});
+
+const userPool = () => {
+  const id = process.env.SADHANA_COGNITO_USER_POOL_ID;
+  if (!id) throw Error('SADHANA_COGNITO_USER_POOL_ID is missing');
+  return id;
+};
+
+const attribute = (
+  attributes: readonly { Name?: string; Value?: string }[] | undefined,
+  key: string,
+) => attributes?.find((entry) => entry.Name === key)?.Value || '';
 
 const table = () => {
   if (!process.env.SADHANA_TABLE_NAME) throw Error('SADHANA_TABLE_NAME is missing');
@@ -117,14 +133,43 @@ export async function listTeachers(inst: InstitutionId, claims: Claims) {
   } while (next);
 
   const admin = permittedInstitutions(claims).includes(inst);
+  const scoped = found.filter((teacher) => teacher.institutions.includes(inst));
+
+  // Teacher contact emails come from Cognito and are only returned to administrators
+  // for the institution they manage. Directory viewers never receive the addresses.
+  const emails = new Map<string, string>();
+  if (admin) {
+    const linked = scoped.filter((teacher) => teacher.cognitoSub);
+    for (let offset = 0; offset < linked.length; offset += 10) {
+      await Promise.all(
+        linked.slice(offset, offset + 10).map(async (teacher) => {
+          try {
+            const result = await cognito.send(
+              new ListUsersCommand({
+                UserPoolId: userPool(),
+                Filter: `sub = "${teacher.cognitoSub}"`,
+                Limit: 2,
+              }),
+            );
+            const user = (result.Users || []).find(
+              (entry) => attribute(entry.Attributes, 'sub') === teacher.cognitoSub,
+            );
+            const email = attribute(user?.Attributes, 'email');
+            if (email) emails.set(teacher.id, email);
+          } catch {
+            // Keep the staff directory usable if Cognito email lookup is temporarily unavailable.
+          }
+        }),
+      );
+    }
+  }
 
   const records = await Promise.all(
-    found
-      .filter((t) => t.institutions.includes(inst))
-      .map(async (t) => ({
-        ...(admin ? t : { ...t, cognitoSub: '' }),
-        photoUrl: t.cognitoSub ? await signedProfilePhoto(t.cognitoSub) : '',
-      })),
+    scoped.map(async (teacher) => ({
+      ...(admin ? teacher : { ...teacher, cognitoSub: '' }),
+      ...(emails.has(teacher.id) ? { email: emails.get(teacher.id) } : {}),
+      photoUrl: teacher.cognitoSub ? await signedProfilePhoto(teacher.cognitoSub) : '',
+    })),
   );
   return { records, more: false };
 }

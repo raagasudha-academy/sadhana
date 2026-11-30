@@ -345,6 +345,7 @@ export default function TeacherManagement({
               <p>
                 <small>{t.institutions.map((i) => institutions[i].name).join(' · ')}</small>
               </p>
+              {isAdmin && t.email && <p className="teacher-card-email">{t.email}</p>}
               {!t.cognitoSub && isAdmin && (
                 <div className="teacher-unlinked-status">
                   <p className="reg-warning">

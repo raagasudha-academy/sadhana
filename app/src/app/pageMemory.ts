@@ -1,7 +1,7 @@
-import { adminSidebarPages, adminPeopleTabs, adminRunClassPages } from '../workspacePolicy';
+import { adminSidebarPages, adminPeoplePages, adminRunClassPages } from '../workspacePolicy';
 export type ViewRole = 'admin' | 'teacher' | 'student';
 const pages: Record<ViewRole, readonly string[]> = {
-  admin: [...adminSidebarPages, ...adminPeopleTabs, ...adminRunClassPages, 'Fees', 'My Profile'],
+  admin: [...adminSidebarPages, ...adminPeoplePages, ...adminRunClassPages, 'Fees', 'My Profile'],
   teacher: [
     'Dashboard',
     'My Classes',
@@ -40,7 +40,7 @@ export function pageForView(current: string, role: ViewRole, saved: string | nul
       : role === 'admin'
         ? (
             {
-              'My Classes': 'Classes & Timetable',
+              'My Classes': 'Calendar',
               'Academy Workspace': 'Calendar',
               'Classes & Timetable': 'Calendar',
               Settings: 'Class reminders',

@@ -55,6 +55,7 @@ export interface TeacherRecord {
   active: boolean;
   version: number;
   photoUrl?: string;
+  email?: string;
 }
 export interface TeacherLinkRow {
   classId: string;
