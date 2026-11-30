@@ -116,23 +116,23 @@ export function FamilyDashboard({ context }: { context: StudentPortalContext }) 
       <section className="svfd-actions" aria-label="Quick actions">
         <h3>Quick actions</h3>
         <div className="svfd-action-grid">
-          <button type="button" onClick={() => navigateTo('homework')}>
-            <BookOpen size={25} />
-            <strong>Homework</strong>
-            <span>View assignments and due dates</span>
-            <small>View homework →</small>
-          </button>
-          <button type="button" onClick={() => navigateTo('practice')}>
-            <NotebookPen size={25} />
-            <strong>Practice</strong>
-            <span>Record your daily practice</span>
-            <small>Log practice →</small>
-          </button>
-          <button type="button" onClick={() => navigateTo('calendar')}>
+          <button type="button" onClick={() => navigateTo('classes')}>
             <CalendarDays size={25} />
-            <strong>Timetable</strong>
-            <span>View upcoming class sessions</span>
-            <small>View timetable →</small>
+            <strong>My classes</strong>
+            <span>View your classes and upcoming sessions</span>
+            <small>View My classes →</small>
+          </button>
+          <button type="button" onClick={() => navigateTo('homework')}>
+            <NotebookPen size={25} />
+            <strong>My learning</strong>
+            <span>View assignments and due dates</span>
+            <small>Open My learning →</small>
+          </button>
+          <button type="button" onClick={() => navigateTo('resources')}>
+            <BookOpen size={25} />
+            <strong>My syllabus</strong>
+            <span>Browse lessons and learning resources</span>
+            <small>Open My syllabus →</small>
           </button>
         </div>
       </section>

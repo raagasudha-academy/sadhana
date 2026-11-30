@@ -257,6 +257,11 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     return () => window.removeEventListener('popstate', restorePage);
   }, []);
   const [mobileNav, setMobileNav] = useState(false);
+  const [teacherOpenGroups, setTeacherOpenGroups] = useState<Set<string>>(() =>
+    typeof window !== 'undefined' && window.matchMedia('(max-width: 980px)').matches
+      ? new Set()
+      : new Set(['teaching', 'academy']),
+  );
   const [adminOpenGroups, setAdminOpenGroups] = useState<Set<string>>(() => {
     if (typeof window !== 'undefined' && window.matchMedia('(max-width: 980px)').matches) {
       return new Set();
@@ -491,6 +496,16 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     page === 'My Profile' || nav.includes(page) || isAdminPage ? page : 'Dashboard';
   const activeNavPage = adminNavigationGroup(activePage);
   const adminMode = !studentMode && !teacherMode && !!person.admin;
+  const teacherActiveGroup = [
+    'My Classes',
+    'My Students',
+    'Student Work',
+    'Syllabus & Resources',
+  ].includes(activeNavPage)
+    ? 'teaching'
+    : ['Teachers', 'Administrators', 'Venues'].includes(activeNavPage)
+      ? 'academy'
+      : '';
   const adminActiveGroup = (adminPeopleTabs as readonly string[]).includes(activePage)
     ? 'people'
     : (adminRunClassPages as readonly string[]).includes(activePage) ||
@@ -511,6 +526,10 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     if (!adminMode || !adminActiveGroup) return;
     setAdminOpenGroups((groups) => new Set(groups).add(adminActiveGroup));
   }, [adminMode, adminActiveGroup]);
+  useEffect(() => {
+    if (!teacherMode || !teacherActiveGroup) return;
+    setTeacherOpenGroups((groups) => new Set(groups).add(teacherActiveGroup));
+  }, [teacherMode, teacherActiveGroup]);
   const adminTabPages = (adminPeopleTabs as readonly string[]).includes(activePage)
     ? adminPeopleTabs
     : (adminRunClassPages as readonly string[]).includes(activePage)
@@ -931,6 +950,13 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
       else next.add(group);
       return next;
     });
+  const toggleTeacherGroup = (group: string) =>
+    setTeacherOpenGroups((current) => {
+      const next = new Set(current);
+      if (next.has(group)) next.delete(group);
+      else next.add(group);
+      return next;
+    });
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobileNav ? 'sidebar-show' : ''}`}>
@@ -1171,6 +1197,75 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                 )}
               </section>
               <div className="admin-profile-link">{renderNavLink('My Profile')}</div>
+            </>
+          ) : studentMode ? (
+            <>
+              <section className="student-nav-section">
+                <div className="sidebar-section-label">HOME</div>
+                <nav aria-label="Home navigation">{renderNavLink('Dashboard')}</nav>
+              </section>
+              <section className="student-nav-section">
+                <div className="sidebar-section-label">LEARNING</div>
+                <nav aria-label="Learning navigation">
+                  {['My classes', 'My learning', 'My Syllabus'].map(renderNavLink)}
+                </nav>
+              </section>
+              <section className="student-nav-section">
+                <div className="sidebar-section-label">CONNECT</div>
+                <nav aria-label="Connect navigation">
+                  {['Messages', 'My academy'].map(renderNavLink)}
+                </nav>
+              </section>
+              <section className="student-nav-section">
+                <div className="sidebar-section-label">ACCOUNT</div>
+                <nav aria-label="Account navigation">{renderNavLink('My profile')}</nav>
+              </section>
+            </>
+          ) : teacherMode ? (
+            <>
+              <section className="student-nav-section">
+                <div className="sidebar-section-label">OVERVIEW</div>
+                <nav aria-label="Overview navigation">{renderNavLink('Dashboard')}</nav>
+              </section>
+              <section className="teacher-nav-section">
+                <button
+                  type="button"
+                  className="teacher-nav-heading"
+                  aria-expanded={teacherOpenGroups.has('teaching')}
+                  onClick={() => toggleTeacherGroup('teaching')}
+                >
+                  <span>My Teaching</span>
+                  <ChevronDown size={15} aria-hidden="true" />
+                </button>
+                {teacherOpenGroups.has('teaching') && (
+                  <nav aria-label="My Teaching navigation" className="teacher-nav-links">
+                    {['My Classes', 'My Students', 'Student Work', 'Syllabus & Resources'].map(
+                      renderNavLink,
+                    )}
+                  </nav>
+                )}
+              </section>
+              <section className="student-nav-section">
+                <div className="sidebar-section-label">CONNECT</div>
+                <nav aria-label="Connect navigation">{renderNavLink('Messages')}</nav>
+              </section>
+              <section className="teacher-nav-section">
+                <button
+                  type="button"
+                  className="teacher-nav-heading"
+                  aria-expanded={teacherOpenGroups.has('academy')}
+                  onClick={() => toggleTeacherGroup('academy')}
+                >
+                  <span>My Academy</span>
+                  <ChevronDown size={15} aria-hidden="true" />
+                </button>
+                {teacherOpenGroups.has('academy') && (
+                  <nav aria-label="My Academy navigation" className="teacher-nav-links">
+                    {['Teachers', 'Administrators', 'Venues'].map(renderNavLink)}
+                  </nav>
+                )}
+              </section>
+              <div className="teacher-profile-link">{renderNavLink('My Profile')}</div>
             </>
           ) : (
             <>
