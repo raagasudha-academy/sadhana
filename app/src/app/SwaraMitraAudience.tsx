@@ -35,7 +35,11 @@ export function SwaraMitraAudience({
   const requestedClassIdKey = requestedClassIds.join('|');
 
   useEffect(() => {
-    if (!cloud || !requestedClassIds.length || (institution !== 'raaga' && institution !== 'sruti')) {
+    if (
+      !cloud ||
+      !requestedClassIds.length ||
+      (institution !== 'raaga' && institution !== 'sruti')
+    ) {
       setRecords([]);
       setError('');
       return;
@@ -45,9 +49,11 @@ export function SwaraMitraAudience({
     setRecords([]);
     setError('');
     Promise.all(
-      requestedClassIdKey.split('|').map((selectedClassId) =>
-        cloud.api.listSwaraMitraPreferences(institution, selectedClassId),
-      ),
+      requestedClassIdKey
+        .split('|')
+        .map((selectedClassId) =>
+          cloud.api.listSwaraMitraPreferences(institution, selectedClassId),
+        ),
     )
       .then((results) => {
         if (active) {

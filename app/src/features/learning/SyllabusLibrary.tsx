@@ -287,7 +287,9 @@ export default function SyllabusLibrary({
       if (waFailures.length)
         setError(`Resource saved, but WhatsApp was not fully queued. ${waFailures.join('; ')}.`);
       else if (whatsAppDraft.enabled && waDestinations > 0)
-        setNotice(`Resource saved. WhatsApp queued for ${waDestinations} opted-in contact${waDestinations === 1 ? '' : 's'}.`);
+        setNotice(
+          `Resource saved. WhatsApp queued for ${waDestinations} opted-in contact${waDestinations === 1 ? '' : 's'}.`,
+        );
       else setNotice('Resource saved.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to save this resource.');
@@ -296,7 +298,11 @@ export default function SyllabusLibrary({
     }
   };
   const changeStatus = async (record: Resource, status: Status) => {
-    if (status === 'published' && record.category !== 'syllabus' && record.audience !== 'families') {
+    if (
+      status === 'published' &&
+      record.category !== 'syllabus' &&
+      record.audience !== 'families'
+    ) {
       openEdit(record);
       setForm((current) => (current ? { ...current, status: 'published' } : current));
       return;

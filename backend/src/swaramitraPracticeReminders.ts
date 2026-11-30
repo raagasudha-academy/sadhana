@@ -746,7 +746,10 @@ export function makeSwaraMitraPracticeReminderRunner(
           if (error?.name !== 'ConditionalCheckFailedException') throw error;
         }
       }
-      const byPhone = new Map<string, { allStudentIds: Set<string>; eligibleStudentIds: Set<string> }>();
+      const byPhone = new Map<
+        string,
+        { allStudentIds: Set<string>; eligibleStudentIds: Set<string> }
+      >();
       for (const record of recipients) {
         const studentId = String(record.studentId || '');
         const digits = String(record.phone || '').replace(/\D/g, '');
