@@ -561,10 +561,7 @@ export function ClassRemindersPage({ workspace, cloud, availableInstitutions }: 
   );
   return (
     <>
-      <PageHeader
-        kicker="COMMUNICATIONS"
-        title="Class reminders"
-      />
+      <PageHeader kicker="COMMUNICATIONS" title="Class reminders" />
       <div className="admin-reminders-intro">
         <div>
           <strong>Class reminders</strong>
