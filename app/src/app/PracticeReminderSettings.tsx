@@ -212,7 +212,13 @@ export function PracticeReminderSettings({
                   <button
                     type="button"
                     className="swara-admin-button swara-practice-reminder__edit"
-                    onClick={() => setExpanded(expanded === key ? '' : key)}
+                    onClick={() => {
+                      if (expanded === key) {
+                        setExpanded('');
+                        return;
+                      }
+                      setExpanded(key);
+                    }}
                   >
                     {expanded === key ? 'Done' : 'Edit reminders'}
                   </button>
@@ -373,9 +379,9 @@ export function PracticeReminderSettings({
                                   type="button"
                                   className="swara-practice-reminder__message-edit"
                                   disabled={!draft.enabled}
-                                  onClick={() =>
-                                    setEditingMessage(editingMessage === key ? '' : key)
-                                  }
+                                  onClick={() => {
+                                    setEditingMessage(editingMessage === key ? '' : key);
+                                  }}
                                 >
                                   {editingMessage === key ? 'Hide message' : 'Edit message'}
                                 </button>
@@ -404,30 +410,44 @@ export function PracticeReminderSettings({
                           <strong>Reminder preview</strong>
                         </div>
                         <div className="swara-practice-reminder__preview-canvas">
-                          {draft.attendanceEnabled ? (
-                            <div className="swara-practice-reminder__preview-message">
-                              <strong>
-                                {record.institution === 'sruti' ? 'Śruti' : 'Raaga Sudha'}
-                              </strong>
-                              <p>
-                                ⏰ Reminder: {record.name} class is{' '}
-                                {draft.attendanceLeadHours === 24
-                                  ? 'tomorrow'
-                                  : `in ${draft.attendanceLeadHours} hours`}
-                                .
-                              </p>
-                              <p>Please be prepared and join on time.</p>
-                              <time>10:00</time>
+                          {draft.attendanceEnabled && (
+                            <div className="swara-practice-reminder__preview-item">
+                              <span>Attendance reminder</span>
+                              <div className="swara-practice-reminder__preview-message">
+                                <strong>
+                                  {record.institution === 'sruti' ? 'Śruti' : 'Raaga Sudha'}
+                                </strong>
+                                <p>
+                                  ⏰ Reminder for [student name(s)]: {record.name} class is{' '}
+                                  {draft.attendanceLeadHours === 24
+                                    ? 'tomorrow'
+                                    : `in ${draft.attendanceLeadHours} hours`}
+                                  {record.startTime ? ` at ${record.startTime} UK time` : ''}
+                                  {record.location ? ` · ${record.location}` : ''}.
+                                </p>
+                                <p>Please be prepared and join on time.</p>
+                                <span>
+                                  {draft.attendanceLeadHours}h before class · WhatsApp{' '}
+                                  {draft.attendanceSendWhatsApp ? 'on' : 'off'}
+                                </span>
+                              </div>
                             </div>
-                          ) : draft.enabled ? (
-                            <div className="swara-practice-reminder__preview-message">
-                              <strong>
-                                {record.institution === 'sruti' ? 'Śruti' : 'Raaga Sudha'}
-                              </strong>
-                              <p>{draft.message}</p>
-                              <time>18:00</time>
+                          )}
+                          {draft.enabled && (
+                            <div className="swara-practice-reminder__preview-item">
+                              <span>Practice reminder</span>
+                              <div className="swara-practice-reminder__preview-message">
+                                <strong>
+                                  {record.institution === 'sruti' ? 'Śruti' : 'Raaga Sudha'}
+                                </strong>
+                                <p>{draft.message}</p>
+                                <span>
+                                  {draft.time} · WhatsApp {draft.sendWhatsApp ? 'on' : 'off'}
+                                </span>
+                              </div>
                             </div>
-                          ) : (
+                          )}
+                          {!draft.attendanceEnabled && !draft.enabled && (
                             <p className="swara-practice-reminder__preview-empty">
                               Turn on a reminder to preview its message.
                             </p>

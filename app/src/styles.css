@@ -1875,7 +1875,7 @@ a {
 }
 .swara-practice-reminder__preview {
   display: grid;
-  grid-template-rows: auto minmax(220px, 1fr);
+  grid-template-rows: auto auto minmax(220px, 1fr);
   gap: 13px;
   background: #f6f4ff;
 }
@@ -1889,12 +1889,47 @@ a {
 .swara-practice-reminder__preview-heading svg {
   color: #6552c9;
 }
-.swara-practice-reminder__preview-canvas {
+.swara-practice-reminder__preview-tabs {
   display: flex;
-  align-items: flex-start;
+  width: max-content;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+  background: #ebe8f8;
+}
+.swara-practice-reminder__preview-tabs button {
+  min-height: 29px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: #64738a;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 650;
+  cursor: pointer;
+}
+.swara-practice-reminder__preview-tabs button.is-selected {
+  background: #fff;
+  color: #5140b6;
+  box-shadow: 0 1px 3px rgb(32 42 65 / 12%);
+}
+.swara-practice-reminder__preview-canvas {
+  display: grid;
+  align-content: start;
+  gap: 12px;
   padding: 18px;
   border-radius: 11px;
   background: #f8f5ef;
+}
+.swara-practice-reminder__preview-item {
+  display: grid;
+  gap: 6px;
+}
+.swara-practice-reminder__preview-item > span {
+  color: #66758c;
+  font-size: 10px;
+  font-weight: 700;
 }
 .swara-practice-reminder__preview-message {
   width: 100%;
@@ -1915,7 +1950,7 @@ a {
 .swara-practice-reminder__preview-message p {
   margin: 0 0 8px;
 }
-.swara-practice-reminder__preview-message time {
+.swara-practice-reminder__preview-message > span {
   display: block;
   color: #8490a4;
   font-size: 10px;
@@ -2742,7 +2777,7 @@ a {
     grid-template-columns: minmax(0, 1fr);
   }
   .swara-practice-reminder__preview {
-    grid-template-rows: auto minmax(160px, 1fr);
+    grid-template-rows: auto auto minmax(160px, 1fr);
   }
   .swara-practice-reminder__preview-canvas {
     padding: 14px;

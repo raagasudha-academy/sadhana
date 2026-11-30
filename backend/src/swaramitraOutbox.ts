@@ -21,6 +21,7 @@ type Enqueue = {
   title: string;
   message: string;
   requestId: string;
+  recipientGroups?: Array<{ groupId: string; studentIds: string[] }>;
 };
 const queueTable = () => process.env.SWARAMITRA_WHATSAPP_OUTBOX_TABLE || '';
 const isoAfter = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
@@ -36,6 +37,48 @@ export function makeSwaraMitraOutbox(db: DB, now = () => new Date().toISOString(
   return {
     async enqueue(input: Enqueue) {
       const createdAt = now();
+      if (input.recipientGroups) {
+        const groups = input.recipientGroups.filter(
+          (group) => group.groupId && group.studentIds.length > 0,
+        );
+        let queued = 0;
+        for (const group of groups) {
+          const studentIds = [...new Set(group.studentIds)];
+          const id = deliveryId(input.requestId, `group:${group.groupId}`);
+          try {
+            await db.send(
+              new PutCommand({
+                TableName: table(),
+                Item: {
+                  deliveryId: id,
+                  institutionId: input.institution,
+                  classId: input.classId,
+                  className: input.className,
+                  groupStudentIds: studentIds,
+                  resourceId: input.resourceId,
+                  requestId: input.requestId,
+                  requestedRecipientCount: groups.length,
+                  title: input.title,
+                  message: input.message,
+                  status: 'pending',
+                  GSI1PK: 'pending',
+                  GSI1SK: createdAt,
+                  availableAt: createdAt,
+                  attempts: 0,
+                  createdAt,
+                  updatedAt: createdAt,
+                  expiresAt: Math.floor(Date.now() / 1000) + 60 * 24 * 60 * 60,
+                },
+                ConditionExpression: 'attribute_not_exists(deliveryId)',
+              }),
+            );
+            queued += 1;
+          } catch (error: any) {
+            if (error?.name !== 'ConditionalCheckFailedException') throw error;
+          }
+        }
+        return { queued };
+      }
       const recipientCount = new Set(input.studentIds).size;
       let queued = 0;
       for (const studentId of [...new Set(input.studentIds)]) {
@@ -252,7 +295,10 @@ export function makeSwaraMitraOutbox(db: DB, now = () => new Date().toISOString(
           className: row.className || row.classId,
           resourceId: row.resourceId,
           title: row.title,
-          message: row.message,
+          message:
+            typeof row.message === 'string'
+              ? row.message.replaceAll('{{studentNames}}', 'the relevant student(s)')
+              : row.message,
           createdAt: row.createdAt,
           updatedAt: row.updatedAt,
           recipientCount: Number(row.requestedRecipientCount) || 0,

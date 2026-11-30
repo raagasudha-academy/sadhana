@@ -1,4 +1,4 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import {
@@ -349,6 +349,70 @@ export async function swaraMitraWhatsappOutboxRoute(event: SadhanaHttpEvent) {
     return false;
   };
   for (const job of jobs) {
+    if (Array.isArray(job.groupStudentIds)) {
+      const validRecipients: Array<{ phone: string; name: string }> = [];
+      for (const studentId of [...new Set(job.groupStudentIds as string[])]) {
+        const [personResult, stillEnrolled] = await Promise.all([
+          outboxDb.send(
+            new GetCommand({
+              TableName: entityTable('people'),
+              Key: { personId: studentId },
+              ConsistentRead: true,
+            }),
+          ),
+          isStillEnrolled({ ...job, studentId }),
+        ]);
+        const person = personResult.Item;
+        const permission = person?.studentProfile?.swaraMitra;
+        const allowed =
+          typeof permission?.whatsappAllowed === 'boolean'
+            ? permission.whatsappAllowed
+            : permission?.permissionStatus === 'granted' && permission?.whatsappEnabled !== false;
+        const recipientPhone = normalizedPhone(person?.phone);
+        if (
+          !person ||
+          person.status !== 'active' ||
+          !person.personTypes?.includes('student') ||
+          !person.institutionIds?.includes(job.institutionId) ||
+          !allowed ||
+          !stillEnrolled ||
+          !recipientPhone
+        )
+          continue;
+        validRecipients.push({
+          phone: recipientPhone,
+          name:
+            person.displayName ||
+            [person.firstName, person.lastName].filter(Boolean).join(' ') ||
+            person.name ||
+            'Student',
+        });
+      }
+      if (!validRecipients.length) {
+        await outbox.acknowledge(job.deliveryId, job.leaseToken, 'suppressed');
+        continue;
+      }
+      if (new Set(validRecipients.map((recipient) => recipient.phone)).size !== 1) {
+        // A shared contact changed after the reminder was queued. Avoid leaking
+        // one sibling's name to another number; the next scheduled reminder can
+        // be sent using the then-current contacts.
+        await outbox.acknowledge(job.deliveryId, job.leaseToken, 'suppressed');
+        continue;
+      }
+      const recipientPhone = validRecipients[0].phone;
+      const studentNames = validRecipients.map((recipient) => recipient.name);
+      const names =
+        studentNames.length > 1
+          ? `${studentNames.slice(0, -1).join(', ')} and ${studentNames[studentNames.length - 1]}`
+          : studentNames[0];
+      const message = String(job.message).replaceAll('{{studentNames}}', names);
+      const messageKey = `${recipientPhone}\n${message}`;
+      const existing = messages.get(messageKey);
+      const delivery = { deliveryId: job.deliveryId, leaseToken: job.leaseToken };
+      if (existing) existing.deliveries.push(delivery);
+      else messages.set(messageKey, { deliveries: [delivery], recipientPhone, message });
+      continue;
+    }
     const [personResult, stillEnrolled] = await Promise.all([
       outboxDb.send(
         new GetCommand({

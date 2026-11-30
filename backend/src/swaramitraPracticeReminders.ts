@@ -577,7 +577,10 @@ async function runAttendanceReminders(db: DB, dependencies: any, now: Date) {
       const className = session.name || setting?.className || 'your class';
       const startLabel = session.startTime;
       const leadLabel = attendanceLeadHours === 24 ? '24 hours' : `${attendanceLeadHours} hours`;
-      const message = `A reminder that ${className} is in ${leadLabel} (${formatDate(session.date)} at ${startLabel} UK time). Please check Sadhana for the latest details.`;
+      const location = typeof session.location === 'string' ? session.location.trim() : '';
+      const locationLabel = location ? ` Location: ${location}.` : '';
+      const message = `A reminder that ${className} is in ${leadLabel} (${formatDate(session.date)} at ${startLabel} UK time).${locationLabel} Please check Sadhana for the latest details.`;
+      const whatsappMessage = `Reminder for {{studentNames}}: ${className} is in ${leadLabel} (${formatDate(session.date)} at ${startLabel} UK time).${locationLabel} Please check Sadhana for the latest details.`;
       const requestId = createHash('sha256')
         .update(`attendance-reminder\n${institution}\n${classId}\n${session.date}`)
         .digest('hex');
@@ -609,19 +612,41 @@ async function runAttendanceReminders(db: DB, dependencies: any, now: Date) {
         }
       }
       if (setting?.attendanceSendWhatsApp === true && envWhatsappEnabled()) {
-        const preferences = await dependencies.preferences.list(institution, studentIds);
-        const eligible = preferences
-          .filter((record: any) => record.whatsappAllowed === true && record.whatsappReady === true)
-          .map((record: any) => record.studentId);
-        if (eligible.length)
+        const recipients = await dependencies.preferences.listRecipients(institution, studentIds);
+        const byPhone = new Map<
+          string,
+          { allStudentIds: string[]; eligibleStudentIds: string[] }
+        >();
+        for (const record of recipients) {
+          const digits = String(record.phone || '').replace(/\D/g, '');
+          if (digits.length < 8 || digits.length > 15) continue;
+          const phone = `+${digits}`;
+          const group = byPhone.get(phone) || { allStudentIds: [], eligibleStudentIds: [] };
+          group.allStudentIds.push(record.studentId);
+          if (record.whatsappAllowed === true && record.whatsappReady === true)
+            group.eligibleStudentIds.push(record.studentId);
+          byPhone.set(phone, group);
+        }
+        const groups = [...byPhone.values()]
+          .filter((group) => group.eligibleStudentIds.length > 0)
+          .map((group) => ({
+            groupId: [...group.allStudentIds].sort()[0],
+            studentIds: group.eligibleStudentIds,
+          }));
+        /*
+         * Include the whole shared-phone cohort only in the stable group ID,
+         * never in the names to send. The outbox contains eligible IDs only.
+         */
+        if (groups.length)
           await dependencies.outbox.enqueue({
             institution,
             classId,
             className,
-            studentIds: eligible,
+            studentIds: [],
+            recipientGroups: groups,
             resourceId: `class:${classId}`,
             title: 'Class reminder',
-            message,
+            message: whatsappMessage,
             requestId,
           });
       }

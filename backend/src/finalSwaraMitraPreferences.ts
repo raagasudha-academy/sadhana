@@ -64,9 +64,50 @@ async function studentsForClass(db: DB, inst: InstitutionId, ids: string[]) {
     }));
 }
 
+async function recipientsForClass(db: DB, inst: InstitutionId, ids: string[]) {
+  if (!ids.length) return [];
+  const selected = new Set(ids);
+  const rows: any[] = [];
+  let cursor: any;
+  do {
+    const page = await db.send(
+      new ScanCommand({
+        TableName: entityTable('people'),
+        ConsistentRead: true,
+        Limit: 200,
+        ExclusiveStartKey: cursor,
+      }),
+    );
+    rows.push(...(page.Items ?? []));
+    cursor = page.LastEvaluatedKey;
+    if (rows.length > 1500)
+      throw httpError(503, 'Student preference list is temporarily unavailable.');
+  } while (cursor);
+  return rows
+    .filter(
+      (person) =>
+        selected.has(person.personId) &&
+        person.personTypes?.includes('student') &&
+        person.institutionIds?.includes(inst) &&
+        person.status !== 'archived',
+    )
+    .map((person) => ({
+      studentId: person.personId,
+      displayName:
+        person.displayName ||
+        [person.firstName, person.lastName].filter(Boolean).join(' ') ||
+        person.name ||
+        'Student',
+      phone: typeof person.phone === 'string' ? person.phone : '',
+      ...preference(person),
+    }));
+}
+
 export function makeFinalSwaraMitraPreferences(db: DB, now = () => new Date().toISOString()) {
   return {
     list: (inst: InstitutionId, studentIds: string[]) => studentsForClass(db, inst, studentIds),
+    listRecipients: (inst: InstitutionId, studentIds: string[]) =>
+      recipientsForClass(db, inst, studentIds),
     async update(
       inst: InstitutionId,
       studentId: string,
