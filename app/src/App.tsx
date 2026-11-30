@@ -33,8 +33,8 @@ import { teacherPortraitFallbackUrl } from './teacherPortraits';
 import {
   adminNavigationGroup,
   adminPeopleTabs,
+  adminRunClassPages,
   adminSidebarPages,
-  adminWorkspaceTabs,
   needsAcademySelection,
 } from './workspacePolicy';
 
@@ -483,7 +483,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     person.admin &&
     !teacherMode &&
     ((adminPeopleTabs as readonly string[]).includes(page) ||
-      (adminWorkspaceTabs as readonly string[]).includes(page));
+      (adminRunClassPages as readonly string[]).includes(page));
   const teacherAcademyPages = ['Teachers', 'Administrators', 'Venues'];
   const activePage =
     page === 'My Profile' ||
@@ -511,8 +511,8 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
   }, [adminMode, adminActiveGroup]);
   const adminTabPages = (adminPeopleTabs as readonly string[]).includes(activePage)
     ? adminPeopleTabs
-    : (adminWorkspaceTabs as readonly string[]).includes(activePage)
-      ? adminWorkspaceTabs
+    : (adminRunClassPages as readonly string[]).includes(activePage)
+      ? adminRunClassPages
       : undefined;
   const notificationInstitutions: InstitutionId[] =
     person.admin && currentRole === 'admin'
