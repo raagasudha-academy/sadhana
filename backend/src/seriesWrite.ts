@@ -361,9 +361,18 @@ export function makeM95SeriesWriter(client: M95SeriesClient) {
         timestamp: x.now,
         resourceType: 'class',
         resourceId: x.publicId,
+        resourceName: String(x.record.name || x.record.legacyPayload?.name || 'Class'),
         effectiveFrom: x.rule.effectiveFrom,
         changes: x.rule.changes,
         ...(x.previousChanges ? { previousChanges: x.previousChanges } : {}),
+        details: {
+          className: String(x.record.name || x.record.legacyPayload?.name || 'Class'),
+          effectiveFrom: x.rule.effectiveFrom,
+          ...(x.rule.effectiveUntil ? { effectiveUntil: x.rule.effectiveUntil } : {}),
+          changes: x.rule.changes,
+          ...(x.previousChanges ? { previousChanges: x.previousChanges } : {}),
+          affectedSessions: x.affectedCount,
+        },
         schemaVersion: 1,
       };
       const ruleWrite = x.replacedRule

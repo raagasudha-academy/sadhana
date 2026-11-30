@@ -65,7 +65,13 @@ function checkVersion(value: unknown) {
   if (!Number.isSafeInteger(value) || Number(value) < 1)
     throw httpError(400, 'Current expectedVersion required.');
 }
-function audit(inst: InstitutionId, action: string, id: string, actor: string) {
+function audit(
+  inst: InstitutionId,
+  action: string,
+  id: string,
+  actor: string,
+  details?: Record<string, unknown>,
+) {
   const timestamp = new Date().toISOString();
   return {
     auditId: `final_schedule_${randomUUID()}`,
@@ -75,6 +81,8 @@ function audit(inst: InstitutionId, action: string, id: string, actor: string) {
     timestamp,
     resourceType: 'schedule',
     resourceId: id,
+    ...(typeof details?.className === 'string' ? { resourceName: details.className } : {}),
+    ...(details ? { details } : {}),
     schemaVersion: 1,
   };
 }
@@ -276,10 +284,16 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
       ExpressionAttributeValues: { ':v': version, ':i': inst },
     },
   });
-  const auditAction = (inst: InstitutionId, action: string, id: string, sub: string) => ({
+  const auditAction = (
+    inst: InstitutionId,
+    action: string,
+    id: string,
+    sub: string,
+    details?: Record<string, unknown>,
+  ) => ({
     Put: {
       TableName: table('audit'),
-      Item: audit(inst, action, id, sub),
+      Item: audit(inst, action, id, sub, details),
       ConditionExpression: 'attribute_not_exists(auditId)',
     },
   });
@@ -419,7 +433,11 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
             ConditionExpression: 'attribute_not_exists(sessionId)',
           },
         })),
-        auditAction(inst, 'ADDITIONAL_SESSIONS_CREATED', canonicalClassId, String(claims.sub)),
+        auditAction(inst, 'ADDITIONAL_SESSIONS_CREATED', canonicalClassId, String(claims.sub), {
+          className: String(master.legacyPayload?.name || master.name || 'Class'),
+          sessionCount: records.length,
+          dates: records.map((record) => record.date),
+        }),
       ]);
       await activity
         .notify({
@@ -489,7 +507,12 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
             ConditionExpression: 'attribute_not_exists(sessionId)',
           },
         },
-        auditAction(inst, 'TEACHER_SESSION_CREATED', record.id, String(claims.sub)),
+        auditAction(inst, 'TEACHER_SESSION_CREATED', record.id, String(claims.sub), {
+          className: String(master.legacyPayload?.name || master.name || record.name || 'Class'),
+          date: record.date,
+          startTime: record.startTime,
+          endTime: record.endTime,
+        }),
       ]);
       await activity
         .notify({
@@ -569,7 +592,16 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
             ExpressionAttributeValues: { ':v': current.version, ':i': inst, ':c': current.classId },
           },
         },
-        auditAction(inst, 'TEACHER_SESSION_UPDATED', id, String(claims.sub)),
+        auditAction(inst, 'TEACHER_SESSION_UPDATED', id, String(claims.sub), {
+          className: String(master.legacyPayload?.name || master.name || next.name || 'Class'),
+          changes: Object.fromEntries(changed.map((field) => [field, (next as any)[field]])),
+          previousChanges: Object.fromEntries(
+            changed.map((field) => [field, (record as any)[field]]),
+          ),
+          date: next.date,
+          startTime: next.startTime,
+          endTime: next.endTime,
+        }),
       ]);
       await activity
         .notify({
@@ -655,7 +687,10 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
             },
           },
         },
-        auditAction(inst, 'TEACHER_SESSION_ATTENDANCE_CONFIRMED', id, String(claims.sub)),
+        auditAction(inst, 'TEACHER_SESSION_ATTENDANCE_CONFIRMED', id, String(claims.sub), {
+          className: String(master.legacyPayload?.name || master.name || next.name || 'Class'),
+          date: next.date,
+        }),
       ]);
       return { record: next };
     },
@@ -701,7 +736,11 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
       }
       actions.push(
         deleteAction('sessions', id, session.version, inst),
-        auditAction(inst, 'CLASS_SESSION_DELETED', id, String(claims.sub)),
+        auditAction(inst, 'CLASS_SESSION_DELETED', id, String(claims.sub), {
+          className: String(session.legacyPayload?.name || session.name || 'Class'),
+          date: session.localDate || session.legacyPayload?.date,
+          startTime: session.localStartTime || session.legacyPayload?.startTime,
+        }),
       );
       await transact(actions);
       await activity
@@ -768,6 +807,7 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
       const preview = await this.previewDeleteClass(inst, id, body);
       if (body.signature !== preview.signature)
         throw httpError(409, 'Deletion preview changed. Refresh and review again.');
+      const master = await masterFor(inst, id);
       const linked = (await scan('sessions')).filter(
         (x) => x.institutionId === inst && x.classId === id,
       );
@@ -787,7 +827,10 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
       const actions = [
         deleteAction('classes', id, body.expectedVersion, inst),
         ...linked.map((s) => deleteAction('sessions', s.sessionId, s.version, inst)),
-        auditAction(inst, 'MASTER_CLASS_DELETED', id, String(claims.sub)),
+        auditAction(inst, 'MASTER_CLASS_DELETED', id, String(claims.sub), {
+          className: String(master.legacyPayload?.name || master.name || 'Class'),
+          sessionCount: linked.length,
+        }),
       ];
       if (actions.length > 100) throw httpError(413, 'Too many linked records to delete safely.');
       await transact(actions);
@@ -914,7 +957,12 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
           },
         },
         ...selected.map((row) => deleteAction('sessions', row.sessionId, row.version, inst)),
-        auditAction(inst, 'CLASS_SESSION_RANGE_DELETED', id, String(claims.sub)),
+        auditAction(inst, 'CLASS_SESSION_RANGE_DELETED', id, String(claims.sub), {
+          className: String(master.legacyPayload?.name || master.name || 'Class'),
+          sessionCount: selected.length,
+          from: preview.from,
+          until: preview.until,
+        }),
       ]);
       return { deleted: true, count: preview.count };
     },

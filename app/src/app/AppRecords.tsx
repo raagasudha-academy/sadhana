@@ -340,6 +340,75 @@ export function CommsPage({ workspace, cloud, teacherMode = false }: any) {
 }
 const AUDIT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
+const auditActions: Record<string, string> = {
+  SWARAMITRA_REMINDER_SETTINGS_UPDATED: 'Reminder settings updated',
+  changeClassSeries: 'Class timetable changed',
+  replaceClassSeriesRule: 'Class timetable updated',
+  M95_RENAME_CLASS: 'Class renamed',
+  M95_CREATE_RECURRING_CLASS: 'Recurring class created',
+  M95_CREATE_SCHEDULE: 'Class schedule created',
+  M95_UPDATE_SCHEDULE: 'Class schedule updated',
+  ADDITIONAL_SESSIONS_CREATED: 'Additional sessions added',
+  TEACHER_SESSION_CREATED: 'Class session added',
+  TEACHER_SESSION_UPDATED: 'Class session updated',
+  TEACHER_SESSION_ATTENDANCE_CONFIRMED: 'Session attendance confirmed',
+  CLASS_SESSION_DELETED: 'Class session deleted',
+  MASTER_CLASS_DELETED: 'Class deleted',
+  CLASS_SESSION_RANGE_DELETED: 'Class sessions deleted',
+  classNoteCreate: 'Class note added',
+  classNoteEdit: 'Class note updated',
+};
+
+const auditFieldLabels: Record<string, string> = {
+  name: 'Name',
+  programme: 'Programme',
+  mode: 'Mode',
+  location: 'Location',
+  date: 'Date',
+  endDate: 'End date',
+  startTime: 'Start time',
+  endTime: 'End time',
+  weekday: 'Day',
+  teacher: 'Teacher',
+  status: 'Status',
+};
+
+function classAuditChanges(record: any) {
+  if (record.type === 'SWARAMITRA_REMINDER_SETTINGS_UPDATED') return reminderAuditChanges(record);
+  const details = record.details || {};
+  const changes = record.changes || details.changes;
+  const previousChanges = record.previousChanges || details.previousChanges;
+  if (changes && typeof changes === 'object') {
+    const entries = Object.entries(changes).filter(([key]) => key in auditFieldLabels);
+    if (entries.length) {
+      const summary = entries
+        .map(([key, value]) => {
+          const previous = previousChanges?.[key];
+          return `${auditFieldLabels[key]}: ${previous === undefined ? '' : `${String(previous)} → `}${String(value)}`;
+        })
+        .join(' · ');
+      return record.effectiveFrom ? `From ${record.effectiveFrom} · ${summary}` : summary;
+    }
+  }
+  if (record.previousName || record.newName)
+    return `Name: ${record.previousName || '—'} → ${record.newName || '—'}`;
+  if (details.from || details.until)
+    return `${details.sessionCount || 'Sessions'} · ${details.from || 'start'} to ${details.until || 'end'}`;
+  if (details.sessionCount)
+    return `${details.sessionCount} session${details.sessionCount === 1 ? '' : 's'}`;
+  if (details.date || details.startTime || details.endTime) {
+    const when = [
+      details.date,
+      details.startTime && `starts ${details.startTime}`,
+      details.endTime && `ends ${details.endTime}`,
+    ]
+      .filter(Boolean)
+      .join(' · ');
+    return when;
+  }
+  return auditActions[record.type] || String(record.type || 'Academy record updated');
+}
+
 function reminderAuditChanges(record: any) {
   const previous = record.details?.previous;
   const next = record.details?.next;
@@ -384,7 +453,7 @@ function reminderAuditChanges(record: any) {
   return changes.join(' · ') || 'Settings saved; no values changed.';
 }
 
-function AdminReminderAuditHistory({ cloud, institutions: auditInstitutions }: any) {
+function AdminAuditHistory({ cloud, institutions: auditInstitutions }: any) {
   const [records, setRecords] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -398,21 +467,51 @@ function AdminReminderAuditHistory({ cloud, institutions: auditInstitutions }: a
     setLoading(true);
     setError('');
     try {
-      const results = await Promise.all(
-        auditInstitutions.map((institution: string) =>
-          cloud.api.listAdminAuditHistory(institution),
+      const [results, scheduleResults] = await Promise.all([
+        Promise.all(
+          auditInstitutions.map((institution: string) =>
+            cloud.api.listAdminAuditHistory(institution),
+          ),
         ),
-      );
+        Promise.allSettled(
+          auditInstitutions.map((institution: string) => cloud.api.listSchedule(institution)),
+        ),
+      ]);
+      const namesByInstitution = new Map<string, Map<string, string>>();
+      scheduleResults.forEach((result: any, index: number) => {
+        if (result.status !== 'fulfilled') return;
+        const schedule = result.value.records || [];
+        const classNames = new Map<string, string>();
+        schedule
+          .filter((item: any) => item.recordType === 'class')
+          .forEach((item: any) => classNames.set(String(item.id), String(item.name || 'Class')));
+        const resourceNames = new Map<string, string>(classNames);
+        schedule
+          .filter((item: any) => item.recordType === 'class-session')
+          .forEach((item: any) => {
+            const className = classNames.get(String(item.classId));
+            if (className) resourceNames.set(String(item.id), className);
+          });
+        namesByInstitution.set(auditInstitutions[index], resourceNames);
+      });
       setRecords(
         results
           .flatMap((result: any) => result.records || [])
-          .filter((record: any) => record.type === 'SWARAMITRA_REMINDER_SETTINGS_UPDATED')
+          .map((record: any) => ({
+            ...record,
+            resolvedResourceName:
+              record.resourceName ||
+              record.details?.className ||
+              namesByInstitution
+                .get(record.institution || record.institutionId)
+                ?.get(String(record.resourceId)),
+          }))
           .sort((a: any, b: any) => String(b.at).localeCompare(String(a.at)))
           .slice(0, 20),
       );
       setLoaded(true);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Unable to load reminder audit history.');
+      setError(cause instanceof Error ? cause.message : 'Unable to load audit history.');
     } finally {
       setLoading(false);
     }
@@ -453,8 +552,8 @@ function AdminReminderAuditHistory({ cloud, institutions: auditInstitutions }: a
           </button>
         </div>
         <p>
-          Reminder changes show who changed the class settings, what changed, and when. WhatsApp
-          send results remain in Communications.
+          Class, timetable, reminder, and other recorded changes show who made them and when.
+          WhatsApp send results remain in Communications.
         </p>
         {error && (
           <p className="admin-audit-card__error" role="alert">
@@ -467,20 +566,23 @@ function AdminReminderAuditHistory({ cloud, institutions: auditInstitutions }: a
           </p>
         ) : loading && records.length === 0 ? (
           <p className="admin-audit-card__empty" role="status">
-            Loading reminder history…
+            Loading audit history…
           </p>
         ) : records.length === 0 ? (
           <p className="admin-audit-card__empty">
-            {loaded
-              ? 'No changes recorded yet. Saved changes will appear here from now on.'
-              : 'No reminder history available.'}
+            {loaded ? 'No changes recorded yet.' : 'No audit history available.'}
           </p>
         ) : (
           <ul className="admin-audit-history">
             {records.map((record) => {
               const institution = record.institution || record.institutionId;
               const academy = institution === 'sruti' ? 'Śruti' : 'Raaga Sudha';
-              const className = record.details?.className || 'Class reminder';
+              const className =
+                record.resolvedResourceName ||
+                record.newName ||
+                (record.resource === 'class' || record.resource === 'schedule'
+                  ? 'Class'
+                  : auditActions[record.type] || 'Academy activity');
               const actor = record.actorDisplayName || record.actorSub || 'Administrator';
               return (
                 <li key={record.id}>
@@ -488,7 +590,11 @@ function AdminReminderAuditHistory({ cloud, institutions: auditInstitutions }: a
                     <strong>{className}</strong>
                     <span>{academy}</span>
                   </div>
-                  <p>{reminderAuditChanges(record)}</p>
+                  <p>
+                    <strong>{auditActions[record.type] || record.type}</strong>
+                    {' · '}
+                    {classAuditChanges(record)}
+                  </p>
                   <small>
                     Changed by {actor} · {timeLabel(record.at)}
                   </small>
@@ -532,7 +638,7 @@ export function ClassRemindersPage({ workspace, cloud, availableInstitutions }: 
         institutions={reminderInstitutions}
         audience="admin"
       />
-      <AdminReminderAuditHistory cloud={cloud} institutions={reminderInstitutions} />
+      <AdminAuditHistory cloud={cloud} institutions={reminderInstitutions} />
       <div className="info-inline">
         <Info size={17} /> Reminder schedules are saved in Sadhana. Admins can manage every class;
         teachers can manage only their assigned classes.

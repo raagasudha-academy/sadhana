@@ -33,6 +33,7 @@ async function queryRows(
   institution: Institution,
   limit: number,
   action?: string,
+  newestFirst = false,
 ) {
   const records: Row[] = [];
   let cursor: Record<string, unknown> | undefined;
@@ -45,7 +46,7 @@ async function queryRows(
         KeyConditionExpression: '#partition = :value',
         ExpressionAttributeNames: { '#partition': attribute },
         ExpressionAttributeValues: { ':value': value },
-        ...(action ? { ScanIndexForward: false } : {}),
+        ...(newestFirst ? { ScanIndexForward: false } : {}),
         Limit: 100,
         ExclusiveStartKey: cursor,
       }),
@@ -86,6 +87,13 @@ export function normalizeAuditRecord(row: Row, institution: Institution): Row {
       row.actorCognitoSub ?? row.actorSub ?? payload.actorCognitoSub ?? payload.actorSub ?? '',
     actorDisplayName: row.actorDisplayName ?? payload.actorDisplayName ?? '',
     resourceId: row.resourceId ?? payload.resourceId ?? '',
+    resourceName: row.resourceName ?? payload.resourceName ?? '',
+    changes: row.changes ?? payload.changes,
+    previousChanges: row.previousChanges ?? payload.previousChanges,
+    effectiveFrom: row.effectiveFrom ?? payload.effectiveFrom,
+    effectiveUntil: row.effectiveUntil ?? payload.effectiveUntil,
+    previousName: row.previousName ?? payload.previousName,
+    newName: row.newName ?? payload.newName,
     details: row.details ?? payload.details ?? {},
   };
 }
@@ -99,6 +107,7 @@ export const finalOperationalReader: M10OperationalReader = {
       institution,
       action ? 20 : 100,
       action,
+      true,
     );
     return {
       records: result.items.map((row) => normalizeAuditRecord(row, institution)),
