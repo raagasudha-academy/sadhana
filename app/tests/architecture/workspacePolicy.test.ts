@@ -4,7 +4,6 @@ import {
   adminPages,
   adminPeoplePages,
   adminSidebarPages,
-  adminWorkspacePages,
   adminRunClassPages,
   calendarScopes,
   filterCalendarResponses,
@@ -63,7 +62,6 @@ test('all workspaces have visible navigation beyond Dashboard', () => {
     'Website Registrations',
     'Account Access',
   ]);
-  expect(adminWorkspacePages).toEqual(['Settings']);
   expect(adminRunClassPages).toEqual([
     'Calendar',
     'Master classes',

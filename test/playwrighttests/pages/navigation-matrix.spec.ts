@@ -15,14 +15,7 @@ const adminGroups = {
     'Communications',
     'Student Work',
   ],
-  'Academy setup': [
-    'Teachers',
-    'Administrators',
-    'Venues',
-    'Syllabus & Resources',
-    'Messages',
-    'Settings',
-  ],
+  'Academy setup': ['Teachers', 'Administrators', 'Venues', 'Syllabus & Resources', 'Messages'],
 } as const;
 
 const roleNavigation: Record<PortalRole, string[]> = {

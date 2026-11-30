@@ -37,14 +37,13 @@ import {
   adminPeoplePages,
   adminRunClassPages,
   adminSidebarPages,
-  adminWorkspacePages,
   needsAcademySelection,
 } from './workspacePolicy';
 
 import { ICONS } from './app/appShared';
 import { Dashboard } from './app/AppOverview';
 import { Timetable } from './app/AppTimetable';
-import { ClassRemindersPage, CommsPage, ProfileScreen, SettingsPage } from './app/AppRecords';
+import { ClassRemindersPage, CommsPage, ProfileScreen } from './app/AppRecords';
 import {
   AcademySelection,
   NotificationDrawer,
@@ -499,8 +498,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     person.admin &&
     !teacherMode &&
     ((adminPeoplePages as readonly string[]).includes(page) ||
-      (adminRunClassPages as readonly string[]).includes(page) ||
-      (adminWorkspacePages as readonly string[]).includes(page));
+      (adminRunClassPages as readonly string[]).includes(page));
   const activePage =
     page === 'My Profile' || nav.includes(page) || isAdminPage ? page : 'Dashboard';
   const activeNavPage = adminNavigationGroup(activePage);
@@ -526,7 +524,6 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
             'Venues',
             'Syllabus & Resources',
             'Messages',
-            'Settings',
             'Fees',
           ].includes(activePage)
         ? 'academy'
@@ -1200,7 +1197,6 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                       'Venues',
                       'Syllabus & Resources',
                       'Messages',
-                      'Settings',
                       ...(currentWorkspace === 'raaga' ? ['Fees'] : []),
                     ].map((p) => renderNavLink(p))}
                   </nav>
@@ -1706,9 +1702,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                       cloud={cloud}
                       availableInstitutions={availableInstitutions}
                     />
-                  ) : (
-                    <SettingsPage workspace={currentWorkspace} title={undefined} />
-                  )}
+                  ) : null}
                 </>
               )}
             </Suspense>

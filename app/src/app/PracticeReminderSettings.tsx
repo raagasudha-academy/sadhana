@@ -39,6 +39,7 @@ export function PracticeReminderSettings({
 }: any) {
   const [classes, setClasses] = useState<ScheduleRecord[]>([]);
   const [drafts, setDrafts] = useState<Record<string, ReminderDraft>>({});
+  const [dirtyKeys, setDirtyKeys] = useState<Set<string>>(() => new Set());
   const [expanded, setExpanded] = useState('');
   const [editingMessage, setEditingMessage] = useState('');
   const [loading, setLoading] = useState(false);
@@ -87,6 +88,7 @@ export function PracticeReminderSettings({
       }
       setClasses(allClasses.sort((a, b) => a.name.localeCompare(b.name)));
       setDrafts(allDrafts);
+      setDirtyKeys(new Set());
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load practice reminders.');
     } finally {
@@ -104,6 +106,7 @@ export function PracticeReminderSettings({
       ...current,
       [key]: { ...(current[key] || defaultDraft()), ...patch },
     }));
+    setDirtyKeys((current) => new Set(current).add(key));
     if (institution && classId) setNotice('');
   };
 
@@ -131,6 +134,11 @@ export function PracticeReminderSettings({
         ...current,
         [key]: { ...draft, version: saved.version },
       }));
+      setDirtyKeys((current) => {
+        const next = new Set(current);
+        next.delete(key);
+        return next;
+      });
       setNotice(`Reminder settings saved for ${record.name}.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not save reminder settings.');
@@ -209,6 +217,11 @@ export function PracticeReminderSettings({
                       {activeReminderLabels.join(' · ') || 'Reminders off'}
                     </span>
                   </div>
+                  {dirtyKeys.has(key) && (
+                    <span className="swara-practice-reminder__unsaved" role="status">
+                      Unsaved changes
+                    </span>
+                  )}
                   <button
                     type="button"
                     className="swara-admin-button swara-practice-reminder__edit"
@@ -220,7 +233,7 @@ export function PracticeReminderSettings({
                       setExpanded(key);
                     }}
                   >
-                    {expanded === key ? 'Done' : 'Edit reminders'}
+                    {expanded === key ? 'Close editor' : 'Edit reminders'}
                   </button>
                 </div>
                 {expanded === key && (
@@ -459,7 +472,7 @@ export function PracticeReminderSettings({
                       <span>WhatsApp is sent only to students who allowed it.</span>
                       <button
                         type="button"
-                        className="swara-admin-button"
+                        className="swara-admin-button swara-practice-reminder__save"
                         disabled={
                           saving === key || (draft.enabled && draft.daysOfWeek.length === 0)
                         }
@@ -470,7 +483,7 @@ export function PracticeReminderSettings({
                         ) : (
                           <Save size={15} />
                         )}
-                        Save settings
+                        {dirtyKeys.has(key) ? 'Save reminder settings' : 'Save settings'}
                       </button>
                     </div>
                   </div>

@@ -1597,6 +1597,7 @@ a {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex-wrap: wrap;
   gap: 12px;
   padding: 13px 15px;
 }
@@ -1623,6 +1624,15 @@ a {
   grid-column: 1 / -1;
   color: #77859a;
   font-size: 11px;
+}
+.swara-practice-reminder__unsaved {
+  padding: 6px 10px;
+  border: 1px solid #edc76f;
+  border-radius: 999px;
+  background: #fff7df;
+  color: #785514;
+  font-size: 12px;
+  font-weight: 750;
 }
 .swara-practice-reminder__actions > span {
   color: #77859a;
@@ -1968,8 +1978,10 @@ a {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 0 14px;
+  padding: 14px;
   border-top: 1px solid #e1e7f2;
+  border-radius: 0 0 10px 10px;
+  background: #fff;
 }
 .swara-practice-reminder__actions > span {
   color: #77859a;
@@ -3869,8 +3881,10 @@ input:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  padding: 12px 0 14px;
+  padding: 14px;
   border-top: 1px solid #e1e7f2;
+  border-radius: 0 0 10px 10px;
+  background: #fff;
 }
 .swara-practice-reminder__actions > span {
   color: #77859a;
@@ -3879,6 +3893,22 @@ input:focus-visible {
 }
 .swara-practice-reminder__actions .swara-admin-button {
   flex: 0 0 auto;
+}
+.swara-practice-reminder__actions .swara-practice-reminder__save {
+  min-height: 46px;
+  padding: 0 18px;
+  border-color: #315f9e;
+  border-radius: 10px;
+  background: #315f9e;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 750;
+  box-shadow: 0 3px 8px rgb(49 95 158 / 20%);
+}
+.swara-practice-reminder__actions .swara-practice-reminder__save:disabled {
+  border-color: #8398b7;
+  background: #8398b7;
+  color: #fff;
 }
 .swara-practice-reminders__saved {
   margin: 0 0 10px;
@@ -4123,7 +4153,15 @@ input:focus-visible {
     min-width: 34px;
   }
   .swara-practice-reminder__actions {
-    align-items: flex-start;
     flex-direction: column;
+    align-items: stretch;
+    padding: 12px;
+  }
+  .swara-practice-reminder__actions .swara-practice-reminder__save {
+    width: 100%;
+    justify-content: center;
+  }
+  .swara-practice-reminder__unsaved {
+    width: fit-content;
   }
 }

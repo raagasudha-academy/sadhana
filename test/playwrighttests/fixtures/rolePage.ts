@@ -113,7 +113,6 @@ export async function assertRolePage(page: Page, role: PortalRole, label: string
                     'Venues',
                     'Syllabus & Resources',
                     'Messages',
-                    'Settings',
                     'Fees',
                   ].includes(label)
                 ? 'Academy setup'
