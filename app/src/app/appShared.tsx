@@ -8,7 +8,6 @@ import {
   CircleAlert,
   FileBarChart2,
   FileText,
-  GraduationCap,
   LayoutDashboard,
   MapPin,
   MessageCircle,

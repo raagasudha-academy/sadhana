@@ -502,7 +502,7 @@ function AdminReminderAuditHistory({ cloud, institutions: auditInstitutions }: a
   );
 }
 
-export function SettingsPage({ workspace, cloud, availableInstitutions }: any) {
+export function ClassRemindersPage({ workspace, cloud, availableInstitutions }: any) {
   const reminderInstitutions = useMemo(
     () =>
       workspace === 'combined'
@@ -540,6 +540,48 @@ export function SettingsPage({ workspace, cloud, availableInstitutions }: any) {
     </>
   );
 }
+
+export function SettingsPage({ workspace, title }: any) {
+  const sections = [
+    { title: 'Practice reminders', text: '7:00 PM UK default; individual overrides preserved.' },
+    {
+      title: 'Practice alerts',
+      text: 'Low practice below 50%; missing submissions 2 expected days.',
+    },
+    { title: 'Attendance reminders', text: 'Exactly 24 hours before each class starts.' },
+    {
+      title: 'Reporting',
+      text: 'Sunday 10:00 AM UK institution summary; 30 minutes before class teacher report.',
+    },
+    { title: 'Online classes', text: 'Links managed externally and not stored in Sadhana.' },
+    { title: 'Audit history', text: 'Important changes and report exports will be logged.' },
+  ];
+  return (
+    <>
+      <PageHeader
+        kicker="INSTITUTION SETTINGS"
+        title={title || `${institutions[workspace].name} settings`}
+        description="Agreed defaults, for reference in this frontend preview."
+      />
+      <div className="settings-grid">
+        {sections.map((section) => (
+          <section className="surface setting-card" key={section.title}>
+            <div className="setting-icon">
+              <Settings2 size={18} />
+            </div>
+            <strong>{section.title}</strong>
+            <p>{section.text}</p>
+          </section>
+        ))}
+      </div>
+      <div className="info-inline">
+        <Info size={17} /> These are descriptive placeholders. Editing and saving settings will be
+        added after a secure backend is connected.
+      </div>
+    </>
+  );
+}
+
 export function ProfileScreen({
   student,
   classItem,
