@@ -108,7 +108,7 @@ export default function AdminStudentWork({
   institution: InstitutionId;
   teacherMode?: boolean;
 }) {
-  const [kind, setKind] = useState<WorkKind>('practice');
+  const [kind, setKind] = useState<WorkKind>(teacherMode ? 'practice' : 'homework');
   const [classId, setClassId] = useState('');
   const [range, setRange] = useState('this-week');
   const [homeworkTitleFilter, setHomeworkTitleFilter] = useState('');
@@ -604,7 +604,10 @@ export default function AdminStudentWork({
         )}
       </header>
       <div className="asw-tabs" role="tablist" aria-label="Student work type">
-        {(['practice', 'homework'] as WorkKind[]).map((value) => (
+        {(teacherMode
+          ? (['practice', 'homework'] as WorkKind[])
+          : (['homework', 'practice'] as WorkKind[])
+        ).map((value) => (
           <button
             key={value}
             type="button"

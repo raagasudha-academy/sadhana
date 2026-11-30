@@ -255,6 +255,9 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     return () => window.removeEventListener('popstate', restorePage);
   }, []);
   const [mobileNav, setMobileNav] = useState(false);
+  const [teacherNavOpenGroups, setTeacherNavOpenGroups] = useState<Set<string>>(
+    () => new Set(['teaching', 'academy']),
+  );
   useEffect(() => {
     try {
       sessionStorage.setItem('sadhana:v095:page', page);
@@ -481,6 +484,20 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
   const activePage =
     page === 'My Profile' || nav.includes(page) || isAdminPage ? page : 'Dashboard';
   const activeNavPage = adminNavigationGroup(activePage);
+  const teacherActiveGroup = [
+    'My Classes',
+    'My Students',
+    'Student Work',
+    'Syllabus & Resources',
+  ].includes(activeNavPage)
+    ? 'teaching'
+    : ['Teachers', 'Administrators', 'Venues'].includes(activeNavPage)
+      ? 'academy'
+      : '';
+  useEffect(() => {
+    if (!teacherMode || !teacherActiveGroup) return;
+    setTeacherNavOpenGroups((groups) => new Set(groups).add(teacherActiveGroup));
+  }, [teacherMode, teacherActiveGroup]);
   const adminTabPages = (adminPeopleTabs as readonly string[]).includes(activePage)
     ? adminPeopleTabs
     : (adminWorkspaceTabs as readonly string[]).includes(activePage)
@@ -852,6 +869,39 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
   // This prevents one frame of another academy's student being passed to StudentHome.
   const workspaceName =
     currentWorkspace === 'combined' ? 'All Institutions' : institutions[currentWorkspace].name;
+  const renderStudentTeacherNavLink = (label: string) => {
+    const Icon = ICONS[label] || Sparkles;
+    return (
+      <button
+        key={label}
+        type="button"
+        onClick={() => goPage(label)}
+        disabled={studentMode && studentHasActiveEnrollment === false}
+        className={`nav-link ${activeNavPage === label ? 'nav-active' : ''}`}
+        aria-label={
+          label === 'Messages' && unreadMessageCount > 0
+            ? `Messages, ${unreadMessageCount} unread`
+            : undefined
+        }
+      >
+        <Icon size={18} />
+        <span>{label}</span>
+        {label === 'Messages' && unreadMessageCount > 0 && (
+          <span className="nav-unread-badge" aria-hidden="true">
+            {unreadMessageCount > 99 ? '99+' : unreadMessageCount}
+          </span>
+        )}
+        {label === 'Dashboard' && <span className="nav-tiny-dot" />}
+      </button>
+    );
+  };
+  const toggleTeacherNavGroup = (group: string) =>
+    setTeacherNavOpenGroups((current) => {
+      const next = new Set(current);
+      if (next.has(group)) next.delete(group);
+      else next.add(group);
+      return next;
+    });
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobileNav ? 'sidebar-show' : ''}`}>
@@ -1022,45 +1072,123 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
           tabIndex={0}
           aria-label="Sidebar menu, scroll for more options"
         >
-          <div className="sidebar-section-label">MENU</div>
-          <nav aria-label="Primary navigation">
-            {nav.map((p) => {
-              const Icon = ICONS[p];
-              return (
+          {studentMode ? (
+            <>
+              <section className="student-nav-section">
+                <div className="sidebar-section-label">HOME</div>
+                <nav aria-label="Home navigation">{renderStudentTeacherNavLink('Dashboard')}</nav>
+              </section>
+              <section className="student-nav-section">
+                <div className="sidebar-section-label">LEARNING</div>
+                <nav aria-label="Learning navigation">
+                  {['My classes', 'My learning', 'My Syllabus'].map(renderStudentTeacherNavLink)}
+                </nav>
+              </section>
+              <section className="student-nav-section">
+                <div className="sidebar-section-label">CONNECT</div>
+                <nav aria-label="Connect navigation">
+                  {['Messages', 'My academy'].map(renderStudentTeacherNavLink)}
+                </nav>
+              </section>
+              <section className="student-nav-section">
+                <div className="sidebar-section-label">ACCOUNT</div>
+                <nav aria-label="Account navigation">
+                  {renderStudentTeacherNavLink('My profile')}
+                </nav>
+              </section>
+            </>
+          ) : teacherMode ? (
+            <>
+              <section className="student-nav-section">
+                <div className="sidebar-section-label">OVERVIEW</div>
+                <nav aria-label="Overview navigation">
+                  {renderStudentTeacherNavLink('Dashboard')}
+                </nav>
+              </section>
+              <section className="teacher-nav-section">
                 <button
-                  key={p}
-                  onClick={() => goPage(p)}
-                  disabled={studentMode && studentHasActiveEnrollment === false}
-                  className={`nav-link ${activeNavPage === p ? 'nav-active' : ''}`}
-                  aria-label={
-                    p === 'Messages' && unreadMessageCount > 0
-                      ? `Messages, ${unreadMessageCount} unread`
-                      : p === 'People & Access' && (pendingWebsiteRegistrations?.count ?? 0) > 0
-                        ? `People & Access, ${pendingWebsiteRegistrations!.count}${pendingWebsiteRegistrations!.more ? ' or more' : ''} unapproved website registrations`
-                        : undefined
-                  }
+                  type="button"
+                  className="teacher-nav-heading"
+                  aria-expanded={teacherNavOpenGroups.has('teaching')}
+                  onClick={() => toggleTeacherNavGroup('teaching')}
                 >
-                  <Icon size={18} />
-                  <span>{p}</span>
-                  {p === 'People & Access' && (pendingWebsiteRegistrations?.count ?? 0) > 0 && (
-                    <span className="nav-unread-badge" aria-hidden="true">
-                      {pendingWebsiteRegistrations!.count > 99
-                        ? '99+'
-                        : pendingWebsiteRegistrations!.more
-                          ? `${pendingWebsiteRegistrations!.count}+`
-                          : pendingWebsiteRegistrations!.count}
-                    </span>
-                  )}
-                  {p === 'Messages' && unreadMessageCount > 0 && (
-                    <span className="nav-unread-badge" aria-hidden="true">
-                      {unreadMessageCount > 99 ? '99+' : unreadMessageCount}
-                    </span>
-                  )}
-                  {p === 'Dashboard' && <span className="nav-tiny-dot" />}
+                  <span>My Teaching</span>
+                  <ChevronDown size={15} aria-hidden="true" />
                 </button>
-              );
-            })}
-          </nav>
+                {teacherNavOpenGroups.has('teaching') && (
+                  <nav aria-label="My Teaching navigation" className="teacher-nav-links">
+                    {['My Classes', 'My Students', 'Student Work', 'Syllabus & Resources'].map(
+                      renderStudentTeacherNavLink,
+                    )}
+                  </nav>
+                )}
+              </section>
+              <section className="student-nav-section">
+                <div className="sidebar-section-label">CONNECT</div>
+                <nav aria-label="Connect navigation">{renderStudentTeacherNavLink('Messages')}</nav>
+              </section>
+              <section className="teacher-nav-section">
+                <button
+                  type="button"
+                  className="teacher-nav-heading"
+                  aria-expanded={teacherNavOpenGroups.has('academy')}
+                  onClick={() => toggleTeacherNavGroup('academy')}
+                >
+                  <span>My Academy</span>
+                  <ChevronDown size={15} aria-hidden="true" />
+                </button>
+                {teacherNavOpenGroups.has('academy') && (
+                  <nav aria-label="My Academy navigation" className="teacher-nav-links">
+                    {['Teachers', 'Administrators', 'Venues'].map(renderStudentTeacherNavLink)}
+                  </nav>
+                )}
+              </section>
+              <div className="teacher-profile-link">
+                {renderStudentTeacherNavLink('My Profile')}
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="sidebar-section-label">MENU</div>
+              <nav aria-label="Primary navigation">
+                {nav.map((p) => {
+                  const Icon = ICONS[p];
+                  return (
+                    <button
+                      key={p}
+                      onClick={() => goPage(p)}
+                      className={`nav-link ${activeNavPage === p ? 'nav-active' : ''}`}
+                      aria-label={
+                        p === 'Messages' && unreadMessageCount > 0
+                          ? `Messages, ${unreadMessageCount} unread`
+                          : p === 'People & Access' && (pendingWebsiteRegistrations?.count ?? 0) > 0
+                            ? `People & Access, ${pendingWebsiteRegistrations!.count}${pendingWebsiteRegistrations!.more ? ' or more' : ''} unapproved website registrations`
+                            : undefined
+                      }
+                    >
+                      <Icon size={18} />
+                      <span>{p}</span>
+                      {p === 'People & Access' && (pendingWebsiteRegistrations?.count ?? 0) > 0 && (
+                        <span className="nav-unread-badge" aria-hidden="true">
+                          {pendingWebsiteRegistrations!.count > 99
+                            ? '99+'
+                            : pendingWebsiteRegistrations!.more
+                              ? `${pendingWebsiteRegistrations!.count}+`
+                              : pendingWebsiteRegistrations!.count}
+                        </span>
+                      )}
+                      {p === 'Messages' && unreadMessageCount > 0 && (
+                        <span className="nav-unread-badge" aria-hidden="true">
+                          {unreadMessageCount > 99 ? '99+' : unreadMessageCount}
+                        </span>
+                      )}
+                      {p === 'Dashboard' && <span className="nav-tiny-dot" />}
+                    </button>
+                  );
+                })}
+              </nav>
+            </>
+          )}
           <div className="sidebar-bottom">
             <div className="sidebar-help">
               <Sparkles size={20} />
