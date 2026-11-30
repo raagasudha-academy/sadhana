@@ -42,6 +42,8 @@ import { WhatsAppIcon } from './WhatsAppIcon';
 export function Timetable({
   workspace,
   isTeacher,
+  initialSection = 'calendar',
+  showSectionTabs = true,
   classView,
   setClassView,
   onSession,
@@ -67,6 +69,7 @@ export function Timetable({
   const [calendarSection, setCalendarSection] = useState<
     'calendar' | 'classes' | 'reminders' | 'communications'
   >('calendar');
+  const visibleSection = showSectionTabs ? calendarSection : initialSection;
   const [eventOpen, setEventOpen] = useState<any>(null);
   const [anchor, setAnchor] = useState(ukToday);
   const [records, setRecords] = useState<any[]>([]);
@@ -666,7 +669,7 @@ export function Timetable({
     <>
       <PageHeader
         kicker="LIVE"
-        title="Academy Calendar"
+        title={visibleSection === 'classes' ? 'Master classes' : 'Academy Calendar'}
         description={
           loading
             ? 'Loading calendar…'
@@ -691,45 +694,47 @@ export function Timetable({
           class records have not been changed.
         </p>
       )}
-      <div className="sadhana-calendar-tabs" role="tablist" aria-label="My Classes sections">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={calendarSection === 'calendar'}
-          onClick={() => setCalendarSection('calendar')}
-        >
-          <CalendarDays size={16} /> Calendar
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={calendarSection === 'classes'}
-          onClick={() => setCalendarSection('classes')}
-        >
-          <GraduationCap size={16} /> Master classes <span>{classes.length}</span>
-        </button>
-        {isTeacher && (
+      {showSectionTabs && (
+        <div className="sadhana-calendar-tabs" role="tablist" aria-label="My Classes sections">
           <button
             type="button"
             role="tab"
-            aria-selected={calendarSection === 'reminders'}
-            onClick={() => setCalendarSection('reminders')}
+            aria-selected={calendarSection === 'calendar'}
+            onClick={() => setCalendarSection('calendar')}
           >
-            <BellRing size={16} /> Class reminders
+            <CalendarDays size={16} /> Calendar
           </button>
-        )}
-        {isTeacher && (
           <button
             type="button"
             role="tab"
-            aria-selected={calendarSection === 'communications'}
-            onClick={() => setCalendarSection('communications')}
+            aria-selected={calendarSection === 'classes'}
+            onClick={() => setCalendarSection('classes')}
           >
-            <WhatsAppIcon size={16} /> Communications
+            <GraduationCap size={16} /> Master classes <span>{classes.length}</span>
           </button>
-        )}
-      </div>
-      {calendarSection === 'calendar' && (
+          {isTeacher && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={calendarSection === 'reminders'}
+              onClick={() => setCalendarSection('reminders')}
+            >
+              <BellRing size={16} /> Class reminders
+            </button>
+          )}
+          {isTeacher && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={calendarSection === 'communications'}
+              onClick={() => setCalendarSection('communications')}
+            >
+              <WhatsAppIcon size={16} /> Communications
+            </button>
+          )}
+        </div>
+      )}
+      {visibleSection === 'calendar' && (
         <>
           {!loading && !apiError && classIssueCount > 0 && (
             <p className="sadhana-attention-summary">
@@ -1050,7 +1055,7 @@ export function Timetable({
 .class-tile .sadhana-tile-end{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:540px){.sadhana-master-filter-field{width:100%}.sadhana-master-status-filter{flex:1;max-width:none}}
 `}</style>
-      {calendarSection === 'classes' && (
+      {visibleSection === 'classes' && (
         <section className="surface class-roster-list">
           <div className="surface-heading">
             <div>

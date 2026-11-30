@@ -41,7 +41,10 @@ export function pageForView(current: string, role: ViewRole, saved: string | nul
       : role === 'admin'
         ? (
             {
-              'My Classes': 'Classes & Timetable',
+              'My Classes': 'Calendar',
+              'Academy Workspace': 'Calendar',
+              'Classes & Timetable': 'Calendar',
+              Settings: 'Class reminders',
               'My Students': 'Families & Students',
               'Practice & Reports': 'Student Work',
             } as Record<string, string>
