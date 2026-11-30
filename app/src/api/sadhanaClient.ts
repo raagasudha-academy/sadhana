@@ -284,7 +284,7 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         recipientStudentId?: string;
       },
     ) =>
-      request<{ queued: number; eligible: number }>(
+      request<{ queued: number; eligible: number; eligibleStudents?: number }>(
         'POST',
         '/integrations/swaramitra/preferences/send',
         { institution, body: { classId, ...data } },

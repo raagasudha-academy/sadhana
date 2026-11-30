@@ -318,6 +318,16 @@ export async function republishHomework(
       throw httpError(409, 'Homework was edited by someone else. Refresh before republishing.');
     throw e;
   }
+  await makeLearnerActivityNotifications(db)
+    .notify({
+      institution: inst,
+      classIds: [classId],
+      title: 'Homework updated',
+      detail: `${title.trim()} · due ${dueDate}. Open Sadhana to view the updated instructions.`,
+      category: 'Homework',
+      resourceId: homeworkId,
+    })
+    .catch((error) => console.error('Republished homework notification failed', error));
   return {
     record: {
       id: homeworkId,

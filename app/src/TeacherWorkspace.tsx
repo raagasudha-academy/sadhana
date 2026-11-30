@@ -247,7 +247,7 @@ export default function TeacherWorkspace({
         await cloud.api.setTeacherHomeworkMaterials(workspace, effectiveClass, id, ids, version);
       }
       let whatsappError = '';
-      let whatsappSent = 0;
+      let whatsappDestinations = 0;
       if (homeworkWhatsAppDraft.enabled) {
         try {
           const message = homeworkWhatsAppDraft.message.trim();
@@ -262,7 +262,7 @@ export default function TeacherWorkspace({
             throw new Error('No currently consented students are eligible for WhatsApp.');
           if (queued.queued !== queued.eligible)
             throw new Error('Only some of the eligible WhatsApp messages were queued.');
-          whatsappSent = queued.queued;
+          whatsappDestinations = queued.queued;
         } catch (notificationError) {
           whatsappError =
             notificationError instanceof Error
@@ -285,10 +285,10 @@ export default function TeacherWorkspace({
         setNotice(
           wasEditing
             ? homeworkWhatsAppDraft.enabled
-              ? `Homework republished. WhatsApp queued for ${whatsappSent} opted-in students.`
+              ? `Homework republished. WhatsApp queued for ${whatsappDestinations} opted-in contact${whatsappDestinations === 1 ? '' : 's'}.`
               : 'Homework republished'
             : homeworkWhatsAppDraft.enabled
-              ? `Homework published. WhatsApp queued for ${whatsappSent} opted-in students.`
+              ? `Homework published. WhatsApp queued for ${whatsappDestinations} opted-in contact${whatsappDestinations === 1 ? '' : 's'}.`
               : 'Homework published to enrolled students in Sadhana',
         );
       }

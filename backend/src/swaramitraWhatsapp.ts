@@ -405,7 +405,12 @@ export async function swaraMitraWhatsappOutboxRoute(event: SadhanaHttpEvent) {
         studentNames.length > 1
           ? `${studentNames.slice(0, -1).join(', ')} and ${studentNames[studentNames.length - 1]}`
           : studentNames[0];
-      const message = String(job.message).replaceAll('{{studentNames}}', names);
+      const template = String(job.message);
+      const message = template.includes('{{studentNames}}')
+        ? template.replaceAll('{{studentNames}}', names)
+        : studentNames.length > 1
+          ? `For ${names} in ${job.className || 'your class'}: ${template}`
+          : template;
       const messageKey = `${recipientPhone}\n${message}`;
       const existing = messages.get(messageKey);
       const delivery = { deliveryId: job.deliveryId, leaseToken: job.leaseToken };

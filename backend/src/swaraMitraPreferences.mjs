@@ -1,4 +1,6 @@
 /** Cognito-protected teacher/admin controls for student WhatsApp delivery. */
+import { groupEligibleSwaraMitraRecipients } from './swaraMitraRecipientGroups.mjs';
+
 export async function swaraMitraPreferencesRoute(context, deps, access, env = process.env) {
   if (env.SADHANA_ENTITY_TABLE_SET !== 'final') return undefined;
   const { parts, method, query = {}, claims, event = {} } = context;
@@ -127,29 +129,41 @@ export async function swaraMitraPreferencesRoute(context, deps, access, env = pr
       !/^[0-9a-f-]{36}$/i.test(requestId)
     )
       return { status: 400, body: { error: 'Provide a short message and unique request ID.' } };
-    const preferences = await deps.preferences.list(inst, studentIds);
+    const recipients = await deps.preferences.listRecipients(inst, studentIds);
     if (
       recipientStudentId !== undefined &&
       (typeof recipientStudentId !== 'string' || !studentIds.includes(recipientStudentId))
     )
       return { status: 403, body: { error: 'Student is not actively enrolled in this class.' } };
-    const eligibleIds = preferences
+    const eligibleRecipients = recipients
       .filter((record) => record.whatsappAllowed === true && record.whatsappReady === true)
       .filter(
         (record) => recipientStudentId === undefined || record.studentId === recipientStudentId,
-      )
-      .map((record) => record.studentId);
+      );
+    const eligibleIds = eligibleRecipients.map((record) => record.studentId);
+    const recipientGroups =
+      recipientStudentId === undefined
+        ? groupEligibleSwaraMitraRecipients(eligibleRecipients)
+        : undefined;
     const result = await deps.outbox.enqueue({
       institution: inst,
       classId: requestedClassId,
       className: String(targetClass.name || targetClass.className || targetClass.title || 'Class'),
-      studentIds: eligibleIds,
+      studentIds: recipientGroups ? [] : eligibleIds,
+      ...(recipientGroups ? { recipientGroups } : {}),
       resourceId,
       title: title.trim(),
       message: message.trim(),
       requestId,
     });
-    return { status: 201, body: { queued: result.queued, eligible: eligibleIds.length } };
+    return {
+      status: 201,
+      body: {
+        queued: result.queued,
+        eligible: recipientGroups ? recipientGroups.length : eligibleIds.length,
+        eligibleStudents: eligibleIds.length,
+      },
+    };
   }
   if (!studentIds.includes(parts[3]))
     return { status: 403, body: { error: 'Student is not actively enrolled in this class.' } };

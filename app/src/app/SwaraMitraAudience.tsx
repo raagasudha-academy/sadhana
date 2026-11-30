@@ -10,11 +10,12 @@ type AudienceRecord = {
   whatsappReady: boolean;
 };
 
-/** A truthful preview of the class audience while outbound delivery is not available. */
+/** Preview the opted-in audience before a teacher sends a class update. */
 export function SwaraMitraAudience({
   cloud,
   institution,
   classId,
+  classIds,
   draft,
   suggestedMessage,
   onDraftChange,
@@ -22,6 +23,7 @@ export function SwaraMitraAudience({
   cloud: CloudSession | null;
   institution: InstitutionId | 'shared';
   classId?: string;
+  classIds?: string[];
   draft: { enabled: boolean; message: string };
   suggestedMessage: string;
   onDraftChange: (draft: { enabled: boolean; message: string }) => void;
@@ -29,9 +31,11 @@ export function SwaraMitraAudience({
   const [records, setRecords] = useState<AudienceRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const requestedClassIds = classIds?.length ? classIds : classId ? [classId] : [];
+  const requestedClassIdKey = requestedClassIds.join('|');
 
   useEffect(() => {
-    if (!cloud || !classId || (institution !== 'raaga' && institution !== 'sruti')) {
+    if (!cloud || !requestedClassIds.length || (institution !== 'raaga' && institution !== 'sruti')) {
       setRecords([]);
       setError('');
       return;
@@ -40,10 +44,18 @@ export function SwaraMitraAudience({
     setLoading(true);
     setRecords([]);
     setError('');
-    cloud.api
-      .listSwaraMitraPreferences(institution, classId)
-      .then(({ records: next }) => {
-        if (active) setRecords(next);
+    Promise.all(
+      requestedClassIdKey.split('|').map((selectedClassId) =>
+        cloud.api.listSwaraMitraPreferences(institution, selectedClassId),
+      ),
+    )
+      .then((results) => {
+        if (active) {
+          const unique = new Map<string, AudienceRecord>();
+          for (const { records: next } of results)
+            for (const record of next) unique.set(record.studentId, record);
+          setRecords([...unique.values()]);
+        }
       })
       .catch((e: Error) => {
         if (active) setError(e.message || 'Could not load the class notification audience.');
@@ -54,7 +66,7 @@ export function SwaraMitraAudience({
     return () => {
       active = false;
     };
-  }, [cloud?.api, institution, classId]);
+  }, [cloud?.api, institution, requestedClassIdKey]);
 
   const allowed = records.filter((record) => record.whatsappAllowed && record.whatsappReady);
   const inAppOnly = records.filter((record) => !record.whatsappAllowed || !record.whatsappReady);

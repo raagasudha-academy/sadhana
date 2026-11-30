@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { CloudSession } from '../../CloudAuth';
 import type { InstitutionId } from '../../types';
+import { SwaraMitraAudience } from '../../app/SwaraMitraAudience';
 import './syllabusLibrary.css';
 
 type Category = 'syllabus' | 'getting-started' | 'practice' | 'policies';
@@ -128,7 +129,9 @@ export default function SyllabusLibrary({
   const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [form, setForm] = useState<Draft | null>(null);
+  const [whatsAppDraft, setWhatsAppDraft] = useState({ enabled: false, message: '' });
   const [file, setFile] = useState<File | null>(null);
   const [editing, setEditing] = useState<Resource | null>(null);
   // Admins need to see class resources shared by teachers as soon as they
@@ -170,12 +173,14 @@ export default function SyllabusLibrary({
   const openNew = () => {
     setEditing(null);
     setFile(null);
+    setWhatsAppDraft({ enabled: false, message: '' });
     setForm({ ...blank, category: activeTab === 'syllabus' ? 'syllabus' : 'getting-started' });
   };
   const openEdit = (record: Resource) => {
     setActiveTab(record.category === 'syllabus' ? 'syllabus' : 'resources');
     setEditing(record);
     setFile(null);
+    setWhatsAppDraft({ enabled: false, message: '' });
     setForm({
       title: record.title,
       description: record.description,
@@ -199,6 +204,7 @@ export default function SyllabusLibrary({
     if (!form) return;
     setSaving(true);
     setError('');
+    setNotice('');
     try {
       let media:
         { mediaKey: string; fileName: string; mimeType: string; fileSize: number } | undefined;
@@ -235,17 +241,54 @@ export default function SyllabusLibrary({
           : { programme: undefined, stage: undefined, levelNumber: undefined }),
         ...(media || {}),
       };
+      let resourceId = editing?.id || '';
       if (editing)
         await cloud.api.updateLearningResource(institution, editing.id, {
           ...data,
           status: form.status,
           expectedVersion: editing.version,
         });
-      else await cloud.api.createLearningResource(institution, data);
+      else {
+        const created = await cloud.api.createLearningResource(institution, data);
+        resourceId = created.record.id;
+      }
+      const waFailures: string[] = [];
+      let waDestinations = 0;
+      if (
+        whatsAppDraft.enabled &&
+        form.status === 'published' &&
+        form.category !== 'syllabus' &&
+        form.audience !== 'families'
+      ) {
+        for (const classId of form.classIds) {
+          try {
+            const result = await cloud.api.sendSwaraMitraScheduleUpdate(institution, classId, {
+              resourceId,
+              title: editing ? 'Learning resource updated' : 'New learning resource',
+              message: whatsAppDraft.message.trim(),
+              requestId: crypto.randomUUID(),
+            });
+            if (result.eligible === 0)
+              waFailures.push(`${classNames.get(classId) || 'A class'} has no eligible contacts`);
+            else if (result.queued !== result.eligible)
+              waFailures.push(`${classNames.get(classId) || 'A class'} was only partly queued`);
+            waDestinations += result.queued;
+          } catch (sendError) {
+            waFailures.push(
+              `${classNames.get(classId) || 'A class'}: ${sendError instanceof Error ? sendError.message : 'WhatsApp could not be queued'}`,
+            );
+          }
+        }
+      }
       setForm(null);
       setEditing(null);
       setFile(null);
       await refresh();
+      if (waFailures.length)
+        setError(`Resource saved, but WhatsApp was not fully queued. ${waFailures.join('; ')}.`);
+      else if (whatsAppDraft.enabled && waDestinations > 0)
+        setNotice(`Resource saved. WhatsApp queued for ${waDestinations} opted-in contact${waDestinations === 1 ? '' : 's'}.`);
+      else setNotice('Resource saved.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to save this resource.');
     } finally {
@@ -253,6 +296,11 @@ export default function SyllabusLibrary({
     }
   };
   const changeStatus = async (record: Resource, status: Status) => {
+    if (status === 'published' && record.category !== 'syllabus' && record.audience !== 'families') {
+      openEdit(record);
+      setForm((current) => (current ? { ...current, status: 'published' } : current));
+      return;
+    }
     setError('');
     try {
       await cloud.api.updateLearningResource(institution, record.id, {
@@ -397,6 +445,11 @@ export default function SyllabusLibrary({
         {error && (
           <p className="syllabus-error" role="alert">
             {error}
+          </p>
+        )}
+        {notice && (
+          <p className="syllabus-notice" role="status">
+            {notice}
           </p>
         )}
         {busy ? (
@@ -1062,6 +1115,18 @@ export default function SyllabusLibrary({
                     </select>
                   </label>
                 </div>
+                {form.category !== 'syllabus' &&
+                  form.audience !== 'families' &&
+                  form.status === 'published' && (
+                    <SwaraMitraAudience
+                      cloud={cloud}
+                      institution={institution}
+                      classIds={form.classIds}
+                      draft={whatsAppDraft}
+                      suggestedMessage={`${editing ? 'Learning resource updated' : 'New learning resource'}: ${form.title || 'class resource'}. Open Sadhana to view it.`}
+                      onDraftChange={setWhatsAppDraft}
+                    />
+                  )}
                 {error && (
                   <p className="syllabus-error" role="alert">
                     {error}
