@@ -9,6 +9,7 @@ export const adminPages = [
   'Calendar',
   'Master classes',
   'Class reminders',
+  'Classes & Timetable',
   'Student Work',
   'Communications',
   'Teachers',
@@ -29,6 +30,7 @@ export const adminWorkspaceTabs = [
 ] as const;
 export const adminSidebarPages = [
   'Dashboard',
+  'Classes & Timetable',
   'Student Work',
   'Syllabus & Resources',
   'Messages',
@@ -39,7 +41,11 @@ export const adminSidebarPages = [
 
 export function adminNavigationGroup(page: string): string {
   if ((adminPeopleTabs as readonly string[]).includes(page)) return 'Manage people';
-  if ((adminWorkspaceTabs as readonly string[]).includes(page) || page === 'Student Work')
+  if (
+    (adminWorkspaceTabs as readonly string[]).includes(page) ||
+    page === 'Classes & Timetable' ||
+    page === 'Student Work'
+  )
     return 'Run classes';
   if (['Teachers', 'Administrators', 'Venues', 'Syllabus & Resources', 'Messages'].includes(page))
     return 'Academy setup';
