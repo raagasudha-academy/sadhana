@@ -8,6 +8,7 @@ import {
   LoaderCircle,
   Plus,
   RefreshCw,
+  Settings2,
   Trash2,
 } from 'lucide-react';
 import { institutions } from '../institutions';
