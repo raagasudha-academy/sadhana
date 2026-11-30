@@ -8,11 +8,14 @@ import './sessionFooter.css';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import {
   Bell,
+  CalendarDays,
   Check,
   CheckCircle2,
   ChevronDown,
   CircleAlert,
+  GraduationCap,
   LogOut,
+  MessageCircle,
   Menu,
   RefreshCw,
   Sparkles,
@@ -263,6 +266,9 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
       : new Set(['teaching', 'academy', 'connect']),
   );
   const [studentConnectOpen, setStudentConnectOpen] = useState(
+    () => typeof window === 'undefined' || !window.matchMedia('(max-width: 980px)').matches,
+  );
+  const [studentLearningOpen, setStudentLearningOpen] = useState(
     () => typeof window === 'undefined' || !window.matchMedia('(max-width: 980px)').matches,
   );
   const [adminOpenGroups, setAdminOpenGroups] = useState<Set<string>>(() => {
@@ -1208,10 +1214,20 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                 <nav aria-label="Home navigation">{renderNavLink('Dashboard')}</nav>
               </section>
               <section className="student-nav-section">
-                <div className="sidebar-section-label">LEARNING</div>
-                <nav aria-label="Learning navigation">
-                  {['My classes', 'My learning', 'My Syllabus'].map(renderNavLink)}
-                </nav>
+                <button
+                  type="button"
+                  className="teacher-nav-heading"
+                  aria-expanded={studentLearningOpen}
+                  onClick={() => setStudentLearningOpen((open) => !open)}
+                >
+                  <span>Learning</span>
+                  <ChevronDown size={15} aria-hidden="true" />
+                </button>
+                {studentLearningOpen && (
+                  <nav aria-label="Learning navigation" className="teacher-nav-links">
+                    {['My classes', 'My learning', 'My Syllabus'].map(renderNavLink)}
+                  </nav>
+                )}
               </section>
               <section className="teacher-nav-section">
                 <button
@@ -1435,6 +1451,10 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                   aria-controls="admin-page-tab-panel"
                   onClick={() => goPage(tab)}
                 >
+                  {tab === 'Calendar' && <CalendarDays size={16} aria-hidden="true" />}
+                  {tab === 'Master classes' && <GraduationCap size={16} aria-hidden="true" />}
+                  {tab === 'Class reminders' && <Bell size={16} aria-hidden="true" />}
+                  {tab === 'Communications' && <MessageCircle size={16} aria-hidden="true" />}
                   {tab}
                 </button>
               ))}

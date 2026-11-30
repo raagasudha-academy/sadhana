@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { CloudSession } from '../CloudAuth';
 import type { InstitutionId } from '../types';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 type AudienceRecord = {
   studentId: string;
@@ -73,6 +74,7 @@ export function SwaraMitraAudience({
             })
           }
         />
+        <WhatsAppIcon size={17} />
         <span>Also send a WhatsApp update</span>
         <small>Dev test recipients only</small>
       </label>

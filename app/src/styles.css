@@ -3034,6 +3034,33 @@ input:focus-visible {
   font-size: 11px;
   line-height: 1.5;
 }
+.swara-history-service .pill.swara-api-status {
+  padding: 9px 14px;
+  border: 1px solid #a7dfb8;
+  border-radius: 999px;
+  background: #e7f7ec;
+  color: #18743b;
+  font-size: 14px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.swara-history-status--sent {
+  background: #e7f7ec;
+  color: #18743b;
+}
+.swara-history-status--in-progress {
+  background: #eaf1ff;
+  color: #345b9b;
+}
+.swara-history-status--partial {
+  background: #fff5df;
+  color: #8c6416;
+}
+.swara-history-status--failed,
+.swara-history-status--not-sent {
+  background: #faedf0;
+  color: #a35764;
+}
 .swara-history-heading {
   display: flex;
   align-items: flex-end;
