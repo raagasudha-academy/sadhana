@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import type { CloudSession } from '../CloudAuth';
 import type { InstitutionId } from '../types';
-import { WhatsAppIcon } from './WhatsAppIcon';
 
 type AudienceRecord = {
   studentId: string;
@@ -80,10 +79,13 @@ export function SwaraMitraAudience({
   return (
     <section className="swaramitra-audience" aria-label="SwaraMitra notification audience">
       <label className="swaramitra-audience__choice">
+        <span>WhatsApp notification</span>
         <input
           type="checkbox"
           disabled={loading || !!error || allowed.length === 0}
           checked={draft.enabled}
+          role="switch"
+          aria-label="WhatsApp notification"
           aria-describedby="swaramitra-delivery-status"
           onChange={(event) =>
             onDraftChange({
@@ -92,9 +94,6 @@ export function SwaraMitraAudience({
             })
           }
         />
-        <WhatsAppIcon className="swaramitra-audience__whatsapp-icon" size={17} />
-        <span>Also send a WhatsApp update</span>
-        <small>Only opted-in students with a usable number will receive WhatsApp.</small>
       </label>
       <p id="swaramitra-delivery-status" className="swaramitra-audience__status">
         {loading
