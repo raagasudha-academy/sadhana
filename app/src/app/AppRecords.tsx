@@ -514,10 +514,7 @@ export function SettingsPage({ workspace, cloud, availableInstitutions }: any) {
   );
   return (
     <>
-      <PageHeader
-        kicker="COMMUNICATIONS"
-        title="Class reminders"
-      />
+      <PageHeader kicker="COMMUNICATIONS" title="Class reminders" />
       <div className="admin-reminders-intro">
         <div>
           <strong>Class reminders</strong>
