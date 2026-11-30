@@ -37,6 +37,7 @@ export const ICONS = {
   'Syllabus & Starter Pack': BookOpen,
   'Syllabus & Resources': BookOpen,
   Messages: MessageCircle,
+  'My Academy': UsersRound,
   'My academy': UsersRound,
   Teachers: UserRound,
   Administrators: ShieldCheck,

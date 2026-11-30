@@ -36,6 +36,8 @@ import {
 import { ManagedEvents } from './AppManagedEvents';
 import { inferWeeklyWeekday } from '../inferWeeklyWeekday';
 import { PracticeReminderSettings } from './PracticeReminderSettings';
+import { CommsPage } from './AppRecords';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 export function Timetable({
   workspace,
@@ -62,9 +64,9 @@ export function Timetable({
   const [lifecycleError, setLifecycleError] = useState('');
   const [lifecycleConfirm, setLifecycleConfirm] = useState<null | 'paused' | 'archived'>(null);
   const [selectedCalendarClass, setSelectedCalendarClass] = useState('');
-  const [calendarSection, setCalendarSection] = useState<'calendar' | 'classes' | 'reminders'>(
-    'calendar',
-  );
+  const [calendarSection, setCalendarSection] = useState<
+    'calendar' | 'classes' | 'reminders' | 'communications'
+  >('calendar');
   const [eventOpen, setEventOpen] = useState<any>(null);
   const [anchor, setAnchor] = useState(ukToday);
   const [records, setRecords] = useState<any[]>([]);
@@ -716,6 +718,16 @@ export function Timetable({
             <BellRing size={16} /> Class reminders
           </button>
         )}
+        {isTeacher && (
+          <button
+            type="button"
+            role="tab"
+            aria-selected={calendarSection === 'communications'}
+            onClick={() => setCalendarSection('communications')}
+          >
+            <WhatsAppIcon size={16} /> Communications
+          </button>
+        )}
       </div>
       {calendarSection === 'calendar' && (
         <>
@@ -1161,6 +1173,9 @@ export function Timetable({
           classRecords={classes}
           audience="teacher"
         />
+      )}
+      {isTeacher && calendarSection === 'communications' && (
+        <CommsPage workspace={workspace} cloud={cloud} teacherMode />
       )}
       <ManagedEvents
         cloud={cloud}

@@ -3072,6 +3072,31 @@ body {
   color: var(--sd-midnight);
   box-shadow: 0 3px 14px #121b2a26;
 }
+.sidebar-nav-item {
+  min-width: 0;
+}
+.sidebar-nav-item > .nav-link > span:first-of-type {
+  flex: 1;
+}
+.academy-chevron-open {
+  transform: rotate(180deg);
+}
+.sidebar-subnav {
+  display: grid;
+  gap: 3px;
+  margin: 3px 0 5px 14px;
+  padding-left: 10px;
+  border-left: 1px solid #52627d;
+}
+.sidebar-subnav .nav-link {
+  padding: 9px 10px;
+  gap: 10px;
+  font-size: 12px;
+}
+.sidebar-subnav .nav-link.nav-active {
+  background: #e1e7f2;
+  color: #354863;
+}
 .nav-tiny-dot {
   background: var(--sd-lavender);
 }

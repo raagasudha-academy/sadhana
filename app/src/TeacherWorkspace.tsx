@@ -11,7 +11,6 @@ import {
 import { ChevronDown, ChevronRight, UploadCloud } from 'lucide-react';
 import './homeworkIcons.css';
 import { homeworkMediaAccept, homeworkMimeForFile } from './homeworkMediaPolicy';
-import { RefreshCw } from 'lucide-react';
 import type { CloudSession } from './CloudAuth';
 import type { InstitutionId } from './types';
 import {
@@ -31,8 +30,8 @@ const initialTeachingArea = (value: string): Area =>
   value === 'attendance' || value === 'homework' || value === 'classNotes' ? value : 'students';
 const tabs: { id: Area; label: string }[] = [
   { id: 'students', label: 'My Students' },
-  { id: 'classNotes', label: 'Class Notes' },
   { id: 'attendance', label: 'Attendance' },
+  { id: 'classNotes', label: 'Class Notes' },
   { id: 'homework', label: 'Assign Homework' },
   { id: 'history', label: 'History' },
 ];
@@ -41,7 +40,7 @@ const studentLabel = (s: any) =>
 export default function TeacherWorkspace({
   cloud,
   workspace,
-  initialArea = 'enrolment',
+  initialArea = 'students',
   initialClass = '',
   workOnly = false,
 }: {
@@ -638,38 +637,12 @@ export default function TeacherWorkspace({
       <div className="page-heading">
         <div>
           <div className="eyebrow">TEACHER WORKSPACE</div>
-          <h1>My Teaching</h1>
-          <p>
-            {workspace === 'sruti' ? 'Śruti Vedam' : 'Raagasudha'} · Assigned classes and students
-          </p>
-        </div>
-        <button
-          type="button"
-          className="reg-secondary"
-          onClick={() => void reload()}
-          disabled={busy}
-        >
-          <RefreshCw size={16} /> Refresh
-        </button>
-      </div>
-      <div className="tw-stats">
-        <div>
-          <span>Assigned classes</span>
-          <strong>{classes.length}</strong>
-        </div>
-        <div>
-          <span>Enrolled students</span>
-          <strong>
-            {new Set(enrolments.filter((e) => !e.archived).map((e) => e.studentId)).size}
-          </strong>
-        </div>
-        <div>
-          <span>Attendance marks</span>
-          <strong>{attendance.length}</strong>
+          <h1>My Students</h1>
+          <p>{workspace === 'sruti' ? 'Śruti Vedam' : 'Raagasudha'} · Your assigned students</p>
         </div>
       </div>
       <section className="surface tw-panel">
-        <nav className="tw-tabs" aria-label="My Teaching sections">
+        <nav className="tw-tabs" aria-label="My Students sections">
           {tabs.map((t) => (
             <button
               type="button"
