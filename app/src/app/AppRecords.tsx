@@ -6,7 +6,6 @@ import {
   History,
   Info,
   LoaderCircle,
-  MessageCircle,
   Plus,
   RefreshCw,
   Trash2,
@@ -15,6 +14,7 @@ import { institutions } from '../institutions';
 import { getEnrolmentStatus } from '../registry';
 import { dayLabel, displayTime, pct, Pill, PageHeader, EmptyState } from './appShared';
 import { PracticeReminderSettings } from './PracticeReminderSettings';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 export function CommsPage({ workspace, cloud, teacherMode = false }: any) {
   const [history, setHistory] = useState<any[]>([]);
@@ -173,7 +173,7 @@ export function CommsPage({ workspace, cloud, teacherMode = false }: any) {
       <section className="surface swara-history-panel" aria-labelledby="swara-history-title">
         <div className="swara-history-service">
           <div className="swara-history-service__icon" aria-hidden="true">
-            <MessageCircle size={19} />
+            <WhatsAppIcon size={19} className="whatsapp-brand-icon" />
           </div>
           <div>
             <strong>SwaraMitra WhatsApp</strong>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { MessageCircle } from 'lucide-react';
 import type { CloudSession } from '../CloudAuth';
 import type { InstitutionId } from '../types';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
 type AudienceRecord = {
   studentId: string;
@@ -74,12 +74,7 @@ export function SwaraMitraAudience({
             })
           }
         />
-        <MessageCircle
-          className="swaramitra-audience__whatsapp-icon"
-          aria-hidden="true"
-          size={17}
-          strokeWidth={2.4}
-        />
+        <WhatsAppIcon className="swaramitra-audience__whatsapp-icon" size={17} />
         <span>Also send a WhatsApp update</span>
         <small>Only opted-in students with a usable number will receive WhatsApp.</small>
       </label>
