@@ -7,6 +7,7 @@ import { DynamoDBDocumentClient, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { demandInstitution, httpError } from '../model.ts';
 import { json } from './http.ts';
 import type { DomainRoute } from './http.ts';
+import { currentStaffDisplayName } from '../profilePhotos.ts';
 
 type Institution = 'raaga' | 'sruti';
 type Row = Record<string, any>;
@@ -133,6 +134,7 @@ export const finalOperationalReader: M10OperationalReader = {
 
 export function makeM10OperationalReadRoutes(
   reader: M10OperationalReader = finalOperationalReader,
+  resolveActorName?: (sub: string) => Promise<string>,
 ): DomainRoute {
   return async ({ parts, method, inst, claims, query }) => {
     if (process.env.M10_OPERATIONAL_M9_READS !== 'enabled') return undefined;
@@ -150,7 +152,39 @@ export function makeM10OperationalReadRoutes(
     if (isAudit) {
       const action =
         query.action === 'SWARAMITRA_REMINDER_SETTINGS_UPDATED' ? query.action : undefined;
-      return json(200, action ? await reader.audit(inst, action) : await reader.audit(inst));
+      const result = action ? await reader.audit(inst, action) : await reader.audit(inst);
+      const unresolvedActors = resolveActorName
+        ? [
+            ...new Set(
+              result.records
+                .filter(
+                  (record) =>
+                    typeof record.actorSub === 'string' &&
+                    record.actorSub &&
+                    (!record.actorDisplayName || record.actorDisplayName === record.actorSub),
+                )
+                .map((record) => record.actorSub as string),
+            ),
+          ]
+        : [];
+      const names = new Map<string, string>();
+      await Promise.all(
+        unresolvedActors.map(async (sub) => {
+          try {
+            const name = await resolveActorName?.(sub);
+            if (name) names.set(sub, name);
+          } catch {
+            // Keep audit history available if a Cognito profile cannot be resolved.
+          }
+        }),
+      );
+      return json(200, {
+        ...result,
+        records: result.records.map((record) => ({
+          ...record,
+          ...(names.has(record.actorSub) ? { actorDisplayName: names.get(record.actorSub) } : {}),
+        })),
+      });
     }
     const studentId = query.studentId;
     if (!studentId || !/^[-_a-zA-Z0-9]{4,150}$/.test(studentId))
@@ -158,4 +192,7 @@ export function makeM10OperationalReadRoutes(
     return json(200, await reader.practice(inst, studentId));
   };
 }
-export const m10OperationalReadRoutes = makeM10OperationalReadRoutes();
+export const m10OperationalReadRoutes = makeM10OperationalReadRoutes(
+  finalOperationalReader,
+  currentStaffDisplayName,
+);

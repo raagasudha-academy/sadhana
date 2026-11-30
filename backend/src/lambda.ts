@@ -325,6 +325,13 @@ export function createHandler(
             directory: (action, institution, userClaims) =>
               getFinalReads().directory(action, institution, userClaims),
             config: swaraMitraPracticeReminderConfig(),
+            actorDisplayName: async (subject: string) => {
+              try {
+                return await currentStaffDisplayName(subject);
+              } catch {
+                return '';
+              }
+            },
           },
           finalAccess,
         );

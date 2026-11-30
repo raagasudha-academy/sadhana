@@ -437,7 +437,13 @@ export async function swaraMitraPracticeReminderRoute(
     sendWhatsApp: data.sendWhatsApp,
     message: data.message.trim(),
     actor: claims.sub,
-    actorDisplayName: claims.name || claims.email || claims['cognito:username'] || claims.sub,
+    actorDisplayName:
+      (await deps.actorDisplayName?.(claims.sub)) ||
+      claims.name ||
+      [claims.given_name, claims.family_name].filter(Boolean).join(' ') ||
+      claims.email ||
+      claims['cognito:username'] ||
+      claims.sub,
     expectedVersion: data.expectedVersion,
   });
   return { status: 200, body: { record: result } };
