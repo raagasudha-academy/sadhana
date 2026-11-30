@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
+  Bell,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
@@ -10,6 +11,7 @@ import {
   Filter,
   GraduationCap,
   List,
+  MessageCircle,
   Plus,
   Search,
   X,
@@ -33,6 +35,7 @@ import {
   matchingRegistryTeacher,
 } from './appShared';
 import { ManagedEvents } from './AppManagedEvents';
+import { CommsPage, SettingsPage } from './AppRecords';
 import { inferWeeklyWeekday } from '../inferWeeklyWeekday';
 
 export function Timetable({
@@ -62,7 +65,15 @@ export function Timetable({
   const [lifecycleError, setLifecycleError] = useState('');
   const [lifecycleConfirm, setLifecycleConfirm] = useState<null | 'paused' | 'archived'>(null);
   const [selectedCalendarClass, setSelectedCalendarClass] = useState('');
-  const [calendarSection, setCalendarSection] = useState<'calendar' | 'classes'>('calendar');
+  const [calendarSection, setCalendarSection] = useState<
+    'calendar' | 'classes' | 'reminders' | 'communications'
+  >(
+    initialSection === 'classes' ||
+      initialSection === 'reminders' ||
+      initialSection === 'communications'
+      ? initialSection
+      : 'calendar',
+  );
   const visibleSection = showSectionTabs ? calendarSection : initialSection;
   const [eventOpen, setEventOpen] = useState<any>(null);
   const [anchor, setAnchor] = useState(ukToday);
@@ -698,6 +709,26 @@ export function Timetable({
           >
             <GraduationCap size={16} /> Master classes <span>{classes.length}</span>
           </button>
+          {isTeacher && (
+            <>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={calendarSection === 'reminders'}
+                onClick={() => setCalendarSection('reminders')}
+              >
+                <Bell size={16} /> Class reminders
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={calendarSection === 'communications'}
+                onClick={() => setCalendarSection('communications')}
+              >
+                <MessageCircle size={16} /> Communications
+              </button>
+            </>
+          )}
         </div>
       )}
       {visibleSection === 'calendar' && (
@@ -988,6 +1019,10 @@ export function Timetable({
           </section>
         </>
       )}
+      {visibleSection === 'reminders' && (
+        <SettingsPage workspace={workspace} title="Class reminders" />
+      )}
+      {visibleSection === 'communications' && <CommsPage workspace={workspace} />}
       <style>{`
 .sadhana-calendar-tabs{display:flex;align-items:center;gap:5px;width:max-content;max-width:100%;margin:0 0 18px;padding:5px;border:1px solid #dce3ed;border-radius:13px;background:#eef1f6}
 .sadhana-calendar-tabs button{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:8px 14px;border:1px solid transparent;border-radius:9px;background:transparent;color:#5d6e87;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
