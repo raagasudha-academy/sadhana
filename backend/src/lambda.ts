@@ -178,7 +178,7 @@ export function createHandler(
       core: (entity, inst, claims) => coreReader.list(entity, inst, claims),
       studentDetails: (studentId, inst, claims) =>
         coreReader.studentDetails(studentId, inst, claims),
-      audit: (inst) => finalOperationalReader.audit(inst),
+      audit: (inst, action) => finalOperationalReader.audit(inst, action),
       practice: (inst, studentId) => finalOperationalReader.practice(inst, studentId),
       profile: (sub) => getOwnProfile(sub),
     });
