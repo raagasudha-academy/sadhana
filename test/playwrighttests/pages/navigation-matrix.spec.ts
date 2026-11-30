@@ -1,5 +1,10 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { openRoleSession, type PortalRole, waitForEnrolledLearner } from '../fixtures/rolePage';
+import {
+  openRoleSession,
+  rolePageButton,
+  type PortalRole,
+  waitForEnrolledLearner,
+} from '../fixtures/rolePage';
 
 const adminGroups = {
   'Manage people': ['Families & Students', 'Website Registrations', 'Account Access'],
@@ -133,13 +138,13 @@ async function navButton(page: Page, label: string) {
   return button;
 }
 
-async function assertNavigationLabels(page: Page, expected: string[]) {
-  const buttons = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button');
-  const actual: string[] = [];
-  for (const button of await buttons.all()) {
-    actual.push((await button.locator('span').first().innerText()).trim());
+async function assertNavigationLabels(page: Page, role: PortalRole, expected: string[]) {
+  for (const label of expected) {
+    await expect(
+      await rolePageButton(page, role, label),
+      `${role} navigation should include ${label}`,
+    ).toBeVisible();
   }
-  expect(actual).toEqual(expected);
 }
 
 async function visitAdminGroup(page: Page, workspace: string, group: keyof typeof adminGroups) {
@@ -162,7 +167,8 @@ async function visitAdminGroup(page: Page, workspace: string, group: keyof typeo
 }
 
 async function visitDirectPage(page: Page, role: PortalRole, workspace: string, label: string) {
-  const button = await navButton(page, label);
+  const button =
+    role === 'admin' ? await navButton(page, label) : await rolePageButton(page, role, label);
   await button.click();
   await captureAndVisitTabs(page, role, workspace, label);
 }
@@ -188,7 +194,7 @@ async function visitRoleNavigation(page: Page, role: PortalRole, workspace: stri
     return;
   }
 
-  await assertNavigationLabels(page, roleNavigation[role]);
+  await assertNavigationLabels(page, role, roleNavigation[role]);
   for (const label of roleNavigation[role]) await visitDirectPage(page, role, workspace, label);
 }
 

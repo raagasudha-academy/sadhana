@@ -31,6 +31,60 @@ export async function waitForEnrolledLearner(page: Page, role: PortalRole) {
   ).toBeVisible();
 }
 
+const rolePageGroup: Record<Exclude<PortalRole, 'admin'>, Record<string, string>> = {
+  teacher: {
+    Dashboard: 'Overview',
+    'My Classes': 'My Teaching',
+    'My Students': 'My Teaching',
+    'Student Work': 'My Teaching',
+    'Syllabus & Resources': 'My Teaching',
+    Teachers: 'My Academy',
+    Administrators: 'My Academy',
+    Venues: 'My Academy',
+    Messages: 'Connect',
+  },
+  student: {
+    Dashboard: 'Home',
+    'My classes': 'Learning',
+    'My learning': 'Learning',
+    'My Syllabus': 'Learning',
+    Messages: 'Connect',
+    'My academy': 'Connect',
+    'My profile': 'Account',
+  },
+  guardian: {
+    Dashboard: 'Home',
+    'My classes': 'Learning',
+    'My learning': 'Learning',
+    'My Syllabus': 'Learning',
+    Messages: 'Connect',
+    'My academy': 'Connect',
+    'My profile': 'Account',
+  },
+};
+
+export async function rolePageButton(page: Page, role: PortalRole, label: string) {
+  if (role === 'admin')
+    return page
+      .getByRole('navigation', { name: 'Primary navigation' })
+      .getByRole('button', { name: label, exact: true });
+
+  const group = rolePageGroup[role][label];
+  if (!group) return page.getByRole('button', { name: label, exact: true });
+
+  if (group === 'Home' || group === 'Overview' || group === 'Account')
+    return page
+      .getByRole('navigation', { name: `${group} navigation` })
+      .getByRole('button', { name: label, exact: true });
+
+  const heading = page.getByRole('button', { name: group, exact: true });
+  await expect(heading, `${role} navigation should include ${group}`).toBeVisible();
+  if ((await heading.getAttribute('aria-expanded')) !== 'true') await heading.click();
+  return page
+    .getByRole('navigation', { name: `${group} navigation` })
+    .getByRole('button', { name: label, exact: true });
+}
+
 export async function assertRolePage(page: Page, role: PortalRole, label: string) {
   const runtimeErrors: string[] = [];
   page.on('pageerror', (error) => runtimeErrors.push(error.message));
@@ -80,9 +134,7 @@ export async function assertRolePage(page: Page, role: PortalRole, label: string
         .getByRole('button', { name: label, exact: true });
     }
   } else {
-    link = page
-      .getByRole('navigation', { name: 'Primary navigation' })
-      .getByRole('button', { name: label, exact: true });
+    link = await rolePageButton(page, role, label);
   }
   await expect(link, `${role} navigation or section tabs should include ${label}`).toBeVisible();
   await link.click();
