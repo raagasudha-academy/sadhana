@@ -177,6 +177,7 @@ export function useStudentPortalController({
         'image/heif': 10_000_000,
         'audio/mpeg': 20_000_000,
         'audio/mp4': 20_000_000,
+        'audio/x-m4a': 20_000_000,
         'audio/webm': 20_000_000,
         'audio/aac': 20_000_000,
         'audio/wav': 20_000_000,

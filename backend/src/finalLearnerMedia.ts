@@ -28,6 +28,7 @@ const types: Record<string, { ext: string; max: number }> = {
   'image/heif': { ext: 'heif', max: 10_000_000 },
   'audio/mpeg': { ext: 'mp3', max: 20_000_000 },
   'audio/mp4': { ext: 'm4a', max: 20_000_000 },
+  'audio/x-m4a': { ext: 'm4a', max: 20_000_000 },
   'audio/webm': { ext: 'webm', max: 20_000_000 },
   'audio/aac': { ext: 'aac', max: 20_000_000 },
   'audio/wav': { ext: 'wav', max: 20_000_000 },
