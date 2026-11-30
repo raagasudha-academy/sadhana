@@ -32,6 +32,7 @@ import { teacherPortraitFallbackUrl } from './teacherPortraits';
 import {
   adminNavigationGroup,
   adminPeopleTabs,
+  adminRunClassPages,
   adminSidebarPages,
   adminWorkspaceTabs,
   needsAcademySelection,
@@ -255,6 +256,12 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     return () => window.removeEventListener('popstate', restorePage);
   }, []);
   const [mobileNav, setMobileNav] = useState(false);
+  const [adminOpenGroups, setAdminOpenGroups] = useState<Set<string>>(() => {
+    if (typeof window !== 'undefined' && window.matchMedia('(max-width: 980px)').matches) {
+      return new Set();
+    }
+    return new Set(['people', 'classes', 'academy']);
+  });
   useEffect(() => {
     try {
       sessionStorage.setItem('sadhana:v095:page', page);
@@ -477,14 +484,36 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     person.admin &&
     !teacherMode &&
     ((adminPeopleTabs as readonly string[]).includes(page) ||
+      (adminRunClassPages as readonly string[]).includes(page) ||
       (adminWorkspaceTabs as readonly string[]).includes(page));
   const activePage =
     page === 'My Profile' || nav.includes(page) || isAdminPage ? page : 'Dashboard';
   const activeNavPage = adminNavigationGroup(activePage);
+  const adminMode = !studentMode && !teacherMode && !!person.admin;
+  const adminActiveGroup = (adminPeopleTabs as readonly string[]).includes(activePage)
+    ? 'people'
+    : (adminRunClassPages as readonly string[]).includes(activePage) ||
+        ['Student Work', 'Classes & Timetable'].includes(activePage)
+      ? 'classes'
+      : [
+            'Teachers',
+            'Administrators',
+            'Venues',
+            'Syllabus & Resources',
+            'Messages',
+            'Settings',
+            'Fees',
+          ].includes(activePage)
+        ? 'academy'
+        : '';
+  useEffect(() => {
+    if (!adminMode || !adminActiveGroup) return;
+    setAdminOpenGroups((groups) => new Set(groups).add(adminActiveGroup));
+  }, [adminMode, adminActiveGroup]);
   const adminTabPages = (adminPeopleTabs as readonly string[]).includes(activePage)
     ? adminPeopleTabs
-    : (adminWorkspaceTabs as readonly string[]).includes(activePage)
-      ? adminWorkspaceTabs
+    : (adminRunClassPages as readonly string[]).includes(activePage)
+      ? adminRunClassPages
       : undefined;
   const notificationInstitutions: InstitutionId[] =
     person.admin && currentRole === 'admin'
@@ -716,8 +745,8 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     setPage(
       p === 'People & Access'
         ? 'Families & Students'
-        : p === 'Academy Workspace'
-          ? 'Classes & Timetable'
+        : p === 'Academy Workspace' || (p === 'My Classes' && !teacherMode)
+          ? 'Calendar'
           : p === 'Syllabus & Starter Pack'
             ? 'Syllabus & Resources'
             : p,
@@ -852,6 +881,52 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
   // This prevents one frame of another academy's student being passed to StudentHome.
   const workspaceName =
     currentWorkspace === 'combined' ? 'All Institutions' : institutions[currentWorkspace].name;
+  const renderNavLink = (p: string) => {
+    const Icon = ICONS[p] || Sparkles;
+    const pendingCount = pendingWebsiteRegistrations?.count ?? 0;
+    const active = adminMode ? activePage === p : activeNavPage === p;
+    return (
+      <button
+        key={p}
+        type="button"
+        onClick={() => goPage(p)}
+        disabled={studentMode && studentHasActiveEnrollment === false}
+        className={`nav-link ${active ? 'nav-active' : ''}`}
+        aria-label={
+          p === 'Messages' && unreadMessageCount > 0
+            ? `Messages, ${unreadMessageCount} unread`
+            : p === 'Website Registrations' && pendingCount > 0
+              ? `Website Registrations, ${pendingCount}${pendingWebsiteRegistrations!.more ? ' or more' : ''} pending`
+              : undefined
+        }
+      >
+        <Icon size={18} />
+        <span>{p}</span>
+        {p === 'Website Registrations' && pendingCount > 0 && (
+          <span className="nav-unread-badge" aria-hidden="true">
+            {pendingCount > 99
+              ? '99+'
+              : pendingWebsiteRegistrations!.more
+                ? `${pendingCount}+`
+                : pendingCount}
+          </span>
+        )}
+        {p === 'Messages' && unreadMessageCount > 0 && (
+          <span className="nav-unread-badge" aria-hidden="true">
+            {unreadMessageCount > 99 ? '99+' : unreadMessageCount}
+          </span>
+        )}
+        {p === 'Dashboard' && <span className="nav-tiny-dot" />}
+      </button>
+    );
+  };
+  const toggleAdminGroup = (group: string) =>
+    setAdminOpenGroups((current) => {
+      const next = new Set(current);
+      if (next.has(group)) next.delete(group);
+      else next.add(group);
+      return next;
+    });
   return (
     <div className="app-shell">
       <aside className={`sidebar ${mobileNav ? 'sidebar-show' : ''}`}>
@@ -1022,45 +1097,83 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
           tabIndex={0}
           aria-label="Sidebar menu, scroll for more options"
         >
-          <div className="sidebar-section-label">MENU</div>
-          <nav aria-label="Primary navigation">
-            {nav.map((p) => {
-              const Icon = ICONS[p];
-              return (
+          {adminMode ? (
+            <>
+              <div className="sidebar-section-label">OVERVIEW</div>
+              <nav aria-label="Overview navigation">{renderNavLink('Dashboard')}</nav>
+              <section className="admin-task-section" data-open={adminOpenGroups.has('people')}>
                 <button
-                  key={p}
-                  onClick={() => goPage(p)}
-                  disabled={studentMode && studentHasActiveEnrollment === false}
-                  className={`nav-link ${activeNavPage === p ? 'nav-active' : ''}`}
-                  aria-label={
-                    p === 'Messages' && unreadMessageCount > 0
-                      ? `Messages, ${unreadMessageCount} unread`
-                      : p === 'People & Access' && (pendingWebsiteRegistrations?.count ?? 0) > 0
-                        ? `People & Access, ${pendingWebsiteRegistrations!.count}${pendingWebsiteRegistrations!.more ? ' or more' : ''} unapproved website registrations`
-                        : undefined
-                  }
+                  type="button"
+                  className={`admin-task-heading ${adminActiveGroup === 'people' ? 'active' : ''}`}
+                  aria-expanded={adminOpenGroups.has('people')}
+                  onClick={() => toggleAdminGroup('people')}
                 >
-                  <Icon size={18} />
-                  <span>{p}</span>
-                  {p === 'People & Access' && (pendingWebsiteRegistrations?.count ?? 0) > 0 && (
-                    <span className="nav-unread-badge" aria-hidden="true">
-                      {pendingWebsiteRegistrations!.count > 99
-                        ? '99+'
-                        : pendingWebsiteRegistrations!.more
-                          ? `${pendingWebsiteRegistrations!.count}+`
-                          : pendingWebsiteRegistrations!.count}
-                    </span>
-                  )}
-                  {p === 'Messages' && unreadMessageCount > 0 && (
-                    <span className="nav-unread-badge" aria-hidden="true">
-                      {unreadMessageCount > 99 ? '99+' : unreadMessageCount}
-                    </span>
-                  )}
-                  {p === 'Dashboard' && <span className="nav-tiny-dot" />}
+                  <span>Manage people</span>
+                  <ChevronDown size={15} aria-hidden="true" />
                 </button>
-              );
-            })}
-          </nav>
+                {adminOpenGroups.has('people') && (
+                  <nav aria-label="Manage people navigation" className="admin-task-links">
+                    {['Families & Students', 'Website Registrations', 'Account Access'].map((p) =>
+                      renderNavLink(p),
+                    )}
+                  </nav>
+                )}
+              </section>
+              <section className="admin-task-section" data-open={adminOpenGroups.has('classes')}>
+                <button
+                  type="button"
+                  className={`admin-task-heading ${adminActiveGroup === 'classes' ? 'active' : ''}`}
+                  aria-expanded={adminOpenGroups.has('classes')}
+                  onClick={() => toggleAdminGroup('classes')}
+                >
+                  <span>Run classes</span>
+                  <ChevronDown size={15} aria-hidden="true" />
+                </button>
+                {adminOpenGroups.has('classes') && (
+                  <nav aria-label="Run classes navigation" className="admin-task-links">
+                    {[
+                      'Calendar',
+                      'Classes & Timetable',
+                      'Master classes',
+                      'Class reminders',
+                      'Communications',
+                      'Student Work',
+                    ].map((p) => renderNavLink(p))}
+                  </nav>
+                )}
+              </section>
+              <section className="admin-task-section" data-open={adminOpenGroups.has('academy')}>
+                <button
+                  type="button"
+                  className={`admin-task-heading ${adminActiveGroup === 'academy' ? 'active' : ''}`}
+                  aria-expanded={adminOpenGroups.has('academy')}
+                  onClick={() => toggleAdminGroup('academy')}
+                >
+                  <span>Academy setup</span>
+                  <ChevronDown size={15} aria-hidden="true" />
+                </button>
+                {adminOpenGroups.has('academy') && (
+                  <nav aria-label="Academy setup navigation" className="admin-task-links">
+                    {[
+                      'Teachers',
+                      'Administrators',
+                      'Venues',
+                      'Syllabus & Resources',
+                      'Messages',
+                      'Settings',
+                      ...(currentWorkspace === 'raaga' ? ['Fees'] : []),
+                    ].map((p) => renderNavLink(p))}
+                  </nav>
+                )}
+              </section>
+              <div className="admin-profile-link">{renderNavLink('My Profile')}</div>
+            </>
+          ) : (
+            <>
+              <div className="sidebar-section-label">MENU</div>
+              <nav aria-label="Primary navigation">{nav.map((p) => renderNavLink(p))}</nav>
+            </>
+          )}
           <div className="sidebar-bottom">
             <div className="sidebar-help">
               <Sparkles size={20} />
@@ -1377,10 +1490,15 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                         initialView="list"
                       />
                     )
-                  ) : activePage === 'Classes & Timetable' || activePage === 'My Classes' ? (
+                  ) : activePage === 'Classes & Timetable' ||
+                    activePage === 'My Classes' ||
+                    activePage === 'Calendar' ||
+                    activePage === 'Master classes' ? (
                     <Timetable
                       workspace={currentWorkspace}
                       isTeacher={teacherMode}
+                      initialSection={activePage === 'Master classes' ? 'classes' : 'calendar'}
+                      showSectionTabs={teacherMode}
                       classView={classView}
                       setClassView={setClassView}
                       weekOffset={weekOffset}
@@ -1447,7 +1565,10 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                       />
                     )
                   ) : (
-                    <SettingsPage workspace={currentWorkspace} />
+                    <SettingsPage
+                      workspace={currentWorkspace}
+                      title={activePage === 'Class reminders' ? 'Class reminders' : undefined}
+                    />
                   )}
                 </>
               )}

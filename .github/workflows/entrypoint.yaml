@@ -88,9 +88,9 @@ jobs:
         run: npm run test:e2e
       - name: Package Lambda code
         run: |
-          mkdir -p "$RUNNER_TEMP/sadhana-lambda"
-          cp dist/lambda.mjs "$RUNNER_TEMP/sadhana-lambda/lambda.mjs"
-          (cd "$RUNNER_TEMP/sadhana-lambda" && zip -q lambda.zip lambda.mjs)
+          mkdir -p "$RUNNER_TEMP/sadhana-lambda/src"
+          cp dist/lambda.mjs "$RUNNER_TEMP/sadhana-lambda/src/lambda.mjs"
+          (cd "$RUNNER_TEMP/sadhana-lambda" && zip -q -r lambda.zip src)
       - uses: actions/upload-artifact@v4
         with:
           name: sadhana-lambda

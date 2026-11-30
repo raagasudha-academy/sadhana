@@ -30,7 +30,7 @@ import { StudentClassNotes } from './StudentClassNotes';
 import SyllabusLibrary from './SyllabusLibrary';
 import { StudentAttendance } from './StudentAttendance';
 import MessagesPage from '../../MessagesPage';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 export function StudentPortalView({ context }: { context: StudentPortalContext }) {
   const {
     cloud,
@@ -73,6 +73,9 @@ export function StudentPortalView({ context }: { context: StudentPortalContext }
     submit,
     onEnrollmentStateChange,
   } = context;
+  const [openStudentNavGroups, setOpenStudentNavGroups] = useState<Set<string>>(
+    () => new Set(['home', 'learning', 'connect', 'account']),
+  );
   const hasActiveEnrollment = Boolean(detail?.classes.length);
   const noActiveEnrollments =
     !loading &&
@@ -80,6 +83,57 @@ export function StudentPortalView({ context }: { context: StudentPortalContext }
     !error &&
     (!students.length || (!!detail && detail.classes.length === 0));
   const sidebarDisabled = loading || detailLoading || !hasActiveEnrollment;
+  const studentNavGroups = [
+    {
+      id: 'home',
+      label: 'Home',
+      links: [{ id: 'overview', label: 'Dashboard', Icon: LayoutDashboard }],
+    },
+    {
+      id: 'learning',
+      label: 'Learning',
+      links: [
+        { id: 'classes', label: 'My classes', Icon: CalendarDays },
+        { id: 'homework', label: 'My learning', Icon: NotebookPen },
+        { id: 'resources', label: 'My Syllabus', Icon: BookOpen },
+      ],
+    },
+    {
+      id: 'connect',
+      label: 'Connect',
+      links: [
+        { id: 'messages', label: 'Messages', Icon: MessageCircle },
+        { id: 'teachers', label: 'My Academy', Icon: Users },
+      ],
+    },
+    {
+      id: 'account',
+      label: 'Account',
+      links: [{ id: 'profile', label: 'My profile', Icon: UserRound }],
+    },
+  ] as const;
+  const activeStudentNavGroup = studentNavGroups.find((group) =>
+    group.links.some((link) =>
+      (link.id === 'classes'
+        ? ['classes', 'calendar', 'attendance', 'venues']
+        : link.id === 'homework'
+          ? ['homework', 'practice', 'classNotes']
+          : link.id === 'resources'
+            ? ['resources']
+            : link.id === 'teachers'
+              ? ['teachers']
+              : link.id === 'profile'
+                ? ['profile', 'privacy']
+                : link.id === 'messages'
+                  ? ['messages']
+                  : ['overview']
+      ).includes(tab),
+    ),
+  )?.id;
+  useEffect(() => {
+    if (!activeStudentNavGroup) return;
+    setOpenStudentNavGroups((groups) => new Set(groups).add(activeStudentNavGroup));
+  }, [activeStudentNavGroup]);
   useEffect(() => {
     if (loading || detailLoading || error) {
       onEnrollmentStateChange?.(null);
@@ -190,59 +244,80 @@ export function StudentPortalView({ context }: { context: StudentPortalContext }
                 )}
               </div>
             </div>
-            <nav className="sv123-side-links sv-nav-experience-v1" aria-label="Learning pages">
-              {(
-                [
-                  { id: 'overview', label: 'Dashboard', Icon: LayoutDashboard },
-                  { id: 'teachers', label: 'My Academy', Icon: Users },
-                  { id: 'classes', label: 'My classes', Icon: CalendarDays },
-                  { id: 'homework', label: 'My learning', Icon: NotebookPen },
-                  { id: 'resources', label: 'My Syllabus', Icon: BookOpen },
-                  { id: 'messages', label: 'Messages', Icon: MessageCircle },
-                  { id: 'profile', label: 'My profile', Icon: UserRound },
-                ] as const
-              ).map((link) => (
-                <button
-                  key={link.id}
-                  type="button"
-                  disabled={sidebarDisabled}
-                  title={
-                    sidebarDisabled
-                      ? 'Available when there is an active class enrollment.'
-                      : undefined
-                  }
-                  className={
-                    (link.id === 'classes'
-                      ? ['classes', 'calendar', 'attendance', 'venues']
-                      : link.id === 'homework'
-                        ? ['homework', 'practice', 'classNotes']
-                        : link.id === 'resources'
-                          ? ['resources']
-                          : link.id === 'teachers'
-                            ? ['teachers']
-                            : link.id === 'profile'
-                              ? ['profile', 'privacy']
-                              : link.id === 'messages'
-                                ? ['messages']
-                                : ['overview']
-                    ).includes(tab)
-                      ? 'active'
-                      : ''
-                  }
-                  onClick={() => {
-                    setTab(link.id);
-                    setSidebarOpen(false);
-                    document
-                      .querySelector('.sv123-main')
-                      ?.scrollTo({ top: 0, behavior: 'instant' });
-                    window.scrollTo({ top: 0, behavior: 'instant' });
-                  }}
-                >
-                  <link.Icon size={17} />
-                  {link.label}
-                </button>
-              ))}
-            </nav>
+            <div className="sv123-side-links sv-nav-experience-v1" aria-label="Learning pages">
+              {studentNavGroups.map((group) => {
+                const expanded = openStudentNavGroups.has(group.id);
+                return (
+                  <section className="sv123-side-nav-group" key={group.id}>
+                    <button
+                      className="sv123-side-group-toggle"
+                      type="button"
+                      aria-expanded={expanded}
+                      onClick={() =>
+                        setOpenStudentNavGroups((groups) => {
+                          const next = new Set(groups);
+                          if (next.has(group.id)) next.delete(group.id);
+                          else next.add(group.id);
+                          return next;
+                        })
+                      }
+                    >
+                      <span>{group.label}</span>
+                      <ChevronDown
+                        size={15}
+                        className={expanded ? '' : 'is-collapsed'}
+                        aria-hidden="true"
+                      />
+                    </button>
+                    {expanded && (
+                      <div className="sv123-side-group-links">
+                        {group.links.map((link) => (
+                          <button
+                            key={link.id}
+                            type="button"
+                            disabled={sidebarDisabled}
+                            title={
+                              sidebarDisabled
+                                ? 'Available when there is an active class enrollment.'
+                                : undefined
+                            }
+                            className={
+                              (link.id === 'classes'
+                                ? ['classes', 'calendar', 'attendance', 'venues']
+                                : link.id === 'homework'
+                                  ? ['homework', 'practice', 'classNotes']
+                                  : link.id === 'resources'
+                                    ? ['resources']
+                                    : link.id === 'teachers'
+                                      ? ['teachers']
+                                      : link.id === 'profile'
+                                        ? ['profile', 'privacy']
+                                        : link.id === 'messages'
+                                          ? ['messages']
+                                          : ['overview']
+                              ).includes(tab)
+                                ? 'active'
+                                : ''
+                            }
+                            onClick={() => {
+                              setTab(link.id);
+                              setSidebarOpen(false);
+                              document
+                                .querySelector('.sv123-main')
+                                ?.scrollTo({ top: 0, behavior: 'instant' });
+                              window.scrollTo({ top: 0, behavior: 'instant' });
+                            }}
+                          >
+                            <link.Icon size={17} />
+                            {link.label}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </section>
+                );
+              })}
+            </div>
             <p className="sv123-sidebar-note">
               Only approved profiles and assigned classes are accessible.
             </p>

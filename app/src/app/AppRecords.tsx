@@ -153,7 +153,7 @@ export function CommsPage({ workspace }: any) {
     </>
   );
 }
-export function SettingsPage({ workspace }: any) {
+export function SettingsPage({ workspace, title }: any) {
   const sections = [
     { title: 'Practice reminders', text: '7:00 PM UK default; individual overrides preserved.' },
     {
@@ -172,7 +172,7 @@ export function SettingsPage({ workspace }: any) {
     <>
       <PageHeader
         kicker="INSTITUTION SETTINGS"
-        title={`${institutions[workspace].name} settings`}
+        title={title || `${institutions[workspace].name} settings`}
         description="Agreed defaults, for reference in this frontend preview."
       />
       <div className="settings-grid">

@@ -1,4 +1,5 @@
 import {
+  Bell,
   BookOpen,
   ClipboardList,
   CalendarDays,
@@ -6,6 +7,7 @@ import {
   CircleAlert,
   FileBarChart2,
   FileText,
+  GraduationCap,
   LayoutDashboard,
   MapPin,
   MessageCircle,
@@ -25,6 +27,9 @@ export const ICONS = {
   'People & Access': UsersRound,
   'Academy Workspace': LayoutDashboard,
   'Classes & Timetable': CalendarDays,
+  Calendar: CalendarDays,
+  'Master classes': GraduationCap,
+  'Class reminders': Bell,
   'My Classes': CalendarDays,
   'My Students': UsersRound,
   'Student Work': ClipboardList,

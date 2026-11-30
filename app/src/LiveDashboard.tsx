@@ -246,56 +246,33 @@ export default function LiveDashboard({
           const classes = scope.schedule.filter(
             (record) => record.recordType === 'class' && record.lifecycleStatus !== 'archived',
           );
-          const classAssignments = await Promise.all(
-            classes.map(async (classRecord) => ({
-              classRecord,
-              records: (
-                await cloud.api.listClassHomework(scope.institution, String(classRecord.id))
-              ).records,
-            })),
-          );
-          const assignments = classAssignments.flatMap(({ classRecord, records }) =>
-            records
-              .filter((assignment) => {
-                const assignedDate = String(assignment.createdAt || assignment.dueDate || '').slice(
-                  0,
-                  10,
-                );
-                return assignedDate.startsWith(prefix);
-              })
-              .map((assignment) => ({ classRecord, assignment })),
-          );
-          const counts = await Promise.all(
-            assignments.map(async ({ classRecord, assignment }) => {
-              const assignedDate = String(assignment.createdAt || assignment.dueDate || '').slice(
-                0,
-                10,
-              );
-              const assignedStudents = new Set(
-                scope.enrolments
-                  .filter(
-                    (enrolment) =>
-                      enrolment.classId === classRecord.id &&
-                      enrolment.institution === scope.institution &&
-                      typeof enrolment.startDate === 'string' &&
-                      enrolment.startDate <= assignedDate &&
-                      (!enrolment.endDate || enrolment.endDate >= assignedDate),
-                  )
-                  .map((enrolment) => String(enrolment.studentId)),
-              );
-              const result = await cloud.api.teacherHomeworkSubmissions(
+          const summary = classes.length
+            ? await cloud.api.teacherHomeworkDashboardSummary(
                 scope.institution,
-                String(classRecord.id),
-                assignment.id,
-              );
-              const submittedStudents = new Set(
-                result.records
-                  .filter((submission) => assignedStudents.has(String(submission.studentId)))
-                  .map((submission) => String(submission.studentId)),
-              );
-              return { assigned: assignedStudents.size, submitted: submittedStudents.size };
-            }),
-          );
+                classes.map((classRecord) => String(classRecord.id)),
+                prefix,
+              )
+            : { records: [] };
+          const counts = summary.records.map((assignment) => {
+            const assignedStudents = new Set(
+              scope.enrolments
+                .filter(
+                  (enrolment) =>
+                    enrolment.classId === assignment.classId &&
+                    enrolment.institution === scope.institution &&
+                    typeof enrolment.startDate === 'string' &&
+                    enrolment.startDate <= assignment.assignedDate &&
+                    (!enrolment.endDate || enrolment.endDate >= assignment.assignedDate),
+                )
+                .map((enrolment) => String(enrolment.studentId)),
+            );
+            const submittedStudents = new Set(
+              assignment.submittedStudentIds.filter((studentId) =>
+                assignedStudents.has(String(studentId)),
+              ),
+            );
+            return { assigned: assignedStudents.size, submitted: submittedStudents.size };
+          });
           return {
             institution: scope.institution,
             metric: {

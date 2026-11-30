@@ -14,6 +14,7 @@ import {
   saveHomeworkSubmission,
   getHomeworkSubmission,
   teacherHomeworkSubmissions,
+  teacherHomeworkDashboardSummary,
   teacherHomeworkFeedback,
   beginHomeworkEvidence,
   finishHomeworkEvidence,
@@ -47,6 +48,7 @@ export async function learningRoutes({
   method,
   inst,
   claims,
+  query,
 }: RouteContext): Promise<JsonResponse | undefined> {
   if (parts[0] === 'teacher-practice' && parts.length === 3 && parts[2] === 'comments') {
     if (method === 'GET') {
@@ -103,6 +105,19 @@ export async function learningRoutes({
     if (method === 'GET')
       return json(200, await teacherHomeworkSubmissions(inst, claims, parts[1], parts[3]));
     return json(405, { error: 'Unsupported submission action' });
+  }
+  if (parts[0] === 'homework' && parts.length === 2 && parts[1] === 'dashboard-summary') {
+    if (method === 'GET')
+      return json(
+        200,
+        await teacherHomeworkDashboardSummary(
+          inst,
+          claims,
+          query.classIds || '',
+          query.month || '',
+        ),
+      );
+    return json(405, { error: 'Unsupported homework dashboard action' });
   }
   if (parts[0] === 'homework' && parts.length === 5 && parts[2] === 'feedback' && method === 'POST')
     return json(

@@ -36,21 +36,53 @@ export async function assertRolePage(page: Page, role: PortalRole, label: string
   page.on('pageerror', (error) => runtimeErrors.push(error.message));
   await openRoleSession(page, role);
   await waitForEnrolledLearner(page, role);
-  const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
-  let link = navigation.getByRole('button', { name: label, exact: true });
-  if ((await link.count()) === 0 && role === 'admin') {
-    const group = ['Families & Students', 'Website Registrations', 'Account Access'].includes(label)
-      ? 'People & Access'
-      : ['Classes & Timetable', 'Communications', 'Settings'].includes(label)
-        ? 'Academy Workspace'
-        : undefined;
-    if (group) {
-      const groupButton = navigation.getByRole('button', { name: group, exact: true });
+  let link;
+  if (role === 'admin') {
+    const group =
+      label === 'Dashboard'
+        ? undefined
+        : label === 'My Profile'
+          ? 'My Profile'
+          : ['Families & Students', 'Website Registrations', 'Account Access'].includes(label)
+            ? 'Manage people'
+            : [
+                  'Calendar',
+                  'Classes & Timetable',
+                  'Master classes',
+                  'Class reminders',
+                  'Communications',
+                  'Student Work',
+                ].includes(label)
+              ? 'Run classes'
+              : [
+                    'Teachers',
+                    'Administrators',
+                    'Venues',
+                    'Syllabus & Resources',
+                    'Messages',
+                    'Settings',
+                    'Fees',
+                  ].includes(label)
+                ? 'Academy setup'
+                : undefined;
+    if (group === 'My Profile') {
+      link = page.getByRole('button', { name: 'My Profile', exact: true });
+    } else if (group) {
+      const groupButton = page.getByRole('button', { name: group, exact: true });
       await expect(groupButton, `${role} navigation should include ${group}`).toBeVisible();
-      await groupButton.click();
-      const tablist = page.getByRole('tablist', { name: group });
-      link = tablist.getByRole('tab', { name: label, exact: true });
+      if ((await groupButton.getAttribute('aria-expanded')) !== 'true') await groupButton.click();
+      link = page
+        .getByRole('navigation', { name: `${group} navigation` })
+        .getByRole('button', { name: label, exact: true });
+    } else {
+      link = page
+        .getByRole('navigation', { name: 'Overview navigation' })
+        .getByRole('button', { name: label, exact: true });
     }
+  } else {
+    link = page
+      .getByRole('navigation', { name: 'Primary navigation' })
+      .getByRole('button', { name: label, exact: true });
   }
   await expect(link, `${role} navigation or section tabs should include ${label}`).toBeVisible();
   await link.click();

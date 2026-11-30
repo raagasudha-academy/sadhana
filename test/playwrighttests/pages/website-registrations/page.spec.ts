@@ -10,8 +10,12 @@ test('admin can activate a second academy family for a parent with an existing S
   await openRoleSession(page, 'admin');
   await page.getByRole('button', { name: 'Choose workspace' }).click();
   await page.getByRole('button', { name: 'Raagasudha' }).click();
-  await page.getByRole('button', { name: 'People & Access', exact: true }).click();
-  await page.getByRole('tab', { name: 'Website Registrations' }).click();
+  const people = page.getByRole('button', { name: 'Manage people', exact: true });
+  if ((await people.getAttribute('aria-expanded')) !== 'true') await people.click();
+  await page
+    .getByRole('navigation', { name: 'Manage people navigation' })
+    .getByRole('button', { name: 'Website Registrations', exact: true })
+    .click();
   await expect(page.getByRole('heading', { name: 'Website Registrations' })).toBeVisible();
   await page.getByLabel('Status').selectOption('approved');
   await page.getByRole('button', { name: /Fixture Parent/ }).click();

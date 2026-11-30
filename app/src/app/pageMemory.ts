@@ -1,7 +1,7 @@
-import { adminSidebarPages, adminPeopleTabs, adminWorkspaceTabs } from '../workspacePolicy';
+import { adminSidebarPages, adminPeopleTabs, adminRunClassPages } from '../workspacePolicy';
 export type ViewRole = 'admin' | 'teacher' | 'student';
 const pages: Record<ViewRole, readonly string[]> = {
-  admin: [...adminSidebarPages, ...adminPeopleTabs, ...adminWorkspaceTabs, 'Fees', 'My Profile'],
+  admin: [...adminSidebarPages, ...adminPeopleTabs, ...adminRunClassPages, 'Fees', 'My Profile'],
   teacher: [
     'Dashboard',
     'My Classes',
@@ -25,9 +25,8 @@ const pages: Record<ViewRole, readonly string[]> = {
   ],
 };
 export function pageForView(current: string, role: ViewRole, saved: string | null) {
-  if (current === 'Dashboard' && saved && pages[role].includes(saved)) return saved;
-  if (pages[role].includes(current)) return current;
-  const requestedPage = current || saved || '';
+  const requestedPage = current === 'Dashboard' && saved ? saved : current || saved || '';
+  if (pages[role].includes(requestedPage)) return requestedPage;
   const equivalent =
     role === 'teacher'
       ? (
@@ -42,6 +41,9 @@ export function pageForView(current: string, role: ViewRole, saved: string | nul
         ? (
             {
               'My Classes': 'Classes & Timetable',
+              'Academy Workspace': 'Calendar',
+              'Classes & Timetable': 'Calendar',
+              Settings: 'Class reminders',
               'My Students': 'Families & Students',
               'Practice & Reports': 'Student Work',
             } as Record<string, string>
