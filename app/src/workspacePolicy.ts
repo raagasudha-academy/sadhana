@@ -45,16 +45,9 @@ export const adminSidebarPages = [
 ] as const;
 
 export function adminNavigationGroup(page: string): string {
-  if ((adminPeopleTabs as readonly string[]).includes(page)) return 'Manage people';
-  if (
-    (adminRunClassPages as readonly string[]).includes(page) ||
-    (adminWorkspaceTabs as readonly string[]).includes(page) ||
-    page === 'Classes & Timetable' ||
-    page === 'Student Work'
-  )
-    return 'Run classes';
-  if (['Teachers', 'Administrators', 'Venues', 'Syllabus & Resources', 'Messages'].includes(page))
-    return 'Academy setup';
+  if ((adminPeopleTabs as readonly string[]).includes(page)) return 'People & Access';
+  if ((adminWorkspaceTabs as readonly string[]).includes(page)) return 'Academy Workspace';
+  if (page === 'Academy Workspace') return 'Academy Workspace';
   if (page === 'Syllabus & Starter Pack') return 'Syllabus & Resources';
   return page;
 }

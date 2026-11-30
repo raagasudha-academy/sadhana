@@ -497,14 +497,16 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
       ? 'My Academy'
       : adminNavigationGroup(activePage);
   const adminMode = !studentMode && !teacherMode && !!person.admin;
-  const adminActiveGroup =
-    activeNavPage === 'Manage people'
-      ? 'people'
-      : activeNavPage === 'Run classes'
-        ? 'classes'
-        : activeNavPage === 'Academy setup'
-          ? 'academy'
-          : '';
+  const adminActiveGroup = (adminPeopleTabs as readonly string[]).includes(activePage)
+    ? 'people'
+    : (adminRunClassPages as readonly string[]).includes(activePage) ||
+        ['Student Work', 'Classes & Timetable'].includes(activePage)
+      ? 'classes'
+      : ['Teachers', 'Administrators', 'Venues', 'Syllabus & Resources', 'Messages'].includes(
+            activePage,
+          )
+        ? 'academy'
+        : '';
   useEffect(() => {
     if (!adminMode || !adminActiveGroup) return;
     setAdminOpenGroups((groups) => new Set(groups).add(adminActiveGroup));
@@ -1313,7 +1315,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
           </div>
         )}
         <main className="content">
-          {!studentMode && !teacherMode && person.admin && activeNavPage === 'Manage people' && (
+          {!studentMode && !teacherMode && person.admin && activeNavPage === 'People & Access' && (
             <header className="people-access-heading">
               <p>
                 {currentWorkspace === 'combined'
@@ -1323,7 +1325,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                     )}{' '}
                 · ADMINISTRATOR
               </p>
-              <h1>Manage people</h1>
+              <h1>People &amp; Access</h1>
             </header>
           )}
           {!studentMode && !teacherMode && person.admin && adminTabPages && (
