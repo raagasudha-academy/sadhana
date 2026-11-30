@@ -791,8 +791,23 @@ export default function LiveDashboard({
                 <strong>{activeEnrolments}</strong>
               </div>
               <div>
-                <span>Students</span>
-                <strong>{students}</strong>
+                <span>Assigned classes</span>
+                <strong>
+                  {
+                    new Set(
+                      data.flatMap((scope) => {
+                        const ids = teacherIds[scope.institution] || [];
+                        return scope.schedule
+                          .filter(
+                            (record) =>
+                              record.recordType === 'class' &&
+                              ids.includes(String(record.teacherId || '')),
+                          )
+                          .map((record) => `${scope.institution}:${record.id}`);
+                      }),
+                    ).size
+                  }
+                </strong>
               </div>
               <div>
                 <span>Attendance rate</span>
@@ -925,27 +940,62 @@ export default function LiveDashboard({
           <section className="surface" style={{ padding: 20, marginTop: 20 }}>
             <h2>Quick actions</h2>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, marginTop: 14 }}>
-              <button
-                className="reg-primary"
-                type="button"
-                onClick={() => onChangePage(teacherMode ? 'My Students' : 'Families & Students')}
-              >
-                <UsersRound size={16} /> {teacherMode ? 'My students' : 'Students & families'}
-              </button>
-              <button
-                className="reg-secondary"
-                type="button"
-                onClick={() => onChangePage(teacherMode ? 'My Classes' : 'Classes & Timetable')}
-              >
-                <CalendarDays size={16} /> Timetable
-              </button>
-              <button
-                className="reg-secondary"
-                type="button"
-                onClick={() => onChangePage('Student Work')}
-              >
-                <ClipboardCheck size={16} /> Student work
-              </button>
+              {teacherMode ? (
+                <>
+                  <button
+                    className="reg-primary"
+                    type="button"
+                    onClick={() => onChangePage('My Classes')}
+                  >
+                    <CalendarDays size={16} /> My classes
+                  </button>
+                  <button
+                    className="reg-secondary"
+                    type="button"
+                    onClick={() => onChangePage('My Students')}
+                  >
+                    <UsersRound size={16} /> My students
+                  </button>
+                  <button
+                    className="reg-secondary"
+                    type="button"
+                    onClick={() => onChangePage('Assign Homework')}
+                  >
+                    <BookOpen size={16} /> Assign homework
+                  </button>
+                  <button
+                    className="reg-secondary"
+                    type="button"
+                    onClick={() => onChangePage('Student Work')}
+                  >
+                    <ClipboardCheck size={16} /> Student work
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    className="reg-primary"
+                    type="button"
+                    onClick={() => onChangePage('Families & Students')}
+                  >
+                    <UsersRound size={16} /> Students & families
+                  </button>
+                  <button
+                    className="reg-secondary"
+                    type="button"
+                    onClick={() => onChangePage('Classes & Timetable')}
+                  >
+                    <CalendarDays size={16} /> Timetable
+                  </button>
+                  <button
+                    className="reg-secondary"
+                    type="button"
+                    onClick={() => onChangePage('Student Work')}
+                  >
+                    <ClipboardCheck size={16} /> Student work
+                  </button>
+                </>
+              )}
             </div>
           </section>
           {teacherMode ? (

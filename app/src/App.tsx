@@ -222,6 +222,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
               : role,
         ),
   );
+  const [teacherInitialArea, setTeacherInitialArea] = useState('students');
   const historyPopRef = useRef(false);
   useEffect(() => {
     const currentState = window.history.state;
@@ -740,16 +741,19 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     setMobileNav(false);
   };
   const goPage = (p) => {
+    const destination = p === 'Assign Homework' ? 'My Students' : p;
+    if (teacherMode && (p === 'My Students' || p === 'Assign Homework'))
+      setTeacherInitialArea(p === 'Assign Homework' ? 'homework' : 'students');
     setEnrolClass('');
     setRegisterOpenStudent('');
     setPage(
-      p === 'People & Access'
+      destination === 'People & Access'
         ? 'Families & Students'
-        : p === 'Academy Workspace' || (p === 'My Classes' && !teacherMode)
+        : destination === 'Academy Workspace' || (destination === 'My Classes' && !teacherMode)
           ? 'Calendar'
-          : p === 'Syllabus & Starter Pack'
+          : destination === 'Syllabus & Starter Pack'
             ? 'Syllabus & Resources'
-            : p,
+            : destination,
     );
     setStudent(null);
     setClassProfile(null);
@@ -1469,7 +1473,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                     <TeacherWorkspace
                       cloud={cloud}
                       workspace={currentWorkspace as InstitutionId}
-                      initialArea="students"
+                      initialArea={teacherInitialArea}
                     />
                   ) : activePage === 'Families & Students' || activePage === 'My Students' ? (
                     teacherMode ? (
