@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { CloudSession } from './CloudAuth';
 import type { InstitutionId } from './types';
+import { getEnrolmentStatus } from './registry';
 import { SwaraMitraAudience } from './app/SwaraMitraAudience';
 import './academyOperations.css';
 import './teacherNextClass.css';
@@ -28,6 +29,19 @@ type Snapshot = {
 };
 type HomeworkMetric = { submitted: number; assigned: number; loading?: boolean; error?: boolean };
 type RegistrationMetric = { count: number | null; more: boolean; error: boolean };
+const activeEnrolmentsFor = (enrolments: any[]) =>
+  enrolments.filter((enrolment) => getEnrolmentStatus(enrolment) === 'Active');
+
+const activeEnrolledStudentCount = (scope: Snapshot) => {
+  const activeStudentIds = new Set(
+    activeEnrolmentsFor(scope.enrolments).map((enrolment) => String(enrolment.studentId)),
+  );
+  return new Set(
+    scope.students
+      .filter((student) => !student.archived && activeStudentIds.has(String(student.id)))
+      .map((student) => String(student.id)),
+  ).size;
+};
 /** Live dashboard: counts are derived from persisted operations, not the old demo registry. */
 export default function LiveDashboard({
   cloud,
@@ -462,7 +476,7 @@ export default function LiveDashboard({
     ),
   ).size;
   const activeEnrolments = data.reduce(
-    (n, d) => n + d.enrolments.filter((e) => !e.archived).length,
+    (n, d) => n + activeEnrolmentsFor(d.enrolments).length,
     0,
   );
   const sadhanaMonthlyAttendance = (offset: number, scopesToCount = data) => {
@@ -854,7 +868,7 @@ export default function LiveDashboard({
                       <div className="admin-home-metric-value" key={scope.institution}>
                         <span>{scope.institution === 'raaga' ? 'Raagasudha' : 'Śruti'}</span>
                         <strong>
-                          {scope.enrolments.filter((record) => !record.archived).length}
+                          {activeEnrolmentsFor(scope.enrolments).length}
                         </strong>
                         <small>active enrolments</small>
                       </div>
@@ -1013,8 +1027,8 @@ export default function LiveDashboard({
                   {d.institution === 'raaga' ? 'Raagasudha' : 'Sruti'}
                 </h2>
                 <p>
-                  {new Set(d.students.filter((s) => !s.archived).map((s) => s.id)).size} active
-                  students · {d.enrolments.filter((e) => !e.archived).length} active enrolments ·{' '}
+                  {activeEnrolledStudentCount(d)} active
+                  students · {activeEnrolmentsFor(d.enrolments).length} active enrolments ·{' '}
                   {d.schedule.filter((s) => s.recordType === 'class').length} master classes
                 </p>
               </section>
@@ -1031,11 +1045,7 @@ export default function LiveDashboard({
               <div className="admin-home-snapshot-grid">
                 {data.map((scope) => {
                   const name = scope.institution === 'raaga' ? 'Raagasudha' : 'Śruti';
-                  const activeStudents = new Set(
-                    scope.students
-                      .filter((student) => !student.archived)
-                      .map((student) => student.id),
-                  ).size;
+                  const activeStudents = activeEnrolledStudentCount(scope);
                   const classCount = scope.schedule.filter(
                     (record) =>
                       record.recordType === 'class' && record.lifecycleStatus !== 'archived',

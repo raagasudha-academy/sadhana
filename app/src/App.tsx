@@ -1245,10 +1245,6 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                   </nav>
                 )}
               </section>
-              <section className="student-nav-section">
-                <div className="sidebar-section-label">CONNECT</div>
-                <nav aria-label="Connect navigation">{renderNavLink('Messages')}</nav>
-              </section>
               <section className="teacher-nav-section">
                 <button
                   type="button"
@@ -1264,6 +1260,10 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                     {['Teachers', 'Administrators', 'Venues'].map(renderNavLink)}
                   </nav>
                 )}
+              </section>
+              <section className="student-nav-section">
+                <div className="sidebar-section-label">CONNECT</div>
+                <nav aria-label="Connect navigation">{renderNavLink('Messages')}</nav>
               </section>
               <div className="teacher-profile-link">{renderNavLink('My Profile')}</div>
             </>
