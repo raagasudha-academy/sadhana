@@ -73,6 +73,22 @@ const original = (row: Row) => {
   }
   return undefined;
 };
+export function normalizeAuditRecord(row: Row, institution: Institution): Row {
+  const payload = original(row) ?? {};
+  return {
+    ...payload,
+    id: row.auditId ?? payload.id ?? '',
+    institution: row.institutionId ?? payload.institution ?? institution,
+    type: row.action ?? row.type ?? payload.type ?? '',
+    resource: row.resourceType ?? row.resource ?? payload.resource ?? '',
+    at: row.timestamp ?? row.at ?? payload.at ?? '',
+    actorSub:
+      row.actorCognitoSub ?? row.actorSub ?? payload.actorCognitoSub ?? payload.actorSub ?? '',
+    actorDisplayName: row.actorDisplayName ?? payload.actorDisplayName ?? '',
+    resourceId: row.resourceId ?? payload.resourceId ?? '',
+    details: row.details ?? payload.details ?? {},
+  };
+}
 export const finalOperationalReader: M10OperationalReader = {
   async audit(institution, action) {
     const result = await queryRows(
@@ -85,20 +101,7 @@ export const finalOperationalReader: M10OperationalReader = {
       action,
     );
     return {
-      records: result.items.map(
-        (row) =>
-          original(row) ?? {
-            id: row.auditId,
-            institution: row.institutionId ?? institution,
-            type: row.action ?? row.type,
-            resource: row.resourceType ?? row.resource,
-            at: row.timestamp ?? row.at,
-            actorSub: row.actorCognitoSub ?? row.actorSub,
-            actorDisplayName: row.actorDisplayName ?? '',
-            resourceId: row.resourceId ?? '',
-            details: row.details ?? {},
-          },
-      ),
+      records: result.items.map((row) => normalizeAuditRecord(row, institution)),
       more: result.more,
     };
   },
