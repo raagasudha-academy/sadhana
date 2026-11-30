@@ -717,7 +717,7 @@ export function makeSwaraMitraPracticeReminderRunner(
             .filter((id: any) => typeof id === 'string'),
         ),
       ];
-      const recipients = await dependencies.preferences.list(row.institution, studentIds);
+      const recipients = await dependencies.preferences.listRecipients(row.institution, studentIds);
       const requestId = createHash('sha256')
         .update(`practice-reminder\n${row.reminderId}\n${slot}`)
         .digest('hex');
@@ -746,15 +746,34 @@ export function makeSwaraMitraPracticeReminderRunner(
           if (error?.name !== 'ConditionalCheckFailedException') throw error;
         }
       }
-      const eligible = recipients
-        .filter((record: any) => record.whatsappAllowed === true && record.whatsappReady === true)
-        .map((record: any) => record.studentId);
-      if (row.sendWhatsApp === true && envWhatsappEnabled() && eligible.length) {
+      const byPhone = new Map<string, { allStudentIds: Set<string>; eligibleStudentIds: Set<string> }>();
+      for (const record of recipients) {
+        const studentId = String(record.studentId || '');
+        const digits = String(record.phone || '').replace(/\D/g, '');
+        if (!studentId || digits.length < 8 || digits.length > 15) continue;
+        const phone = `+${digits}`;
+        const group = byPhone.get(phone) || {
+          allStudentIds: new Set<string>(),
+          eligibleStudentIds: new Set<string>(),
+        };
+        group.allStudentIds.add(studentId);
+        if (record.whatsappAllowed === true && record.whatsappReady === true)
+          group.eligibleStudentIds.add(studentId);
+        byPhone.set(phone, group);
+      }
+      const recipientGroups = [...byPhone.values()]
+        .filter((group) => group.eligibleStudentIds.size > 0)
+        .map((group) => ({
+          groupId: [...group.allStudentIds].sort()[0],
+          studentIds: [...group.eligibleStudentIds],
+        }));
+      if (row.sendWhatsApp === true && envWhatsappEnabled() && recipientGroups.length) {
         await dependencies.outbox.enqueue({
           institution: row.institution,
           classId: row.classId,
           className: row.className,
-          studentIds: eligible,
+          studentIds: [],
+          recipientGroups,
           resourceId: `practice:${row.classId}`,
           title: 'Practice reminder',
           message:
