@@ -35,7 +35,8 @@ import {
   matchingRegistryTeacher,
 } from './appShared';
 import { ManagedEvents } from './AppManagedEvents';
-import { CommsPage, SettingsPage } from './AppRecords';
+import { CommsPage } from './AppRecords';
+import { PracticeReminderSettings } from './PracticeReminderSettings';
 import { inferWeeklyWeekday } from '../inferWeeklyWeekday';
 
 export function Timetable({
@@ -290,6 +291,7 @@ export function Timetable({
   const classes = records.filter(
     (r) => r.recordType === 'class' && (!isTeacher || assignedTeacherIds.includes(r.teacherId)),
   );
+  const classReminderInstitutions = [...new Set(classes.map((record: any) => record.institution))];
   const noLinkedClasses =
     isTeacher &&
     !loading &&
@@ -1019,10 +1021,17 @@ export function Timetable({
           </section>
         </>
       )}
-      {visibleSection === 'reminders' && (
-        <SettingsPage workspace={workspace} title="Class reminders" />
+      {isTeacher && visibleSection === 'reminders' && (
+        <PracticeReminderSettings
+          cloud={cloud}
+          institutions={classReminderInstitutions}
+          classRecords={classes}
+          audience="teacher"
+        />
       )}
-      {visibleSection === 'communications' && <CommsPage workspace={workspace} />}
+      {isTeacher && visibleSection === 'communications' && (
+        <CommsPage workspace={workspace} cloud={cloud} teacherMode />
+      )}
       <style>{`
 .sadhana-calendar-tabs{display:flex;align-items:center;gap:5px;width:max-content;max-width:100%;margin:0 0 18px;padding:5px;border:1px solid #dce3ed;border-radius:13px;background:#eef1f6}
 .sadhana-calendar-tabs button{display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:8px 14px;border:1px solid transparent;border-radius:9px;background:transparent;color:#5d6e87;font:inherit;font-size:13px;font-weight:600;cursor:pointer}

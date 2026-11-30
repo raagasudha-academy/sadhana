@@ -203,6 +203,76 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         institution,
         params: { classId },
       }),
+    listSwaraMitraPracticeReminders: (institution: InstitutionId) =>
+      request<{
+        records: Array<{
+          reminderId: string;
+          institution: InstitutionId;
+          classId: string;
+          className: string;
+          enabled: boolean;
+          attendanceEnabled: boolean;
+          attendanceLeadHours: number;
+          attendanceSendWhatsApp: boolean;
+          daysOfWeek: number[];
+          time: string;
+          sendWhatsApp: boolean;
+          message: string;
+          nextRunAt?: string;
+          updatedAt: string;
+          version: number;
+        }>;
+      }>('GET', '/integrations/swaramitra/practice-reminders', { institution }),
+    saveSwaraMitraPracticeReminder: (
+      institution: InstitutionId,
+      data: {
+        classId: string;
+        enabled: boolean;
+        attendanceEnabled: boolean;
+        attendanceLeadHours: number;
+        attendanceSendWhatsApp: boolean;
+        daysOfWeek: number[];
+        time: string;
+        sendWhatsApp: boolean;
+        message: string;
+        expectedVersion?: number;
+      },
+    ) =>
+      request<{ record: any }>('PUT', '/integrations/swaramitra/practice-reminders', {
+        institution,
+        body: data,
+      }),
+    listSwaraMitraNotificationHistory: (institution: InstitutionId, limit = 20) =>
+      request<{
+        records: Array<{
+          requestId: string;
+          institution: InstitutionId;
+          classId: string;
+          className: string;
+          resourceId: string;
+          title: string;
+          message: string;
+          createdAt: string;
+          updatedAt: string;
+          recipientCount: number;
+          sentCount: number;
+          failedCount: number;
+          queuedCount: number;
+          sendingCount: number;
+          notSentCount: number;
+          failureReason?: string;
+          status: 'in-progress' | 'partial' | 'failed' | 'sent' | 'not-sent';
+          countsMayBePartial: boolean;
+        }>;
+      }>('GET', '/integrations/swaramitra/preferences/history', {
+        institution,
+        params: { limit: String(limit) },
+      }),
+    listAdminAuditHistory: (institution: InstitutionId) =>
+      request<{ records: any[]; more: boolean }>('GET', '/audit', {
+        institution,
+        params: { action: 'SWARAMITRA_REMINDER_SETTINGS_UPDATED' },
+      }),
     sendSwaraMitraScheduleUpdate: (
       institution: InstitutionId,
       classId: string,

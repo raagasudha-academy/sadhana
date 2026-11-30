@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CalendarDays,
   CheckCircle2,
   ChevronLeft,
   CircleAlert,
   GraduationCap,
+  History,
   Info,
   LoaderCircle,
   MessageCircle,
@@ -19,140 +20,342 @@ import {
 import { institutions } from '../institutions';
 import { getEnrolmentStatus } from '../registry';
 import { dayLabel, displayTime, pct, Pill, PageHeader, EmptyState } from './appShared';
+import { PracticeReminderSettings } from './PracticeReminderSettings';
+import { WhatsAppIcon } from './WhatsAppIcon';
 
-export function CommsPage({ workspace }: any) {
-  const [health, setHealth] = useState<'not-checked' | 'checking' | 'healthy' | 'unavailable'>(
-    'not-checked',
-  );
-  const healthUrl = import.meta.env.VITE_SWARAMITRA_HEALTH_URL?.trim();
+export function CommsPage({ workspace, cloud, teacherMode = false }: any) {
+  const [history, setHistory] = useState<any[]>([]);
+  const [scheduleRecords, setScheduleRecords] = useState<any[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyLoaded, setHistoryLoaded] = useState(false);
+  const [historyError, setHistoryError] = useState('');
+  const [academyFilter, setAcademyFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [periodFilter, setPeriodFilter] = useState('60');
   const institutionName =
     workspace === 'sruti' ? 'Śruti' : workspace === 'raaga' ? 'Raaga Sudha' : 'all academies';
-
-  async function checkServiceHealth() {
-    if (!healthUrl) return;
-    setHealth('checking');
-    const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 8000);
-    try {
-      const response = await fetch(healthUrl, { signal: controller.signal, cache: 'no-store' });
-      const result = await response.json();
-      setHealth(response.ok && result?.ok === true ? 'healthy' : 'unavailable');
-    } catch {
-      setHealth('unavailable');
-    } finally {
-      window.clearTimeout(timeout);
+  const historyInstitutions = useMemo(
+    () =>
+      workspace === 'combined'
+        ? (cloud?.staff.institutions || []).filter((id: string) => id === 'raaga' || id === 'sruti')
+        : workspace === 'raaga' || workspace === 'sruti'
+          ? [workspace]
+          : [],
+    [cloud?.staff.institutions, workspace],
+  );
+  const loadHistory = useCallback(async () => {
+    if (!cloud?.api || historyInstitutions.length === 0) {
+      setHistory([]);
+      setHistoryLoaded(false);
+      return;
     }
+    setHistoryLoading(true);
+    setHistoryError('');
+    try {
+      const [results, schedules] = await Promise.all([
+        Promise.all(
+          historyInstitutions.map((institution: any) =>
+            cloud.api.listSwaraMitraNotificationHistory(institution, 20),
+          ),
+        ),
+        teacherMode
+          ? Promise.resolve([])
+          : Promise.all(
+              historyInstitutions.map((institution: any) =>
+                cloud.api.listSchedule(institution).catch(() => ({ records: [] })),
+              ),
+            ),
+      ]);
+      setScheduleRecords(schedules.flatMap((result: any) => result.records || []));
+      setHistory(
+        results
+          .flatMap((result: any) => result.records || [])
+          .sort((a: any, b: any) => String(b.createdAt).localeCompare(String(a.createdAt)))
+          .slice(0, 30),
+      );
+      setHistoryLoaded(true);
+    } catch (error) {
+      setHistoryLoaded(false);
+      setHistoryError(
+        error instanceof Error ? error.message : 'Unable to load SwaraMitra notification history.',
+      );
+    } finally {
+      setHistoryLoading(false);
+    }
+  }, [cloud?.api, historyInstitutions, teacherMode]);
+
+  useEffect(() => {
+    void loadHistory();
+  }, [loadHistory]);
+
+  const visibleHistory = useMemo(() => {
+    const cutoff = Date.now() - Number(periodFilter) * 24 * 60 * 60 * 1000;
+    return history.filter((item) => {
+      const academyMatches = academyFilter === 'all' || item.institution === academyFilter;
+      const statusMatches = statusFilter === 'all' || item.status === statusFilter;
+      const timestamp = Date.parse(item.createdAt || '');
+      const periodMatches = !Number.isFinite(timestamp) || timestamp >= cutoff;
+      return academyMatches && statusMatches && periodMatches;
+    });
+  }, [academyFilter, history, periodFilter, statusFilter]);
+
+  function statusLabel(status: string) {
+    if (status === 'in-progress') return 'In progress';
+    if (status === 'partial') return 'Partial';
+    if (status === 'failed') return 'Failed';
+    if (status === 'not-sent') return 'Not sent';
+    return 'Sent';
   }
 
-  const healthLabel = {
-    'not-checked': healthUrl ? 'Not checked' : 'Not configured',
-    checking: 'Checking…',
-    healthy: 'API is responding',
-    unavailable: 'Could not reach the API',
-  }[health];
+  function statusTone(status: string) {
+    if (status === 'sent') return 'green';
+    if (status === 'partial') return 'amber';
+    if (status === 'failed' || status === 'not-sent') return 'red';
+    return 'violet';
+  }
+
+  function academyLabel(institution: string) {
+    return institution === 'sruti' ? 'Śruti' : 'Raaga Sudha';
+  }
+
+  function historyClassDetails(item: any) {
+    const session = scheduleRecords.find(
+      (record) => record.id === item.resourceId && record.recordType === 'class-session',
+    );
+    const classId = session?.classId || item.classId;
+    const master = scheduleRecords.find(
+      (record) => record.id === classId && record.recordType === 'class',
+    );
+    const storedName = String(item.className || '');
+    const nameLooksLikeId = /^(?:CLASS|CLASS-SESSION)-[A-Za-z0-9-]+$/i.test(storedName);
+    const name = master?.name || session?.name || (nameLooksLikeId ? '' : storedName) || 'Class';
+    const rawDate = session?.date || session?.localDate;
+    const sessionDate = rawDate
+      ? new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Europe/London',
+          dateStyle: 'medium',
+        }).format(new Date(`${rawDate}T12:00:00`))
+      : '';
+    return { name, sessionDate };
+  }
+
+  function timeLabel(timestamp: string) {
+    if (!timestamp) return 'Time unavailable';
+    const date = new Date(timestamp);
+    return Number.isNaN(date.getTime())
+      ? 'Time unavailable'
+      : new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Europe/London',
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        }).format(date);
+  }
 
   return (
     <>
       <PageHeader
         kicker="COMMUNICATIONS"
         title="Communications"
-        description={`Manage SwaraMitra for ${institutionName}. WhatsApp controls are restricted to administrators.`}
+        description={
+          teacherMode
+            ? `SwaraMitra WhatsApp updates for your assigned ${institutionName} classes.`
+            : `SwaraMitra WhatsApp updates for ${institutionName}.`
+        }
+        right={
+          <button
+            className="swara-admin-button"
+            type="button"
+            onClick={() => void loadHistory()}
+            disabled={historyLoading || !cloud?.api}
+          >
+            {historyLoading ? (
+              <LoaderCircle size={15} className="swara-spin" />
+            ) : (
+              <RefreshCw size={15} />
+            )}
+            Refresh
+          </button>
+        }
       />
-      <section className="surface swara-admin-panel" aria-labelledby="swara-admin-title">
-        <div className="swara-admin-heading">
-          <div className="feature-icon">
-            <MessageCircle size={22} />
+      <section className="surface swara-history-panel" aria-labelledby="swara-history-title">
+        <div className="swara-history-service">
+          <div className="swara-history-service__icon" aria-hidden="true">
+            <WhatsAppIcon size={19} className="whatsapp-brand-icon" />
           </div>
           <div>
-            <p className="swara-admin-kicker">SWARAMITRA · WHATSAPP</p>
-            <h2 id="swara-admin-title">Assistant service</h2>
-            <p>Check the assistant API and see whether WhatsApp controls are ready.</p>
+            <strong>SwaraMitra WhatsApp</strong>
+            <p>
+              In-app notices stay on. WhatsApp uses each student's saved choice and paired number.
+            </p>
           </div>
+          <Pill
+            tone={
+              historyError ? 'red' : historyLoading ? 'violet' : historyLoaded ? 'green' : 'neutral'
+            }
+          >
+            {historyError
+              ? 'Sadhana API unavailable'
+              : historyLoading
+                ? 'Checking Sadhana API'
+                : historyLoaded
+                  ? 'Sadhana API available'
+                  : 'Sign in required'}
+          </Pill>
         </div>
 
-        <div className="swara-admin-status-grid">
-          <div className="swara-admin-status-card">
-            <span>SwaraMitra API</span>
-            <strong className={`swara-health is-${health}`} role="status" aria-live="polite">
-              {health === 'checking' ? <LoaderCircle size={16} className="swara-spin" /> : null}
-              {health === 'healthy' ? <CheckCircle2 size={16} /> : null}
-              {health === 'unavailable' ? <XCircle size={16} /> : null}
-              {healthLabel}
-            </strong>
-            <button
-              className="swara-admin-button"
-              type="button"
-              onClick={checkServiceHealth}
-              disabled={!healthUrl || health === 'checking'}
-              title={!healthUrl ? 'Set VITE_SWARAMITRA_HEALTH_URL for this environment' : undefined}
+        <div className="swara-history-heading">
+          <div>
+            <h2 id="swara-history-title">Recent WhatsApp updates</h2>
+            <p>
+              See the class message and how sending went. No student or phone details are shown.
+              {teacherMode && ' Only classes assigned to you are included.'}
+            </p>
+          </div>
+          <div className="swara-history-filters" aria-label="Filter WhatsApp history">
+            {workspace === 'combined' && (
+              <select
+                value={academyFilter}
+                onChange={(event) => setAcademyFilter(event.target.value)}
+                aria-label="Filter by academy"
+              >
+                <option value="all">All academies</option>
+                {historyInstitutions.includes('raaga') && (
+                  <option value="raaga">Raaga Sudha</option>
+                )}
+                {historyInstitutions.includes('sruti') && <option value="sruti">Śruti</option>}
+              </select>
+            )}
+            <select
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+              aria-label="Filter by send status"
             >
-              <RefreshCw size={15} /> Check connection
-            </button>
-          </div>
-
-          <div className="swara-admin-status-card">
-            <span>WhatsApp account</span>
-            <strong className="swara-health is-pending">Pairing controls not connected</strong>
-            <button className="swara-admin-button" type="button" disabled>
-              <Phone size={15} /> Pair a number
-            </button>
-          </div>
-
-          <div className="swara-admin-status-card">
-            <span>WhatsApp sending</span>
-            <strong className="swara-health is-pending">Unavailable until worker is hosted</strong>
-            <label className="swara-admin-switch-row">
-              <input type="checkbox" role="switch" disabled aria-label="Enable WhatsApp sending" />
-              <span className="swara-admin-switch" aria-hidden="true" />
-              <span>Enable WhatsApp</span>
-            </label>
+              <option value="all">All statuses</option>
+              <option value="sent">Sent</option>
+              <option value="partial">Partial</option>
+              <option value="failed">Failed</option>
+              <option value="in-progress">In progress</option>
+              <option value="not-sent">Not sent</option>
+            </select>
+            <select
+              value={periodFilter}
+              onChange={(event) => setPeriodFilter(event.target.value)}
+              aria-label="Filter by date range"
+            >
+              <option value="7">Last 7 days</option>
+              <option value="30">Last 30 days</option>
+              <option value="60">Last 60 days</option>
+            </select>
           </div>
         </div>
 
-        <div className="info-inline swara-admin-note">
-          <Info size={17} />
-          <span>
-            Sadhana can check the assistant API when its health URL is configured. Pairing and the
-            on/off switch are shown here for the admin workflow, but are disabled until SwaraMitra’s
-            WhatsApp worker has a hosted control API. A healthy API check does not mean a WhatsApp
-            number is connected.
-          </span>
-        </div>
+        {historyError && (
+          <p className="swara-history-error" role="alert">
+            {historyError}
+          </p>
+        )}
+        {!cloud?.api ? (
+          <p className="swara-history-empty">Sign in to Sadhana to view this history.</p>
+        ) : historyLoading && history.length === 0 ? (
+          <p className="swara-history-empty" role="status">
+            Loading recent updates…
+          </p>
+        ) : visibleHistory.length === 0 ? (
+          <p className="swara-history-empty">
+            {history.length
+              ? 'No updates match these filters.'
+              : `No WhatsApp updates in the last ${periodFilter} days.`}
+          </p>
+        ) : (
+          <div className="swara-history-table-wrap">
+            <table className="swara-history-table">
+              <thead>
+                <tr>
+                  <th scope="col">Class / session</th>
+                  <th scope="col">Message sent</th>
+                  <th scope="col">Result</th>
+                  <th scope="col">Status</th>
+                  <th scope="col">Time</th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleHistory.map((item) => {
+                  const details = historyClassDetails(item);
+                  return (
+                    <tr key={`${item.institution}:${item.requestId}`}>
+                      <td>
+                        <strong className="swara-history-class">{details.name}</strong>
+                        {details.sessionDate && (
+                          <span className="swara-history-session-date">
+                            Session · {details.sessionDate}
+                          </span>
+                        )}
+                        <span className="swara-history-academy">
+                          {academyLabel(item.institution)}
+                        </span>
+                      </td>
+                      <td className="swara-history-message">{item.message}</td>
+                      <td className="swara-history-result">
+                        <span>
+                          <b>{item.sentCount}</b> sent
+                        </span>
+                        {item.failedCount > 0 && (
+                          <span>
+                            <b>{item.failedCount}</b> failed
+                          </span>
+                        )}
+                        {item.queuedCount > 0 && (
+                          <span>
+                            <b>{item.queuedCount}</b> queued
+                          </span>
+                        )}
+                        {item.sendingCount > 0 && (
+                          <span>
+                            <b>{item.sendingCount}</b> sending
+                          </span>
+                        )}
+                        {item.notSentCount > 0 && (
+                          <span>
+                            <b>{item.notSentCount}</b> not sent
+                          </span>
+                        )}
+                        <span>
+                          <b>{item.recipientCount}</b> eligible
+                        </span>
+                      </td>
+                      <td>
+                        <Pill tone={statusTone(item.status)}>{statusLabel(item.status)}</Pill>
+                        {item.failureReason && (
+                          <small className="swara-history-failure" role="note">
+                            Reason: {item.failureReason}
+                          </small>
+                        )}
+                      </td>
+                      <td className="swara-history-time">
+                        {timeLabel(item.updatedAt || item.createdAt)}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {visibleHistory.some((item) => item.countsMayBePartial) && (
+          <p className="swara-history-warning">
+            Some older delivery records were omitted from this view; counts may be partial.
+          </p>
+        )}
+        <p className="swara-history-note">
+          “Sent” means the message was accepted by the WhatsApp sender. WhatsApp delivery and read
+          receipts are not available.
+        </p>
       </section>
-
-      <div className="feature-grid">
-        <section className="surface feature-card">
-          <div className="feature-icon">
-            <MessageCircle size={22} />
-          </div>
-          <h2>Message history</h2>
-          <p>Review sent, delivered and failed messages for your institution.</p>
-          <Pill>Phase 5</Pill>
-        </section>
-        <section className="surface feature-card">
-          <div className="feature-icon">
-            <CircleAlert size={22} />
-          </div>
-          <h2>Failed messages</h2>
-          <p>Investigate failures and choose whether to resend manually.</p>
-          <Pill>Phase 5</Pill>
-        </section>
-        <section className="surface feature-card">
-          <div className="feature-icon">
-            <ShieldCheck size={22} />
-          </div>
-          <h2>Contact preferences</h2>
-          <p>Institution-specific announcement permissions and Reminder Service status.</p>
-          <Pill>Phase 5</Pill>
-        </section>
-      </div>
-      <div className="info-inline">
-        <Info size={17} /> In-app notifications remain available independently. WhatsApp delivery
-        and delivery history will be connected after the worker and Sadhana control API are ready.
-      </div>
     </>
   );
 }
+const AUDIT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
 export function SettingsPage({ workspace, title }: any) {
   const sections = [
     { title: 'Practice reminders', text: '7:00 PM UK default; individual overrides preserved.' },
@@ -189,6 +392,214 @@ export function SettingsPage({ workspace, title }: any) {
       <div className="info-inline">
         <Info size={17} /> These are descriptive placeholders. Editing and saving settings will be
         added after a secure backend is connected.
+      </div>
+    </>
+  );
+}
+function reminderAuditChanges(record: any) {
+  const previous = record.details?.previous;
+  const next = record.details?.next;
+  if (!next) return 'Reminder settings saved.';
+  const changes: string[] = [];
+  const add = (label: string, before: unknown, after: unknown) => {
+    if (JSON.stringify(before) !== JSON.stringify(after))
+      changes.push(`${label}: ${before} → ${after}`);
+  };
+  const onOff = (value: unknown) => (value === true ? 'On' : 'Off');
+  if (!previous) {
+    changes.push(`Attendance ${onOff(next.attendanceEnabled)}`);
+    changes.push(`Practice ${onOff(next.enabled)}`);
+    if (next.attendanceEnabled) changes.push(`${next.attendanceLeadHours || 24}h before class`);
+    if (next.enabled) {
+      const days = (next.daysOfWeek || []).map((day: number) => AUDIT_WEEKDAYS[day]).join(', ');
+      changes.push(`${days || 'No days'} at ${next.time || '18:00'}`);
+    }
+    if (next.attendanceSendWhatsApp || next.sendWhatsApp) changes.push('WhatsApp enabled');
+    return changes.join(' · ');
+  }
+  add('Attendance reminder', onOff(previous.attendanceEnabled), onOff(next.attendanceEnabled));
+  add(
+    'Attendance lead time',
+    `${previous.attendanceLeadHours || 24}h`,
+    `${next.attendanceLeadHours || 24}h`,
+  );
+  add(
+    'Attendance WhatsApp',
+    onOff(previous.attendanceSendWhatsApp),
+    onOff(next.attendanceSendWhatsApp),
+  );
+  add('Practice reminder', onOff(previous.enabled), onOff(next.enabled));
+  const previousDays =
+    (previous.daysOfWeek || []).map((day: number) => AUDIT_WEEKDAYS[day]).join(', ') || 'None';
+  const nextDays =
+    (next.daysOfWeek || []).map((day: number) => AUDIT_WEEKDAYS[day]).join(', ') || 'None';
+  add('Repeat days', previousDays, nextDays);
+  add('Practice time', previous.time || '18:00', next.time || '18:00');
+  add('Practice WhatsApp', onOff(previous.sendWhatsApp), onOff(next.sendWhatsApp));
+  if (previous.message !== next.message) changes.push('WhatsApp message edited');
+  return changes.join(' · ') || 'Settings saved; no values changed.';
+}
+
+function AdminReminderAuditHistory({ cloud, institutions: auditInstitutions }: any) {
+  const [records, setRecords] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [loaded, setLoaded] = useState(false);
+  const load = useCallback(async () => {
+    if (!cloud?.api || !auditInstitutions?.length) {
+      setRecords([]);
+      setLoaded(false);
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const results = await Promise.all(
+        auditInstitutions.map((institution: string) =>
+          cloud.api.listAdminAuditHistory(institution),
+        ),
+      );
+      setRecords(
+        results
+          .flatMap((result: any) => result.records || [])
+          .filter((record: any) => record.type === 'SWARAMITRA_REMINDER_SETTINGS_UPDATED')
+          .sort((a: any, b: any) => String(b.at).localeCompare(String(a.at)))
+          .slice(0, 20),
+      );
+      setLoaded(true);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Unable to load reminder audit history.');
+    } finally {
+      setLoading(false);
+    }
+  }, [auditInstitutions, cloud?.api]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const timeLabel = (timestamp: string) => {
+    const date = new Date(timestamp);
+    return !timestamp || Number.isNaN(date.getTime())
+      ? 'Time unavailable'
+      : new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Europe/London',
+          dateStyle: 'medium',
+          timeStyle: 'short',
+        }).format(date);
+  };
+
+  return (
+    <section className="surface admin-audit-card admin-audit-card--history">
+      <div className="setting-icon" aria-hidden="true">
+        <History size={18} />
+      </div>
+      <div className="admin-audit-card__body">
+        <div className="admin-audit-card__title">
+          <strong>Admin audit history</strong>
+          <span>{records.length} recent</span>
+          <button
+            type="button"
+            className="admin-audit-card__refresh"
+            onClick={() => void load()}
+            disabled={loading}
+          >
+            {loading ? <LoaderCircle size={14} className="swara-spin" /> : <RefreshCw size={14} />}
+            Refresh
+          </button>
+        </div>
+        <p>
+          Reminder changes show who changed the class settings, what changed, and when. WhatsApp
+          send results remain in Communications.
+        </p>
+        {error && (
+          <p className="admin-audit-card__error" role="alert">
+            {error}
+          </p>
+        )}
+        {!cloud?.api ? (
+          <p className="admin-audit-card__empty">
+            Sign in as an administrator to view this history.
+          </p>
+        ) : loading && records.length === 0 ? (
+          <p className="admin-audit-card__empty" role="status">
+            Loading reminder history…
+          </p>
+        ) : records.length === 0 ? (
+          <p className="admin-audit-card__empty">
+            {loaded
+              ? 'No changes recorded yet. Saved changes will appear here from now on.'
+              : 'No reminder history available.'}
+          </p>
+        ) : (
+          <ul className="admin-audit-history">
+            {records.map((record) => {
+              const institution = record.institution || record.institutionId;
+              const academy = institution === 'sruti' ? 'Śruti' : 'Raaga Sudha';
+              const className = record.details?.className || 'Class reminder';
+              const actor = record.actorDisplayName || record.actorSub || 'Administrator';
+              return (
+                <li key={record.id}>
+                  <div className="admin-audit-history__topline">
+                    <strong>{className}</strong>
+                    <span>{academy}</span>
+                  </div>
+                  <p>{reminderAuditChanges(record)}</p>
+                  <small>
+                    Changed by {actor} · {timeLabel(record.at)}
+                  </small>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+export function ClassRemindersPage({ workspace, cloud, availableInstitutions }: any) {
+  const reminderInstitutions = useMemo(
+    () =>
+      workspace === 'combined'
+        ? (availableInstitutions || []).filter((id: string) => id === 'raaga' || id === 'sruti')
+        : workspace === 'raaga' || workspace === 'sruti'
+          ? [workspace]
+          : [],
+    [workspace, availableInstitutions],
+  );
+  const academyName =
+    workspace === 'combined'
+      ? 'All authorised academies'
+      : institutions[workspace]?.name || 'Academy';
+  return (
+    <>
+      <PageHeader
+        kicker="COMMUNICATIONS"
+        title="Class reminders"
+        description={`${academyName} · Set attendance and practice reminders across your classes.`}
+      />
+      <div className="admin-reminders-intro">
+        <div>
+          <strong>Class reminders</strong>
+          <span>
+            In-app reminders stay on. WhatsApp is sent only to students who have allowed it.
+          </span>
+        </div>
+        <span className="admin-reminders-intro__count">
+          {reminderInstitutions.length}{' '}
+          {reminderInstitutions.length === 1 ? 'academy' : 'academies'}
+        </span>
+      </div>
+      <PracticeReminderSettings
+        cloud={cloud}
+        institutions={reminderInstitutions}
+        audience="admin"
+      />
+      <AdminReminderAuditHistory cloud={cloud} institutions={reminderInstitutions} />
+      <div className="info-inline">
+        <Info size={17} /> Reminder schedules are saved in Sadhana. Admins can manage every class;
+        teachers can manage only their assigned classes.
       </div>
     </>
   );

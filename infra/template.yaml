@@ -380,6 +380,35 @@ Resources:
         - Key: Purpose
           Value: SwaraMitraWhatsAppOutbox
 
+  SwaraMitraPracticeRemindersTable:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      TableName: !Sub '${Stage}-sadhana-swaramitra-practice-reminders'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: reminderId, AttributeType: S }
+        - { AttributeName: GSI1PK, AttributeType: S }
+        - { AttributeName: GSI1SK, AttributeType: S }
+      KeySchema:
+        - { AttributeName: reminderId, KeyType: HASH }
+      GlobalSecondaryIndexes:
+        - IndexName: DueReminders
+          KeySchema:
+            - { AttributeName: GSI1PK, KeyType: HASH }
+            - { AttributeName: GSI1SK, KeyType: RANGE }
+          Projection: { ProjectionType: ALL }
+      SSESpecification:
+        SSEEnabled: true
+      Tags:
+        - Key: Project
+          Value: Sadhana
+        - Key: Environment
+          Value: !Ref Stage
+        - Key: Purpose
+          Value: SwaraMitraPracticeReminders
+
   SadhanaApi:
     Type: AWS::Serverless::HttpApi
     Properties:
@@ -459,6 +488,7 @@ Resources:
           SWARAMITRA_SERVICE_CREDENTIAL_PARAMETER: !Ref SwaraMitraServiceCredentialParameter
           SADHANA_SWARAMITRA_WHATSAPP: !Ref EnableSwaraMitraWhatsappIdentity
           SWARAMITRA_WHATSAPP_OUTBOX_TABLE: !Ref SwaraMitraWhatsappOutboxTable
+          SWARAMITRA_PRACTICE_REMINDERS_TABLE: !Ref SwaraMitraPracticeRemindersTable
           SADHANA_ALLOWED_PORTAL_ORIGINS: !Join [',', !Ref AllowedPortalOrigins]
           SADHANA_FINAL_TEACHER_LOOKUP_TABLE: !Sub '${Stage}-sadhana-people'
           SADHANA_ENTITY_TABLE_SET: final
@@ -619,6 +649,11 @@ Resources:
               Action: [ssm:GetParameter]
               Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SwaraMitraServiceCredentialParameter}'
       Events:
+        PracticeReminderSweep:
+          Type: Schedule
+          Properties:
+            Schedule: rate(5 minutes)
+            Enabled: true
         ProtectedRoutes:
           Type: HttpApi
           Properties:

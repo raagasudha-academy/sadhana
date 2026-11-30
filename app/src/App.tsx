@@ -41,7 +41,7 @@ import {
 import { ICONS } from './app/appShared';
 import { Dashboard } from './app/AppOverview';
 import { Timetable } from './app/AppTimetable';
-import { CommsPage, ProfileScreen, SettingsPage } from './app/AppRecords';
+import { ClassRemindersPage, CommsPage, ProfileScreen, SettingsPage } from './app/AppRecords';
 import {
   AcademySelection,
   NotificationDrawer,
@@ -1652,7 +1652,11 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                       teacherMode={teacherMode}
                     />
                   ) : activePage === 'Communications' ? (
-                    <CommsPage workspace={currentWorkspace} />
+                    <CommsPage
+                      workspace={currentWorkspace}
+                      cloud={cloud}
+                      teacherMode={teacherMode}
+                    />
                   ) : activePage === 'Venues' ? (
                     <VenueManager
                       venues={venues}
@@ -1688,11 +1692,14 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                         institution={currentWorkspace as InstitutionId}
                       />
                     )
-                  ) : (
-                    <SettingsPage
+                  ) : activePage === 'Class reminders' ? (
+                    <ClassRemindersPage
                       workspace={currentWorkspace}
-                      title={activePage === 'Class reminders' ? 'Class reminders' : undefined}
+                      cloud={cloud}
+                      availableInstitutions={availableInstitutions}
                     />
+                  ) : (
+                    <SettingsPage workspace={currentWorkspace} title={undefined} />
                   )}
                 </>
               )}
