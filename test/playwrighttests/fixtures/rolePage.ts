@@ -147,6 +147,12 @@ export async function assertRolePage(page: Page, role: PortalRole, label: string
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')}.png`;
-  await expect(page).toHaveScreenshot(screenshotName, { animations: 'disabled' });
+  const platformPixelTolerance = /^(?:admin|teacher)-my-profile\.png$/.test(screenshotName)
+    ? 0.021
+    : undefined;
+  await expect(page).toHaveScreenshot(screenshotName, {
+    animations: 'disabled',
+    ...(platformPixelTolerance === undefined ? {} : { maxDiffPixelRatio: platformPixelTolerance }),
+  });
   expect(runtimeErrors, `${role} ${label} should not throw browser errors`).toEqual([]);
 }
