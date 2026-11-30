@@ -260,7 +260,10 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
   const [teacherOpenGroups, setTeacherOpenGroups] = useState<Set<string>>(() =>
     typeof window !== 'undefined' && window.matchMedia('(max-width: 980px)').matches
       ? new Set()
-      : new Set(['teaching', 'academy']),
+      : new Set(['teaching', 'academy', 'connect']),
+  );
+  const [studentConnectOpen, setStudentConnectOpen] = useState(
+    () => typeof window === 'undefined' || !window.matchMedia('(max-width: 980px)').matches,
   );
   const [adminOpenGroups, setAdminOpenGroups] = useState<Set<string>>(() => {
     if (typeof window !== 'undefined' && window.matchMedia('(max-width: 980px)').matches) {
@@ -1210,11 +1213,21 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                   {['My classes', 'My learning', 'My Syllabus'].map(renderNavLink)}
                 </nav>
               </section>
-              <section className="student-nav-section">
-                <div className="sidebar-section-label">CONNECT</div>
-                <nav aria-label="Connect navigation">
-                  {['Messages', 'My academy'].map(renderNavLink)}
-                </nav>
+              <section className="teacher-nav-section">
+                <button
+                  type="button"
+                  className="teacher-nav-heading"
+                  aria-expanded={studentConnectOpen}
+                  onClick={() => setStudentConnectOpen((open) => !open)}
+                >
+                  <span>Connect</span>
+                  <ChevronDown size={15} aria-hidden="true" />
+                </button>
+                {studentConnectOpen && (
+                  <nav aria-label="Connect navigation" className="teacher-nav-links">
+                    {['Messages', 'My academy'].map(renderNavLink)}
+                  </nav>
+                )}
               </section>
               <section className="student-nav-section">
                 <div className="sidebar-section-label">ACCOUNT</div>
@@ -1261,9 +1274,21 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                   </nav>
                 )}
               </section>
-              <section className="student-nav-section">
-                <div className="sidebar-section-label">CONNECT</div>
-                <nav aria-label="Connect navigation">{renderNavLink('Messages')}</nav>
+              <section className="teacher-nav-section">
+                <button
+                  type="button"
+                  className="teacher-nav-heading"
+                  aria-expanded={teacherOpenGroups.has('connect')}
+                  onClick={() => toggleTeacherGroup('connect')}
+                >
+                  <span>Connect</span>
+                  <ChevronDown size={15} aria-hidden="true" />
+                </button>
+                {teacherOpenGroups.has('connect') && (
+                  <nav aria-label="Connect navigation" className="teacher-nav-links">
+                    {renderNavLink('Messages')}
+                  </nav>
+                )}
               </section>
               <div className="teacher-profile-link">{renderNavLink('My Profile')}</div>
             </>
