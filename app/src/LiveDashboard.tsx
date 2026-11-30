@@ -475,10 +475,7 @@ export default function LiveDashboard({
         .filter(Boolean),
     ),
   ).size;
-  const activeEnrolments = data.reduce(
-    (n, d) => n + activeEnrolmentsFor(d.enrolments).length,
-    0,
-  );
+  const activeEnrolments = data.reduce((n, d) => n + activeEnrolmentsFor(d.enrolments).length, 0);
   const sadhanaMonthlyAttendance = (offset: number, scopesToCount = data) => {
     const londonDate = new Intl.DateTimeFormat('en-CA', {
       timeZone: 'Europe/London',
@@ -867,9 +864,7 @@ export default function LiveDashboard({
                     {data.map((scope) => (
                       <div className="admin-home-metric-value" key={scope.institution}>
                         <span>{scope.institution === 'raaga' ? 'Raagasudha' : 'Śruti'}</span>
-                        <strong>
-                          {activeEnrolmentsFor(scope.enrolments).length}
-                        </strong>
+                        <strong>{activeEnrolmentsFor(scope.enrolments).length}</strong>
                         <small>active enrolments</small>
                       </div>
                     ))}
@@ -1027,8 +1022,8 @@ export default function LiveDashboard({
                   {d.institution === 'raaga' ? 'Raagasudha' : 'Sruti'}
                 </h2>
                 <p>
-                  {activeEnrolledStudentCount(d)} active
-                  students · {activeEnrolmentsFor(d.enrolments).length} active enrolments ·{' '}
+                  {activeEnrolledStudentCount(d)} active students ·{' '}
+                  {activeEnrolmentsFor(d.enrolments).length} active enrolments ·{' '}
                   {d.schedule.filter((s) => s.recordType === 'class').length} master classes
                 </p>
               </section>
