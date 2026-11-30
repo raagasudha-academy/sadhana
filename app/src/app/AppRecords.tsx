@@ -25,8 +25,6 @@ export function CommsPage({ workspace, cloud, teacherMode = false }: any) {
   const [academyFilter, setAcademyFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
   const [periodFilter, setPeriodFilter] = useState('60');
-  const institutionName =
-    workspace === 'sruti' ? 'Śruti' : workspace === 'raaga' ? 'Raaga Sudha' : 'all academies';
   const historyInstitutions = useMemo(
     () =>
       workspace === 'combined'
@@ -149,11 +147,6 @@ export function CommsPage({ workspace, cloud, teacherMode = false }: any) {
       <PageHeader
         kicker="COMMUNICATIONS"
         title="Communications"
-        description={
-          teacherMode
-            ? `SwaraMitra WhatsApp updates for your assigned ${institutionName} classes.`
-            : `SwaraMitra WhatsApp updates for ${institutionName}.`
-        }
         right={
           <button
             className="swara-admin-button"
@@ -182,6 +175,7 @@ export function CommsPage({ workspace, cloud, teacherMode = false }: any) {
             </p>
           </div>
           <Pill
+            className={historyLoaded ? 'swara-api-status' : ''}
             tone={
               historyError ? 'red' : historyLoading ? 'violet' : historyLoaded ? 'green' : 'neutral'
             }
@@ -199,10 +193,6 @@ export function CommsPage({ workspace, cloud, teacherMode = false }: any) {
         <div className="swara-history-heading">
           <div>
             <h2 id="swara-history-title">Recent WhatsApp updates</h2>
-            <p>
-              See the class message and how sending went. No student or phone details are shown.
-              {teacherMode && ' Only classes assigned to you are included.'}
-            </p>
           </div>
           <div className="swara-history-filters" aria-label="Filter WhatsApp history">
             {workspace === 'combined' && (
@@ -317,7 +307,12 @@ export function CommsPage({ workspace, cloud, teacherMode = false }: any) {
                         </span>
                       </td>
                       <td>
-                        <Pill tone={statusTone(item.status)}>{statusLabel(item.status)}</Pill>
+                        <Pill
+                          tone={statusTone(item.status)}
+                          className={`swara-history-status swara-history-status--${item.status}`}
+                        >
+                          {statusLabel(item.status)}
+                        </Pill>
                         {item.failureReason && (
                           <small className="swara-history-failure" role="note">
                             Reason: {item.failureReason}
@@ -339,10 +334,6 @@ export function CommsPage({ workspace, cloud, teacherMode = false }: any) {
             Some older delivery records were omitted from this view; counts may be partial.
           </p>
         )}
-        <p className="swara-history-note">
-          “Sent” means the message was accepted by the WhatsApp sender. WhatsApp delivery and read
-          receipts are not available.
-        </p>
       </section>
     </>
   );
@@ -526,7 +517,6 @@ export function SettingsPage({ workspace, cloud, availableInstitutions }: any) {
       <PageHeader
         kicker="COMMUNICATIONS"
         title="Class reminders"
-        description={`${institutions[workspace].name} · Set attendance and practice reminders across your classes.`}
       />
       <div className="admin-reminders-intro">
         <div>

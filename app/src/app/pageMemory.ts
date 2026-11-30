@@ -25,9 +25,8 @@ const pages: Record<ViewRole, readonly string[]> = {
   ],
 };
 export function pageForView(current: string, role: ViewRole, saved: string | null) {
-  if (current === 'Dashboard' && saved && pages[role].includes(saved)) return saved;
-  if (pages[role].includes(current)) return current;
-  const requestedPage = current || saved || '';
+  const requestedPage = current === 'Dashboard' && saved ? saved : current || saved || '';
+  if (pages[role].includes(requestedPage)) return requestedPage;
   const equivalent =
     role === 'teacher'
       ? (

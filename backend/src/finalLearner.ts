@@ -4,7 +4,12 @@ import { entityTable } from './entityTables.mjs';
  * and independently approved, strongly re-checked family links.
  */
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
+import {
+  BatchGetCommand,
+  DynamoDBDocumentClient,
+  GetCommand,
+  QueryCommand,
+} from '@aws-sdk/lib-dynamodb';
 import { GetObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { httpError } from './model.ts';
@@ -59,6 +64,26 @@ export function makeM9FinalLearner(db: M9FinalDb) {
         new GetCommand({ TableName: table(entity), Key: { [key]: value }, ConsistentRead: true }),
       )
     ).Item ?? null;
+  const getMany = async (entity: string, key: string, values: string[]) => {
+    const tableName = table(entity);
+    const items: Record<string, any>[] = [];
+    for (let offset = 0; offset < values.length; offset += 100) {
+      let keys = values.slice(offset, offset + 100).map((value) => ({ [key]: value }));
+      for (let attempt = 0; keys.length && attempt < 5; attempt += 1) {
+        const response = await db.send(
+          new BatchGetCommand({
+            RequestItems: { [tableName]: { Keys: keys, ConsistentRead: true } },
+          }),
+        );
+        items.push(...((response.Responses?.[tableName] ?? []) as Record<string, any>[]));
+        keys = (response.UnprocessedKeys?.[tableName]?.Keys ?? []) as typeof keys;
+        if (keys.length && attempt < 4)
+          await new Promise((resolve) => setTimeout(resolve, 20 * 2 ** attempt));
+      }
+      if (keys.length) throw httpError(503, 'Could not finish loading your class list.');
+    }
+    return items;
+  };
   return {
     async dashboard(institution: InstitutionId, claims: Claims, studentId: string) {
       if (
@@ -109,9 +134,9 @@ export function makeM9FinalLearner(db: M9FinalDb) {
       ).filter((x) => x.institutionId === institution && x.status === 'active');
       const classIds = [...new Set(enrollments.map((x) => x.classId).filter(Boolean))];
       if (classIds.length > 100) throw httpError(413, 'Too many class enrolments.');
-      const classes = (
-        await Promise.all(classIds.map((id) => get('classes', 'classId', id)))
-      ).filter((x): x is Record<string, any> => !!x && x.institutionId === institution);
+      const classes = (await getMany('classes', 'classId', classIds)).filter(
+        (x) => x.institutionId === institution,
+      );
       const allowedClassIds = new Set(classes.map((x) => x.classId));
       const validEnrollment = enrollments.filter((x) => allowedClassIds.has(x.classId));
       const sessionRows = (

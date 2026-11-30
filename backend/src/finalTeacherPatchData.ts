@@ -73,7 +73,13 @@ export function makeFinalTeacherPatch(db: Client) {
     // Adding a teacher to another academy requires an administrator in every
     // academy whose staff directory and teaching permissions will change.
     for (const academy of insts) demandInstitution(claims, academy);
-    if (typeof body.cognitoSub !== 'string' || body.cognitoSub !== String(old.cognitoSub || ''))
+    // PATCH requests that edit ordinary teacher fields may omit the login link.
+    // Preserve it unless a caller explicitly supplies a different value, which
+    // still requires the separate, verified account-link workflow.
+    if (
+      Object.hasOwn(body, 'cognitoSub') &&
+      (typeof body.cognitoSub !== 'string' || body.cognitoSub !== String(old.cognitoSub || ''))
+    )
       throw httpError(409, 'Teacher account-link changes require dedicated verification.');
     if (
       typeof body.displayName !== 'string' ||

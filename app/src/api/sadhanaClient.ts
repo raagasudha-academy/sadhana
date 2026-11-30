@@ -918,6 +918,22 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         `/homework/${encodeURIComponent(classId)}/submissions/${encodeURIComponent(homeworkId)}`,
         { institution },
       ),
+    teacherHomeworkDashboardSummary: (
+      institution: InstitutionId,
+      classIds: string[],
+      month: string,
+    ) =>
+      request<{
+        records: Array<{
+          classId: string;
+          homeworkId: string;
+          assignedDate: string;
+          submittedStudentIds: string[];
+        }>;
+      }>('GET', '/homework/dashboard-summary', {
+        institution,
+        params: { classIds: classIds.join(','), month },
+      }),
     teacherHomeworkFeedback: (
       institution: InstitutionId,
       classId: string,

@@ -8,6 +8,7 @@ import {
   CircleAlert,
   FileBarChart2,
   FileText,
+  GraduationCap,
   LayoutDashboard,
   MapPin,
   MessageCircle,
@@ -108,8 +109,8 @@ export const getSessions = (classes, start) =>
     )
     .sort((a, b) => a.date.getTime() - b.date.getTime() || a.time.localeCompare(b.time));
 export const pct = (n) => (n == null ? '—' : `${n}%`);
-export function Pill({ children, tone = 'neutral' }: any) {
-  return <span className={`pill pill-${tone}`}>{children}</span>;
+export function Pill({ children, tone = 'neutral', className = '' }: any) {
+  return <span className={`pill pill-${tone} ${className}`.trim()}>{children}</span>;
 }
 export function MiniIcon({ type = 'neutral' }: any) {
   return (
