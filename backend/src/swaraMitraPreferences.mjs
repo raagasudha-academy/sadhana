@@ -19,10 +19,12 @@ export async function swaraMitraPreferencesRoute(context, deps, access, env = pr
   const isHistory = method === 'GET' && parts.length === 4 && parts[3] === 'history';
   const isUpdate = method === 'PATCH' && parts.length === 4;
   const isSend = method === 'POST' && parts.length === 4 && parts[3] === 'send';
-  if (!isList && !isHistory && !isUpdate && !isSend) return undefined;
+  const isEnrolmentChange =
+    method === 'POST' && parts.length === 4 && parts[3] === 'enrolment-change';
+  if (!isList && !isHistory && !isUpdate && !isSend && !isEnrolmentChange) return undefined;
   const classId = isList ? query.classId : undefined;
   let input;
-  if (isUpdate || isSend) {
+  if (isUpdate || isSend || isEnrolmentChange) {
     try {
       input = event.body
         ? JSON.parse(
@@ -37,6 +39,57 @@ export async function swaraMitraPreferencesRoute(context, deps, access, env = pr
   }
   access.view(claims, inst);
   const isAdmin = access.permittedInstitutions(claims).includes(inst);
+  if (isEnrolmentChange) {
+    access.admin(claims, inst);
+    if (typeof input.enrolmentId !== 'string' || !input.enrolmentId.trim())
+      return { status: 400, body: { error: 'Enrolment ID is required.' } };
+    const enrolments = (await deps.core('enrolments', inst, claims))?.records ?? [];
+    const enrolment = enrolments.find((row) => row.id === input.enrolmentId);
+    if (!enrolment || enrolment.institution !== inst)
+      return { status: 404, body: { error: 'Enrolment not found in this academy.' } };
+    const ended = enrolment.archived === true || enrolment.status === 'archived';
+    const active = enrolment.archived === false || enrolment.status === 'active';
+    if (!ended && !active)
+      return { status: 409, body: { error: 'Enrolment state is not ready for notification.' } };
+    const classes = await deps.directory('classes', inst, claims);
+    const targetClass = (classes?.records ?? []).find((row) => row.id === enrolment.classId);
+    const recipients = await deps.preferences.listRecipients(inst, [enrolment.studentId]);
+    const student = recipients.find((row) => row.studentId === enrolment.studentId);
+    if (!student || student.whatsappAllowed !== true || student.whatsappReady !== true)
+      return {
+        status: 200,
+        body: { queued: 0, eligible: 0, status: 'not-eligible' },
+      };
+    const action = ended ? 'ended' : 'added';
+    const className = String(targetClass?.name || targetClass?.className || 'your class');
+    const academyName = inst === 'raaga' ? 'Raaga Sudha' : 'Śruti Vedam';
+    const title = ended ? 'Class enrolment ended' : 'Class enrolment added';
+    const message = ended
+      ? `Your enrolment in ${className} at ${academyName} has ended. Contact the academy if you have questions.`
+      : `You have been enrolled in ${className} at ${academyName} from ${enrolment.startDate || 'now'}. Open Sadhana to view class details.`;
+    const result = await deps.outbox.enqueue({
+      institution: inst,
+      classId: enrolment.classId,
+      className,
+      studentIds: [enrolment.studentId],
+      resourceId: `enrolment:${enrolment.id}:${action}`,
+      title,
+      message,
+      requestId: `enrolment:${inst}:${enrolment.id}:${action}`,
+      membershipChange: {
+        enrolmentId: enrolment.id,
+        expectedStatus: ended ? 'archived' : 'active',
+      },
+    });
+    return {
+      status: 201,
+      body: {
+        queued: result.queued,
+        eligible: 1,
+        status: result.queued ? 'queued' : 'already-queued',
+      },
+    };
+  }
   if (isHistory) {
     let classScope;
     if (!isAdmin) {

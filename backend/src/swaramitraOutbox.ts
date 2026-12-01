@@ -21,6 +21,7 @@ type Enqueue = {
   title: string;
   message: string;
   requestId: string;
+  membershipChange?: { enrolmentId: string; expectedStatus: 'active' | 'archived' };
   recipientGroups?: Array<{ groupId: string; studentIds: string[] }>;
 };
 const queueTable = () => process.env.SWARAMITRA_WHATSAPP_OUTBOX_TABLE || '';
@@ -60,6 +61,7 @@ export function makeSwaraMitraOutbox(db: DB, now = () => new Date().toISOString(
                   requestedRecipientCount: groups.length,
                   title: input.title,
                   message: input.message,
+                  ...(input.membershipChange || {}),
                   status: 'pending',
                   GSI1PK: 'pending',
                   GSI1SK: createdAt,
@@ -98,6 +100,7 @@ export function makeSwaraMitraOutbox(db: DB, now = () => new Date().toISOString(
                 requestedRecipientCount: recipientCount,
                 title: input.title,
                 message: input.message,
+                ...(input.membershipChange || {}),
                 status: 'pending',
                 GSI1PK: 'pending',
                 GSI1SK: createdAt,

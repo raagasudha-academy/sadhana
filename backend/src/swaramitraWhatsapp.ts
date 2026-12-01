@@ -322,6 +322,27 @@ export async function swaraMitraWhatsappOutboxRoute(event: SadhanaHttpEvent) {
     }
   >();
   const isStillEnrolled = async (job: Record<string, any>) => {
+    if (
+      typeof job.enrolmentId === 'string' &&
+      (job.expectedStatus === 'active' || job.expectedStatus === 'archived')
+    ) {
+      const result = await outboxDb.send(
+        new GetCommand({
+          TableName: entityTable('enrolments'),
+          Key: { enrolmentId: job.enrolmentId },
+          ConsistentRead: true,
+        }),
+      );
+      const record = result.Item;
+      const actualStatus =
+        record?.status === 'archived' || record?.archived === true ? 'archived' : record?.status;
+      return (
+        record?.institutionId === job.institutionId &&
+        record?.studentId === job.studentId &&
+        record?.classId === job.classId &&
+        actualStatus === job.expectedStatus
+      );
+    }
     let cursor: Record<string, any> | undefined;
     do {
       const page = await outboxDb.send(

@@ -592,6 +592,33 @@
 .reg-review strong {
   text-align: right;
 }
+.reg-whatsapp-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  padding: 0.85rem 1rem;
+  border: 1px solid #dce3ef;
+  border-radius: 0.8rem;
+  background: #fff;
+  cursor: pointer;
+}
+.reg-whatsapp-toggle input {
+  flex: 0 0 auto;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin: 0.1rem 0 0;
+  accent-color: #258b55;
+}
+.reg-whatsapp-toggle span {
+  display: grid;
+  gap: 0.2rem;
+}
+.reg-whatsapp-toggle small {
+  color: #7c879a;
+  font-size: 0.82rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
 @media (max-width: 1000px) {
   .reg-page-header {
     flex-wrap: wrap;

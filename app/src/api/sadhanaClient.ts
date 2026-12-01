@@ -289,6 +289,12 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         '/integrations/swaramitra/preferences/send',
         { institution, body: { classId, ...data } },
       ),
+    sendSwaraMitraEnrolmentNotice: (institution: InstitutionId, enrolmentId: string) =>
+      request<{ queued: number; eligible: number; status: string }>(
+        'POST',
+        '/integrations/swaramitra/preferences/enrolment-change',
+        { institution, body: { enrolmentId } },
+      ),
     updateSwaraMitraPreference: (
       institution: InstitutionId,
       classId: string,
