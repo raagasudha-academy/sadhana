@@ -284,6 +284,56 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
       ExpressionAttributeValues: { ':v': version, ':i': inst },
     },
   });
+  const classDeleteAction = (row: Record<string, any>, id: string, inst: InstitutionId) => {
+    if (typeof row.sessionId !== 'string' || !row.sessionId)
+      throw httpError(409, 'Class has schedule records that need reconciliation before deletion.');
+    if (Number.isSafeInteger(row.version) && row.version > 0)
+      return deleteAction('sessions', row.sessionId, row.version, inst);
+    // Series-rule rows predate versioned schedule records. Guard their removal
+    // with the canonical rule identity and last-update marker instead of
+    // sending an undefined :v value to DynamoDB.
+    if (
+      row.recordType === 'series-change' &&
+      typeof row.updatedAt === 'string' &&
+      typeof row.effectiveFrom === 'string'
+    )
+      return {
+        Delete: {
+          TableName: table('sessions'),
+          Key: { sessionId: row.sessionId },
+          ConditionExpression:
+            '#i=:i AND #class=:class AND #type=:type AND #updated=:updated AND #from=:from',
+          ExpressionAttributeNames: {
+            '#i': 'institutionId',
+            '#class': 'classId',
+            '#type': 'recordType',
+            '#updated': 'updatedAt',
+            '#from': 'effectiveFrom',
+          },
+          ExpressionAttributeValues: {
+            ':i': inst,
+            ':class': id,
+            ':type': 'series-change',
+            ':updated': row.updatedAt,
+            ':from': row.effectiveFrom,
+          },
+        },
+      };
+    throw httpError(409, 'Class has schedule records that need reconciliation before deletion.');
+  };
+  const classDeleteFingerprint = (id: string, version: number, rows: Record<string, any>[]) => [
+    id,
+    version,
+    ...rows
+      .map((row) => [
+        row.sessionId ?? null,
+        row.version ?? null,
+        row.recordType ?? null,
+        row.updatedAt ?? null,
+        row.effectiveFrom ?? null,
+      ])
+      .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+  ];
   const auditAction = (
     inst: InstitutionId,
     action: string,
@@ -778,15 +828,7 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
         if (row.recordType === 'class-session') await ensureNoSessionHistory(inst, row.sessionId);
       }
       const signature = createHash('sha256')
-        .update(
-          JSON.stringify([
-            id,
-            master.version,
-            ...linked
-              .map((s) => [s.sessionId, s.version])
-              .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
-          ]),
-        )
+        .update(JSON.stringify(classDeleteFingerprint(id, master.version, linked)))
         .digest('hex');
       return {
         classId: id,
@@ -801,6 +843,79 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
         signature,
       };
     },
+    async changeMasterLifecycle(
+      inst: InstitutionId,
+      id: string,
+      body: Record<string, any>,
+      claims: Claims,
+    ) {
+      checkId(id);
+      checkVersion(body?.expectedVersion);
+      if (
+        Object.keys(body).some((key) => !['lifecycleStatus', 'expectedVersion'].includes(key)) ||
+        !['active', 'paused', 'archived'].includes(body.lifecycleStatus)
+      )
+        throw httpError(400, 'Choose Active, Paused or Archived.');
+      const master = await masterFor(inst, id);
+      if (master.version !== body.expectedVersion)
+        throw httpError(409, 'Class changed. Refresh and try again.');
+      const currentStatus =
+        master.lifecycleStatus ?? master.legacyPayload?.lifecycleStatus ?? 'active';
+      const publicRecord = (lifecycleStatus: string, version: number, updatedAt?: string) => {
+        const record = { ...(master.legacyPayload ?? {}) };
+        for (const key of ['PK', 'SK', 'entityType', 'lifecycleUpdatedBy']) delete record[key];
+        return {
+          ...record,
+          id: record.id ?? master.classId,
+          recordType: 'class',
+          lifecycleStatus,
+          version,
+          ...(updatedAt ? { updatedAt } : {}),
+        };
+      };
+      if (currentStatus === body.lifecycleStatus)
+        return { record: publicRecord(currentStatus, master.version, master.updatedAt) };
+
+      const now = new Date().toISOString();
+      const nextVersion = master.version + 1;
+      const legacyPayload = {
+        ...(master.legacyPayload ?? {}),
+        lifecycleStatus: body.lifecycleStatus,
+        version: nextVersion,
+        updatedAt: now,
+      };
+      const updated = {
+        ...master,
+        lifecycleStatus: body.lifecycleStatus,
+        lifecycleUpdatedBy: String(claims.sub),
+        version: nextVersion,
+        updatedAt: now,
+        legacyPayload,
+      };
+      await transact([
+        {
+          Put: {
+            TableName: table('classes'),
+            Item: updated,
+            ConditionExpression: '#v=:v AND #i=:i AND #type=:class',
+            ExpressionAttributeNames: {
+              '#v': 'version',
+              '#i': 'institutionId',
+              '#type': 'recordType',
+            },
+            ExpressionAttributeValues: {
+              ':v': master.version,
+              ':i': inst,
+              ':class': 'class',
+            },
+          },
+        },
+        auditAction(inst, 'MASTER_CLASS_LIFECYCLE_CHANGED', id, String(claims.sub)),
+      ]);
+      return {
+        record: publicRecord(body.lifecycleStatus, nextVersion, now),
+      };
+    },
     async deleteClass(inst: InstitutionId, id: string, body: Record<string, any>, claims: Claims) {
       if (body?.confirm !== true || typeof body.signature !== 'string')
         throw httpError(400, 'Preview and confirmation required.');
@@ -812,21 +927,13 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
         (x) => x.institutionId === inst && x.classId === id,
       );
       const actualSignature = createHash('sha256')
-        .update(
-          JSON.stringify([
-            id,
-            body.expectedVersion,
-            ...linked
-              .map((s) => [s.sessionId, s.version])
-              .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
-          ]),
-        )
+        .update(JSON.stringify(classDeleteFingerprint(id, body.expectedVersion, linked)))
         .digest('hex');
       if (actualSignature !== body.signature)
         throw httpError(409, 'Class sessions changed since preview. Review again.');
       const actions = [
         deleteAction('classes', id, body.expectedVersion, inst),
-        ...linked.map((s) => deleteAction('sessions', s.sessionId, s.version, inst)),
+        ...linked.map((row) => classDeleteAction(row, id, inst)),
         auditAction(inst, 'MASTER_CLASS_DELETED', id, String(claims.sub), {
           className: String(master.legacyPayload?.name || master.name || 'Class'),
           sessionCount: linked.length,
