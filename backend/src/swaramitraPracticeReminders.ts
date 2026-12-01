@@ -86,6 +86,7 @@ export function nextPracticeReminderRunAt(from: Date, daysOfWeek: number[], time
   for (let offset = 0; offset <= 7; offset++) {
     const dayDate = new Date(currentLocalDate.getTime() + offset * DAY_MS);
     if (!daysOfWeek.includes(dayDate.getUTCDay())) continue;
+    const desiredMinute = hour * 60 + minute;
     const wallClockAsUtc = Date.UTC(
       dayDate.getUTCFullYear(),
       dayDate.getUTCMonth(),
@@ -93,24 +94,32 @@ export function nextPracticeReminderRunAt(from: Date, daysOfWeek: number[], time
       hour,
       minute,
     );
-    let candidate = wallClockAsUtc - offsetAt(wallClockAsUtc);
-    candidate = wallClockAsUtc - offsetAt(candidate);
-    const actual = localParts(new Date(candidate));
-    // A wall time skipped at the spring DST boundary advances to the next valid minute.
-    if (
-      actual.year !== dayDate.getUTCFullYear() ||
-      actual.month !== dayDate.getUTCMonth() + 1 ||
-      actual.day !== dayDate.getUTCDate()
-    )
-      continue;
-    if (actual.hour !== hour || actual.minute !== minute) {
-      for (let step = 1; step <= 60; step++) {
-        candidate += 60_000;
-        const adjusted = localParts(new Date(candidate));
-        if (adjusted.hour === hour && adjusted.minute === minute) break;
-      }
+    const exactMatches: number[] = [];
+    let firstValidMinuteAfterTarget: number | undefined;
+    // Search both sides of the nominal UTC time so repeated fall-back times are
+    // found, while a skipped spring-forward time advances to the first valid
+    // local minute after the requested wall time.
+    for (
+      let candidate = wallClockAsUtc - 2 * 60 * 60 * 1000;
+      candidate <= wallClockAsUtc + 2 * 60 * 60 * 1000;
+      candidate += 60_000
+    ) {
+      const actual = localParts(new Date(candidate));
+      if (
+        actual.year !== dayDate.getUTCFullYear() ||
+        actual.month !== dayDate.getUTCMonth() + 1 ||
+        actual.day !== dayDate.getUTCDate()
+      )
+        continue;
+      const actualMinute = actual.hour * 60 + actual.minute;
+      if (actualMinute === desiredMinute) exactMatches.push(candidate);
+      else if (actualMinute > desiredMinute && firstValidMinuteAfterTarget === undefined)
+        firstValidMinuteAfterTarget = candidate;
     }
-    if (candidate > from.getTime()) candidates.push(candidate);
+    const dayCandidates = exactMatches.length ? exactMatches : [firstValidMinuteAfterTarget];
+    for (const candidate of dayCandidates) {
+      if (candidate !== undefined && candidate > from.getTime()) candidates.push(candidate);
+    }
   }
   if (!candidates.length) throw new Error('Unable to calculate the next practice reminder time.');
   return new Date(Math.min(...candidates)).toISOString();
