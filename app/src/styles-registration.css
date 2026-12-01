@@ -594,28 +594,66 @@
 }
 .reg-whatsapp-toggle {
   display: flex;
-  align-items: flex-start;
-  gap: 0.7rem;
-  padding: 0.85rem 1rem;
+  align-items: center;
+  gap: 1rem;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 1rem 1.1rem;
   border: 1px solid #dce3ef;
-  border-radius: 0.8rem;
-  background: #fff;
+  border-radius: 0.9rem;
+  background: linear-gradient(105deg, #f8fafc 0%, #fff 75%);
   cursor: pointer;
 }
 .reg-whatsapp-toggle input {
   flex: 0 0 auto;
-  width: 1.15rem;
-  height: 1.15rem;
-  margin: 0.1rem 0 0;
-  accent-color: #258b55;
+  appearance: none;
+  position: relative;
+  width: 2.65rem;
+  height: 1.5rem;
+  margin: 0;
+  border: 0;
+  border-radius: 999px;
+  background: #cbd5e1;
+  cursor: pointer;
+  transition: background-color 160ms ease;
 }
-.reg-whatsapp-toggle span {
+.reg-whatsapp-toggle input::after {
+  content: '';
+  position: absolute;
+  top: 0.1875rem;
+  left: 0.1875rem;
+  width: 1.125rem;
+  height: 1.125rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px #15223833;
+  transition: transform 160ms ease;
+}
+.reg-whatsapp-toggle input:checked {
+  background: #258b55;
+}
+.reg-whatsapp-toggle input:checked::after {
+  transform: translateX(1.15rem);
+}
+.reg-whatsapp-toggle input:focus-visible {
+  outline: 3px solid #b2c0d9;
+  outline-offset: 3px;
+}
+.reg-whatsapp-copy {
   display: grid;
-  gap: 0.2rem;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 0.25rem;
+  text-align: left;
 }
-.reg-whatsapp-toggle small {
+.reg-whatsapp-copy strong {
+  color: #29364b;
+  font-size: 0.96rem;
+  text-align: left;
+}
+.reg-whatsapp-copy small {
   color: #7c879a;
-  font-size: 0.82rem;
+  font-size: 0.8rem;
   font-weight: 500;
   line-height: 1.35;
 }

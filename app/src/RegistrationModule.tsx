@@ -1956,15 +1956,19 @@ export default function RegistrationModule({
               Enrolments with learning history may be blocked by the backend.
             </p>
             <label className="reg-whatsapp-toggle">
+              <span className="reg-whatsapp-copy">
+                <strong>WhatsApp notification</strong>
+                <small>
+                  Sent only if the student has allowed WhatsApp and has an eligible number.
+                </small>
+              </span>
               <input
                 type="checkbox"
+                role="switch"
+                aria-label="Send WhatsApp notification"
                 checked={notifyWhatsappOnUnenrol}
                 onChange={(event) => setNotifyWhatsappOnUnenrol(event.target.checked)}
               />
-              <span>
-                <strong>Send WhatsApp notification</strong>
-                <small>Only sent if the student has allowed WhatsApp and is eligible.</small>
-              </span>
             </label>
             <div className="reg-modal-actions">
               <button

@@ -192,15 +192,19 @@ export function EnrolModal({
               <Status status={startDate > ukISODate() ? 'Upcoming' : 'Active'} />
             </div>
             <label className="reg-whatsapp-toggle">
+              <span className="reg-whatsapp-copy">
+                <strong>WhatsApp notification</strong>
+                <small>
+                  Sent only if the student has allowed WhatsApp and has an eligible number.
+                </small>
+              </span>
               <input
                 type="checkbox"
+                role="switch"
+                aria-label="Send WhatsApp notification"
                 checked={notifyWhatsapp}
                 onChange={(event) => setNotifyWhatsapp(event.target.checked)}
               />
-              <span>
-                <strong>Send WhatsApp notification</strong>
-                <small>Only sent if the student has allowed WhatsApp and is eligible.</small>
-              </span>
             </label>
             {overlap.length > 0 && (
               <p className="reg-warning">
