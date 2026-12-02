@@ -30,6 +30,7 @@ import type { CloudSession } from './CloudAuth';
 import type { InstitutionId } from './types';
 import MessagesWidget from './MessagesWidget';
 import MessagesPage from './MessagesPage';
+import SwaramitraPairing from './SwaramitraPairing';
 import { messageThreadNotifications } from './messageNotifications';
 import { teacherPortraitFallbackUrl } from './teacherPortraits';
 import {
@@ -1202,6 +1203,12 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                   </nav>
                 )}
               </section>
+              <section className="admin-task-section">
+                <div className="sidebar-section-label">SYSTEMS</div>
+                <nav aria-label="Systems navigation" className="admin-task-links">
+                  {renderNavLink('WhatsApp pairing')}
+                </nav>
+              </section>
               <div className="admin-profile-link">{renderNavLink('My Profile')}</div>
             </>
           ) : studentMode ? (
@@ -1547,6 +1554,8 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                     <SadhanaMyProfile cloud={cloud} onPhotoChange={setOwnPhotoUrl} />
                   ) : activePage === 'Fees' && person.admin && !teacherMode ? (
                     <FeesComingSoon />
+                  ) : activePage === 'WhatsApp pairing' && cloud && person.admin && !teacherMode ? (
+                    <SwaramitraPairing cloud={cloud} />
                   ) : activePage === 'Website Registrations' &&
                     person.admin &&
                     currentWorkspace === 'combined' ? (

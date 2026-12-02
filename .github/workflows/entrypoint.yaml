@@ -149,6 +149,8 @@ jobs:
           VITE_SADHANA_COGNITO_CLIENT_ID: ${{ vars.VITE_SADHANA_COGNITO_CLIENT_ID }}
           VITE_SADHANA_COGNITO_DOMAIN: ${{ vars.VITE_SADHANA_COGNITO_DOMAIN }}
           VITE_SADHANA_API_URL: ${{ vars.VITE_SADHANA_API_URL }}
+          VITE_SWARAMITRA_PAIRING_API_URL: ${{ vars.VITE_SWARAMITRA_PAIRING_API_URL }}
+          VITE_SWARAMITRA_PAIRING_STAGE: dev
         run: |
           export VITE_BASE_PATH='/'
           npm run build
