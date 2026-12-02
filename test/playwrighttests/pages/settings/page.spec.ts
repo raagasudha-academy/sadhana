@@ -11,8 +11,14 @@ test('admin navigation omits the redundant Academy Settings page', async ({ page
   ).toHaveCount(0);
 });
 
-test('Systems navigation expands and collapses like Academy setup', async ({ page }) => {
+test('Systems navigation is hidden from regular administrators', async ({ page }) => {
   await openRoleSession(page, 'admin', undefined, 'both');
+  await expect(page.getByRole('button', { name: 'Systems', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'WhatsApp pairing', exact: true })).toHaveCount(0);
+});
+
+test('Systems navigation expands and collapses for super administrators', async ({ page }) => {
+  await openRoleSession(page, 'admin', undefined, 'both', true);
   const systems = page.getByRole('button', { name: 'Systems', exact: true });
   await expect(systems).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByRole('navigation', { name: 'Systems navigation' })).toBeVisible();

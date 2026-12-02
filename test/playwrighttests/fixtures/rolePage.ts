@@ -7,6 +7,7 @@ export async function openRoleSession(
   role: PortalRole,
   scenario?: string,
   academyScope?: 'raaga' | 'sruti' | 'both',
+  superAdmin = false,
 ) {
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
@@ -21,7 +22,10 @@ export async function openRoleSession(
   await page.clock.install({ time: new Date('2026-11-08T12:00:00Z') });
   const scenarioQuery = scenario ? `&scenario=${encodeURIComponent(scenario)}` : '';
   const scopeQuery = academyScope ? `&scope=${academyScope}` : '';
-  await page.goto(`/e2e-fixtures/roles.html?role=${role}${scenarioQuery}${scopeQuery}`);
+  const superAdminQuery = superAdmin ? '&superAdmin=true' : '';
+  await page.goto(
+    `/e2e-fixtures/roles.html?role=${role}${scenarioQuery}${scopeQuery}${superAdminQuery}`,
+  );
 }
 
 export async function waitForEnrolledLearner(page: Page, role: PortalRole) {
