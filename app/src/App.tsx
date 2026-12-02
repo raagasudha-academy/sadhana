@@ -1574,7 +1574,10 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                     <SadhanaMyProfile cloud={cloud} onPhotoChange={setOwnPhotoUrl} />
                   ) : activePage === 'Fees' && person.admin && !teacherMode ? (
                     <FeesComingSoon />
-                  ) : activePage === 'WhatsApp pairing' && cloud && cloud.staff.isSuperAdmin && !teacherMode ? (
+                  ) : activePage === 'WhatsApp pairing' &&
+                    cloud &&
+                    cloud.staff.isSuperAdmin &&
+                    !teacherMode ? (
                     <SwaramitraPairing cloud={cloud} />
                   ) : activePage === 'Website Registrations' &&
                     person.admin &&

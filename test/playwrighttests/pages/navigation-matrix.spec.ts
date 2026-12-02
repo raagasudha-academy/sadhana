@@ -185,7 +185,9 @@ async function visitRoleNavigation(page: Page, role: PortalRole, workspace: stri
     await visitAdminGroup(page, workspace, 'Run classes');
     await visitAdminGroup(page, workspace, 'Academy setup');
     await expect(page.getByRole('button', { name: 'Systems', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'WhatsApp pairing', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'WhatsApp pairing', exact: true })).toHaveCount(
+      0,
+    );
     await visitDirectPage(page, role, workspace, 'My Profile');
     return;
   }

@@ -44,7 +44,8 @@ export default function SwaramitraPairing({ cloud }: { cloud: CloudSession }) {
   const [workerRestart, setWorkerRestart] = useState<WorkerRestart | null>(null);
   const [restartError, setRestartError] = useState('');
   const restarting = Boolean(
-    workerRestart && ['Pending', 'InProgress', 'Delayed', 'Cancelling'].includes(workerRestart.status),
+    workerRestart &&
+    ['Pending', 'InProgress', 'Delayed', 'Cancelling'].includes(workerRestart.status),
   );
 
   useEffect(() => {
@@ -172,7 +173,9 @@ export default function SwaramitraPairing({ cloud }: { cloud: CloudSession }) {
       <section className="swaramitra-pairing__worker-control" aria-label="WhatsApp worker controls">
         <div>
           <strong>WhatsApp worker</strong>
-          <p>Restart the WhatsApp service if it stops responding. This does not reboot the server.</p>
+          <p>
+            Restart the WhatsApp service if it stops responding. This does not reboot the server.
+          </p>
           {workerRestart && (
             <p className="swaramitra-pairing__restart-status" role="status">
               {restarting
