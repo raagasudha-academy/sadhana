@@ -62,11 +62,10 @@ export async function swaraMitraPreferencesRoute(context, deps, access, env = pr
       };
     const action = ended ? 'ended' : 'added';
     const className = String(targetClass?.name || targetClass?.className || 'your class');
-    const academyName = inst === 'raaga' ? 'Raaga Sudha' : 'Śruti Vedam';
     const title = ended ? 'Class enrolment ended' : 'Class enrolment added';
     const message = ended
-      ? `Your enrolment has ended. Contact ${academyName} if you have questions.`
-      : `You have been added to this class at ${academyName} from ${enrolment.startDate || 'now'}. Open Sadhana to view class details.`;
+      ? 'Your enrolment has ended. Contact the academy if you have questions.'
+      : `You have been added to this class from ${enrolment.startDate || 'now'}. Open Sadhana to view class details.`;
     const result = await deps.outbox.enqueue({
       institution: inst,
       classId: enrolment.classId,
