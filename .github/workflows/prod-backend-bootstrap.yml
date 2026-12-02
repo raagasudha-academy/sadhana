@@ -22,6 +22,7 @@ jobs:
       AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
       CLOUDFORMATION_EXECUTION_ROLE_ARN: ${{ vars.CLOUDFORMATION_EXECUTION_ROLE_ARN }}
       MIDDLE_CREDENTIAL_PARAMETER: /sadhana/prod/google/middlesbrough-service-account
+      SWARAMITRA_SERVICE_CREDENTIAL_PARAMETER: /sadhana/prod/swaramitra/service-hmac
     steps:
       - uses: actions/checkout@v4
         with:
@@ -151,6 +152,7 @@ jobs:
               "CognitoEmailUsernameMode=disabled" \
               "AllowedPortalOrigins=https://sadhana.sruti.co.uk,https://sadhana.raagasudhamusic.co.uk" \
               "MiddlesbroughCredentialParameter=$MIDDLE_CREDENTIAL_PARAMETER" \
+              "SwaraMitraServiceCredentialParameter=$SWARAMITRA_SERVICE_CREDENTIAL_PARAMETER" \
               "EnablePointInTimeRecovery=true" \
               "FinalCoreWrites=enabled" \
               "FinalVenueWrites=enabled" \

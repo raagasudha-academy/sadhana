@@ -1,5 +1,13 @@
 import { useEffect, useState } from 'react';
-import { CheckCircle2, CircleAlert, LoaderCircle, RefreshCw, Smartphone, Wifi } from 'lucide-react';
+import {
+  CheckCircle2,
+  CircleAlert,
+  LoaderCircle,
+  RefreshCw,
+  RotateCw,
+  Smartphone,
+  Wifi,
+} from 'lucide-react';
 import type { CloudSession } from './CloudAuth';
 import './swaramitraPairing.css';
 
@@ -11,6 +19,11 @@ type PairingStatus = {
   qrExpiresAt?: string | null;
 };
 
+type WorkerRestart = {
+  commandId: string;
+  status: string;
+  statusDetails?: string | null;
+};
 const apiUrl = import.meta.env.VITE_SWARAMITRA_PAIRING_API_URL?.trim().replace(/\/+$/, '') || '';
 const stage = import.meta.env.VITE_SWARAMITRA_PAIRING_STAGE || 'dev';
 
@@ -28,6 +41,11 @@ export default function SwaramitraPairing({ cloud }: { cloud: CloudSession }) {
   const [pairing, setPairing] = useState<PairingStatus | null>(null);
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
+  const [workerRestart, setWorkerRestart] = useState<WorkerRestart | null>(null);
+  const [restartError, setRestartError] = useState('');
+  const restarting = Boolean(
+    workerRestart && ['Pending', 'InProgress', 'Delayed', 'Cancelling'].includes(workerRestart.status),
+  );
 
   useEffect(() => {
     if (!apiUrl) return;
@@ -65,6 +83,72 @@ export default function SwaramitraPairing({ cloud }: { cloud: CloudSession }) {
     };
   }, [cloud]);
 
+  useEffect(() => {
+    if (!apiUrl || !workerRestart?.commandId || !restarting) return;
+    let active = true;
+    let pending = false;
+    const refresh = async () => {
+      if (pending) return;
+      pending = true;
+      try {
+        const query = new URLSearchParams({ commandId: workerRestart.commandId });
+        const response = await fetch(
+          `${apiUrl}/api/ops/whatsapp/worker/restart?${query.toString()}`,
+          {
+            headers: { Authorization: `Bearer ${cloud.getAccessToken()}` },
+            cache: 'no-store',
+          },
+        );
+        const body = (await response.json()) as WorkerRestart | { error?: string };
+        if (!response.ok)
+          throw new Error('error' in body ? body.error : 'Could not check restart status.');
+        if (active) {
+          setWorkerRestart(body as WorkerRestart);
+          setRestartError('');
+        }
+      } catch (cause) {
+        if (active)
+          setRestartError(
+            cause instanceof Error ? cause.message : 'Could not check restart status.',
+          );
+      } finally {
+        pending = false;
+      }
+    };
+    void refresh();
+    const timer = window.setInterval(() => void refresh(), 2_000);
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+    };
+  }, [cloud, restarting, workerRestart?.commandId]);
+
+  const restartWorker = async () => {
+    if (
+      !apiUrl ||
+      restarting ||
+      !window.confirm(
+        `Restart the ${stage.toUpperCase()} WhatsApp worker? This restarts the worker service, not the EC2 server.`,
+      )
+    )
+      return;
+    setRestartError('');
+    setWorkerRestart(null);
+    try {
+      const response = await fetch(`${apiUrl}/api/ops/whatsapp/worker/restart`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${cloud.getAccessToken()}` },
+      });
+      const body = (await response.json()) as WorkerRestart | { error?: string };
+      if (!response.ok)
+        throw new Error('error' in body ? body.error : 'Could not restart the WhatsApp worker.');
+      setWorkerRestart(body as WorkerRestart);
+    } catch (cause) {
+      setRestartError(
+        cause instanceof Error ? cause.message : 'Could not restart the WhatsApp worker.',
+      );
+    }
+  };
   const ready = pairing?.status === 'ready';
   const showQr = pairing?.status === 'waiting-for-scan' && Boolean(pairing.qrDataUrl);
 
@@ -85,6 +169,35 @@ export default function SwaramitraPairing({ cloud }: { cloud: CloudSession }) {
         </span>
       </header>
 
+      <section className="swaramitra-pairing__worker-control" aria-label="WhatsApp worker controls">
+        <div>
+          <strong>WhatsApp worker</strong>
+          <p>Restart the WhatsApp service if it stops responding. This does not reboot the server.</p>
+          {workerRestart && (
+            <p className="swaramitra-pairing__restart-status" role="status">
+              {restarting
+                ? 'Restart requested. Waiting for the worker…'
+                : workerRestart.status === 'Success'
+                  ? 'Worker restart completed.'
+                  : `Restart ${workerRestart.status.toLowerCase()}.${workerRestart.statusDetails ? ` ${workerRestart.statusDetails}` : ''}`}
+            </p>
+          )}
+          {restartError && (
+            <p className="swaramitra-pairing__restart-error" role="alert">
+              {restartError}
+            </p>
+          )}
+        </div>
+        <button
+          className="swaramitra-pairing__restart-button"
+          type="button"
+          onClick={() => void restartWorker()}
+          disabled={!apiUrl || restarting}
+        >
+          {restarting ? <LoaderCircle className="is-spinning" size={17} /> : <RotateCw size={17} />}
+          {restarting ? 'Restarting…' : 'Restart worker'}
+        </button>
+      </section>
       {!apiUrl ? (
         <section className="swaramitra-pairing__notice" role="alert">
           <CircleAlert size={20} />

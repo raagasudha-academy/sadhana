@@ -487,7 +487,13 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
             'Venues',
             'My Profile',
           ]
-        : [...adminSidebarPages, ...(currentWorkspace === 'raaga' ? ['Fees'] : []), 'My Profile']
+        : [
+            ...adminSidebarPages.filter(
+              (item) => item !== 'WhatsApp pairing' || cloud?.staff.isSuperAdmin === true,
+            ),
+            ...(currentWorkspace === 'raaga' ? ['Fees'] : []),
+            'My Profile',
+          ]
   ).filter(
     (item) =>
       item !== 'Website Registrations' ||
@@ -1205,22 +1211,24 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                   </nav>
                 )}
               </section>
-              <section className="admin-task-section" data-open={adminOpenGroups.has('systems')}>
-                <button
-                  type="button"
-                  className={`admin-task-heading ${adminActiveGroup === 'systems' ? 'active' : ''}`}
-                  aria-expanded={adminOpenGroups.has('systems')}
-                  onClick={() => toggleAdminGroup('systems')}
-                >
-                  <span>Systems</span>
-                  <ChevronDown size={15} aria-hidden="true" />
-                </button>
-                {adminOpenGroups.has('systems') && (
-                  <nav aria-label="Systems navigation" className="admin-task-links">
-                    {renderNavLink('WhatsApp pairing')}
-                  </nav>
-                )}
-              </section>
+              {cloud?.staff.isSuperAdmin && (
+                <section className="admin-task-section" data-open={adminOpenGroups.has('systems')}>
+                  <button
+                    type="button"
+                    className={`admin-task-heading ${adminActiveGroup === 'systems' ? 'active' : ''}`}
+                    aria-expanded={adminOpenGroups.has('systems')}
+                    onClick={() => toggleAdminGroup('systems')}
+                  >
+                    <span>Systems</span>
+                    <ChevronDown size={15} aria-hidden="true" />
+                  </button>
+                  {adminOpenGroups.has('systems') && (
+                    <nav aria-label="Systems navigation" className="admin-task-links">
+                      {renderNavLink('WhatsApp pairing')}
+                    </nav>
+                  )}
+                </section>
+              )}
               <div className="admin-profile-link">{renderNavLink('My Profile')}</div>
             </>
           ) : studentMode ? (
@@ -1566,7 +1574,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                     <SadhanaMyProfile cloud={cloud} onPhotoChange={setOwnPhotoUrl} />
                   ) : activePage === 'Fees' && person.admin && !teacherMode ? (
                     <FeesComingSoon />
-                  ) : activePage === 'WhatsApp pairing' && cloud && person.admin && !teacherMode ? (
+                  ) : activePage === 'WhatsApp pairing' && cloud && cloud.staff.isSuperAdmin && !teacherMode ? (
                     <SwaramitraPairing cloud={cloud} />
                   ) : activePage === 'Website Registrations' &&
                     person.admin &&

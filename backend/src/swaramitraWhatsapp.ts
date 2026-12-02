@@ -318,9 +318,44 @@ export async function swaraMitraWhatsappOutboxRoute(event: SadhanaHttpEvent) {
     {
       deliveries: Array<{ deliveryId: string; leaseToken: string }>;
       recipientPhone: string;
-      message: string;
+      className: string;
+      studentNames: Set<string>;
+      notification: string;
     }
   >();
+  const queueMessage = (
+    recipientPhone: string,
+    job: Record<string, any>,
+    studentNames: string[],
+  ) => {
+    const className = String(job.className || 'Class');
+    const notification = String(job.message || '')
+      .replaceAll('{{studentNames}}', studentNames.join(', '))
+      .replace(/^Reminder for [^:]{1,200}:\s*/i, '')
+      .replace(/^For [^:]{1,120} in [^:]{1,120}:\s*/i, '')
+      .trim();
+    const key = [
+      recipientPhone,
+      String(job.requestId || job.resourceId || ''),
+      className,
+      String(job.title || ''),
+      notification,
+    ].join('\n');
+    const existing = messages.get(key);
+    const delivery = { deliveryId: job.deliveryId, leaseToken: job.leaseToken };
+    if (existing) {
+      existing.deliveries.push(delivery);
+      for (const name of studentNames) existing.studentNames.add(name);
+    } else {
+      messages.set(key, {
+        deliveries: [delivery],
+        recipientPhone,
+        className,
+        studentNames: new Set(studentNames),
+        notification,
+      });
+    }
+  };
   const isStillEnrolled = async (job: Record<string, any>) => {
     if (
       typeof job.enrolmentId === 'string' &&
@@ -421,22 +456,11 @@ export async function swaraMitraWhatsappOutboxRoute(event: SadhanaHttpEvent) {
         continue;
       }
       const recipientPhone = validRecipients[0].phone;
-      const studentNames = validRecipients.map((recipient) => recipient.name);
-      const names =
-        studentNames.length > 1
-          ? `${studentNames.slice(0, -1).join(', ')} and ${studentNames[studentNames.length - 1]}`
-          : studentNames[0];
-      const template = String(job.message);
-      const message = template.includes('{{studentNames}}')
-        ? template.replaceAll('{{studentNames}}', names)
-        : studentNames.length > 1
-          ? `For ${names} in ${job.className || 'your class'}: ${template}`
-          : template;
-      const messageKey = `${recipientPhone}\n${message}`;
-      const existing = messages.get(messageKey);
-      const delivery = { deliveryId: job.deliveryId, leaseToken: job.leaseToken };
-      if (existing) existing.deliveries.push(delivery);
-      else messages.set(messageKey, { deliveries: [delivery], recipientPhone, message });
+      queueMessage(
+        recipientPhone,
+        job,
+        validRecipients.map((recipient) => recipient.name),
+      );
       continue;
     }
     const [personResult, stillEnrolled] = await Promise.all([
@@ -468,16 +492,27 @@ export async function swaraMitraWhatsappOutboxRoute(event: SadhanaHttpEvent) {
       await outbox.acknowledge(job.deliveryId, job.leaseToken, 'suppressed');
       continue;
     }
-    const messageKey = `${recipientPhone}\n${job.message}`;
-    const existing = messages.get(messageKey);
-    const delivery = { deliveryId: job.deliveryId, leaseToken: job.leaseToken };
-    if (existing) existing.deliveries.push(delivery);
-    else
-      messages.set(messageKey, {
-        deliveries: [delivery],
-        recipientPhone,
-        message: job.message,
-      });
+    queueMessage(recipientPhone, job, [
+      person.displayName ||
+        [person.firstName, person.lastName].filter(Boolean).join(' ') ||
+        person.name ||
+        'Student',
+    ]);
   }
-  return json(200, { messages: [...messages.values()] });
+  return json(200, {
+    messages: [...messages.values()].map((entry) => {
+      const names = [...entry.studentNames];
+      const studentLabel =
+        names.length > 1
+          ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
+          : names[0];
+      const message = [
+        `*Class:* ${entry.className}`,
+        `*Student(s):* ${studentLabel}`,
+        '*Notification:*',
+        entry.notification,
+      ].join('\n');
+      return { deliveries: entry.deliveries, recipientPhone: entry.recipientPhone, message };
+    }),
+  });
 }

@@ -595,7 +595,7 @@ async function runAttendanceReminders(db: DB, dependencies: any, now: Date) {
       const location = typeof session.location === 'string' ? session.location.trim() : '';
       const locationLabel = location ? ` Location: ${location}.` : '';
       const message = `A reminder that ${className} is in ${leadLabel} (${formatDate(session.date)} at ${startLabel} UK time).${locationLabel} Please check Sadhana for the latest details.`;
-      const whatsappMessage = `Reminder for {{studentNames}}: ${className} is in ${leadLabel} (${formatDate(session.date)} at ${startLabel} UK time).${locationLabel} Please check Sadhana for the latest details.`;
+      const whatsappMessage = `This class is in ${leadLabel} (${formatDate(session.date)} at ${startLabel} UK time).${locationLabel} Please check Sadhana for the latest details.`;
       const requestId = createHash('sha256')
         .update(`attendance-reminder\n${institution}\n${classId}\n${session.date}`)
         .digest('hex');

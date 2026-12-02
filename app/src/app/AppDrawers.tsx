@@ -116,8 +116,8 @@ function scheduleNoticeMessage(session: any, values: Record<string, unknown>) {
   const isNewCancellation = values.status === 'cancelled' && previous.status !== 'cancelled';
   const effectiveDate = scheduleNoticeDate(values.date ?? session.dateISO);
   const headline = isNewCancellation
-    ? `Class cancelled for ${session.name} on ${effectiveDate}.`
-    : `Class schedule changed for ${session.name} on ${effectiveDate}.`;
+    ? `Class cancelled on ${effectiveDate}.`
+    : `Class schedule changed on ${effectiveDate}.`;
   const details = changed
     .filter((field) => !(isNewCancellation && field === 'status'))
     .map(
@@ -166,7 +166,7 @@ function scheduleSeriesNoticeMessage(
     (field) =>
       `${labels[field]} changed from ${scheduleNoticeValue(field, previous[field])} to ${scheduleNoticeValue(field, changedValues[field])}`,
   );
-  return `Class schedule changed for ${session.name} ${period}.${details.length ? ` ${details.join('. ')}.` : ''} Please check Sadhana for the latest details.`;
+  return `Schedule changed ${period}.${details.length ? ` ${details.join('. ')}.` : ''} Please check Sadhana for the latest details.`;
 }
 
 export function SessionDrawer({
