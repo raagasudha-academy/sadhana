@@ -318,6 +318,7 @@ export async function swaraMitraWhatsappOutboxRoute(event: SadhanaHttpEvent) {
     {
       deliveries: Array<{ deliveryId: string; leaseToken: string }>;
       recipientPhone: string;
+      academyName: string;
       className: string;
       studentNames: Set<string>;
       notification: string;
@@ -328,6 +329,12 @@ export async function swaraMitraWhatsappOutboxRoute(event: SadhanaHttpEvent) {
     job: Record<string, any>,
     studentNames: string[],
   ) => {
+    const academyName =
+      job.institutionId === 'raaga'
+        ? 'Raagasudha'
+        : job.institutionId === 'sruti'
+          ? 'Śruti'
+          : 'Academy';
     const className = String(job.className || 'Class');
     const notification = String(job.message || '')
       .replaceAll('{{studentNames}}', studentNames.join(', '))
@@ -336,6 +343,7 @@ export async function swaraMitraWhatsappOutboxRoute(event: SadhanaHttpEvent) {
       .trim();
     const key = [
       recipientPhone,
+      String(job.institutionId || ''),
       String(job.requestId || job.resourceId || ''),
       className,
       String(job.title || ''),
@@ -350,6 +358,7 @@ export async function swaraMitraWhatsappOutboxRoute(event: SadhanaHttpEvent) {
       messages.set(key, {
         deliveries: [delivery],
         recipientPhone,
+        academyName,
         className,
         studentNames: new Set(studentNames),
         notification,
@@ -507,9 +516,11 @@ export async function swaraMitraWhatsappOutboxRoute(event: SadhanaHttpEvent) {
           ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`
           : names[0];
       const message = [
+        `*Academy:* ${entry.academyName}`,
         `*Class:* ${entry.className}`,
         `*Student(s):* ${studentLabel}`,
-        '*Notification:*',
+        '',
+        '*Notification*',
         entry.notification,
       ].join('\n');
       return { deliveries: entry.deliveries, recipientPhone: entry.recipientPhone, message };
