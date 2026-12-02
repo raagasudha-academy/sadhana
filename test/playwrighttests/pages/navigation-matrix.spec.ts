@@ -16,6 +16,7 @@ const adminGroups = {
     'Student Work',
   ],
   'Academy setup': ['Teachers', 'Administrators', 'Venues', 'Syllabus & Resources', 'Messages'],
+  Systems: ['WhatsApp pairing'],
 } as const;
 
 const roleNavigation: Record<PortalRole, string[]> = {
@@ -184,6 +185,7 @@ async function visitRoleNavigation(page: Page, role: PortalRole, workspace: stri
     await visitAdminGroup(page, workspace, 'People & access');
     await visitAdminGroup(page, workspace, 'Run classes');
     await visitAdminGroup(page, workspace, 'Academy setup');
+    await visitAdminGroup(page, workspace, 'Systems');
     await visitDirectPage(page, role, workspace, 'My Profile');
     return;
   }

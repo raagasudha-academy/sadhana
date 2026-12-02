@@ -275,7 +275,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     if (typeof window !== 'undefined' && window.matchMedia('(max-width: 980px)').matches) {
       return new Set();
     }
-    return new Set(['people', 'classes', 'academy']);
+    return new Set(['people', 'classes', 'academy', 'systems']);
   });
   useEffect(() => {
     try {
@@ -528,7 +528,9 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
             'Fees',
           ].includes(activePage)
         ? 'academy'
-        : '';
+        : activePage === 'WhatsApp pairing'
+          ? 'systems'
+          : '';
   useEffect(() => {
     if (!adminMode || !adminActiveGroup) return;
     setAdminOpenGroups((groups) => new Set(groups).add(adminActiveGroup));
@@ -1203,11 +1205,21 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                   </nav>
                 )}
               </section>
-              <section className="admin-task-section">
-                <div className="sidebar-section-label">SYSTEMS</div>
-                <nav aria-label="Systems navigation" className="admin-task-links">
-                  {renderNavLink('WhatsApp pairing')}
-                </nav>
+              <section className="admin-task-section" data-open={adminOpenGroups.has('systems')}>
+                <button
+                  type="button"
+                  className={`admin-task-heading ${adminActiveGroup === 'systems' ? 'active' : ''}`}
+                  aria-expanded={adminOpenGroups.has('systems')}
+                  onClick={() => toggleAdminGroup('systems')}
+                >
+                  <span>Systems</span>
+                  <ChevronDown size={15} aria-hidden="true" />
+                </button>
+                {adminOpenGroups.has('systems') && (
+                  <nav aria-label="Systems navigation" className="admin-task-links">
+                    {renderNavLink('WhatsApp pairing')}
+                  </nav>
+                )}
               </section>
               <div className="admin-profile-link">{renderNavLink('My Profile')}</div>
             </>
