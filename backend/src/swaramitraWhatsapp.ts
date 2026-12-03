@@ -230,13 +230,16 @@ export async function swaraMitraWhatsappRoute(event: SadhanaHttpEvent) {
     link: baseReader.link,
   };
   const linked = await finalLinkedStudents(institution, subject, reader);
-  // This chat path is for a student's own account only. Guardian access to a
-  // linked learner is a separate scope and must not be inferred from WhatsApp.
-  const ownStudentRecords = linked.records.filter(
-    (record) => record.kind === 'student' && record.relationship === 'self',
+  // A verified student can access their own record. A verified guardian can
+  // access only children returned by finalLinkedStudents after its approved,
+  // relationship-verified family links have been re-read from the base table.
+  const linkedStudentRecords = linked.records.filter(
+    (record) =>
+      (record.kind === 'student' && record.relationship === 'self') ||
+      (record.kind === 'guardian' && record.relationship === 'child'),
   );
   const linkedPeople = await Promise.all(
-    ownStudentRecords.map(async (record) => ({ record, person: await reader.person(record.id) })),
+    linkedStudentRecords.map(async (record) => ({ record, person: await reader.person(record.id) })),
   );
   const permitted = linkedPeople.filter(({ person }) => {
     const settings = person?.studentProfile?.swaraMitra;
@@ -251,7 +254,7 @@ export async function swaraMitraWhatsappRoute(event: SadhanaHttpEvent) {
     name: record.name,
     relationship: record.relationship,
   }));
-  if (ownStudentRecords.length === 0) return json(200, { status: 'unlinked', learners: [] });
+  if (linkedStudentRecords.length === 0) return json(200, { status: 'unlinked', learners: [] });
   if (learners.length === 0) return json(200, { status: 'permission_required', learners: [] });
   if (studentId === undefined) return json(200, { status: 'linked', learners });
 
