@@ -329,3 +329,44 @@ test('lambda wires only new canonical profile reader before final-only boundary'
   assert.match(data, /TransactWriteCommand/);
   assert.doesNotMatch(data, /makeRoutedClient|SADHANA_TABLE_NAME|OPS#GLOBAL#STUDENT|PROFILE#/);
 });
+
+test('guardian with one academy profile can read a child through an approved link in another academy', async () => {
+  const { service, io } = fixture({ asGuardian: true });
+  const raagaStudent = {
+    ...student,
+    institutionIds: ['raaga'],
+    studentProfile: { rollNumbers: { raaga: 'RS-001' } },
+  };
+  const raagaLink = { ...approved, institutionId: 'raaga' };
+  io.identities = async () => [{ ...guardian, cognitoSub: 'sub-guardian1' }];
+  io.person = async (id) => (id === guardian.personId ? guardian : raagaStudent);
+  io.guardianCandidates = async () => [raagaLink];
+  io.link = async () => raagaLink;
+  io.enrolments = async () => [
+    {
+      enrolmentId: 'ENR-1',
+      studentId: raagaStudent.personId,
+      institutionId: 'raaga',
+      status: 'active',
+      classId: 'CLASS-1',
+    },
+  ];
+  io.enrolment = async () => ({
+    enrolmentId: 'ENR-1',
+    studentId: raagaStudent.personId,
+    institutionId: 'raaga',
+    status: 'active',
+    classId: 'CLASS-1',
+  });
+  io.class = async () => ({
+    classId: 'CLASS-1',
+    institutionId: 'raaga',
+    name: 'Carnatic Music',
+    status: 'active',
+  });
+
+  const result = await service.extras('raaga', { sub: 'sub-guardian1' }, raagaStudent.personId);
+  assert.deepEqual(result.classes, [
+    { classId: 'CLASS-1', name: 'Carnatic Music', teacher: '', venue: '' },
+  ]);
+});
