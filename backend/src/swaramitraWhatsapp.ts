@@ -287,6 +287,23 @@ export async function swaraMitraWhatsappOutboxRoute(event: SadhanaHttpEvent) {
     return json(400, { error: 'JSON object required.' });
   const input = body as Record<string, unknown>;
   const outbox = swaraMitraOutbox();
+  if (input.action === 'context') {
+    const phone = normalizedPhone(input.phone);
+    const whatsappMessageId = input.whatsappMessageId;
+    if (
+      !phone ||
+      (whatsappMessageId !== undefined &&
+        (typeof whatsappMessageId !== 'string' || whatsappMessageId.length > 200))
+    )
+      return json(400, { error: 'Valid phone and WhatsApp message ID required.' });
+    return json(
+      200,
+      (await outbox.notificationContext(
+        phone,
+        typeof whatsappMessageId === 'string' ? whatsappMessageId : undefined,
+      )) || {},
+    );
+  }
   if (input.action === 'ack') {
     if (
       typeof input.deliveryId !== 'string' ||
@@ -299,6 +316,14 @@ export async function swaraMitraWhatsappOutboxRoute(event: SadhanaHttpEvent) {
     const outcome = input.outcome as 'sent' | 'failed' | 'suppressed';
     if (input.failureReason !== undefined && typeof input.failureReason !== 'string')
       return json(400, { error: 'Failure reason must be text.' });
+    if (
+      (input.whatsappMessageId !== undefined &&
+        (typeof input.whatsappMessageId !== 'string' || input.whatsappMessageId.length > 200)) ||
+      (input.recipientPhone !== undefined && !normalizedPhone(input.recipientPhone)) ||
+      (outcome === 'sent' &&
+        ((input.whatsappMessageId === undefined) !== (input.recipientPhone === undefined)))
+    )
+      return json(400, { error: 'Invalid sent-message reference.' });
     const failureReason =
       outcome === 'failed' && typeof input.failureReason === 'string'
         ? input.failureReason
@@ -308,7 +333,18 @@ export async function swaraMitraWhatsappOutboxRoute(event: SadhanaHttpEvent) {
         : undefined;
     return json(
       200,
-      await outbox.acknowledge(input.deliveryId, input.leaseToken, outcome, failureReason),
+      await outbox.acknowledge(
+        input.deliveryId,
+        input.leaseToken,
+        outcome,
+        failureReason,
+        outcome === 'sent' && typeof input.whatsappMessageId === 'string'
+          ? {
+              messageId: input.whatsappMessageId,
+              recipientPhone: normalizedPhone(input.recipientPhone)!,
+            }
+          : undefined,
+      ),
     );
   }
   if (input.action !== 'poll') return json(400, { error: 'Unsupported worker action.' });

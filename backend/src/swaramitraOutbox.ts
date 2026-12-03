@@ -28,6 +28,7 @@ const queueTable = () => process.env.SWARAMITRA_WHATSAPP_OUTBOX_TABLE || '';
 const isoAfter = (seconds: number) => new Date(Date.now() + seconds * 1000).toISOString();
 const deliveryId = (requestId: string, studentId: string) =>
   createHash('sha256').update(`${requestId}\n${studentId}`).digest('hex');
+const recipientHash = (phone: string) => createHash('sha256').update(phone).digest('hex');
 
 export function makeSwaraMitraOutbox(db: DB, now = () => new Date().toISOString()) {
   const table = () => {
@@ -220,6 +221,7 @@ export function makeSwaraMitraOutbox(db: DB, now = () => new Date().toISOString(
       leaseToken: string,
       outcome: 'sent' | 'failed' | 'suppressed',
       failureReason?: string,
+      whatsapp?: { messageId: string; recipientPhone: string },
     ) {
       const result = await db.send(
         new GetCommand({ TableName: table(), Key: { deliveryId: id }, ConsistentRead: true }),
@@ -236,7 +238,9 @@ export function makeSwaraMitraOutbox(db: DB, now = () => new Date().toISOString(
           UpdateExpression:
             outcome === 'failed'
               ? 'SET #status=:status, GSI1PK=:status, GSI1SK=:availableAt, availableAt=:availableAt, updatedAt=:now, failureReason=:failureReason REMOVE leaseUntil, leaseToken, GSI2PK, GSI2SK'
-              : 'SET #status=:status, GSI1PK=:status, GSI1SK=:availableAt, availableAt=:availableAt, updatedAt=:now REMOVE leaseUntil, leaseToken, GSI2PK, GSI2SK, failureReason',
+              : outcome === 'sent' && whatsapp
+                ? 'SET #status=:status, GSI1PK=:status, GSI1SK=:availableAt, availableAt=:availableAt, updatedAt=:now, whatsappMessageId=:messageId, recipientHash=:recipientHash REMOVE leaseUntil, leaseToken, GSI2PK, GSI2SK, failureReason'
+                : 'SET #status=:status, GSI1PK=:status, GSI1SK=:availableAt, availableAt=:availableAt, updatedAt=:now REMOVE leaseUntil, leaseToken, GSI2PK, GSI2SK, failureReason',
           ConditionExpression: '#status=:leased AND leaseToken=:leaseToken',
           ExpressionAttributeNames: { '#status': 'status' },
           ExpressionAttributeValues: {
@@ -247,11 +251,78 @@ export function makeSwaraMitraOutbox(db: DB, now = () => new Date().toISOString(
             ':now': now(),
             ...(outcome === 'failed'
               ? { ':failureReason': (failureReason || 'WhatsApp send failed.').slice(0, 300) }
-              : {}),
+              : outcome === 'sent' && whatsapp
+                ? {
+                    ':messageId': whatsapp.messageId.slice(0, 200),
+                    ':recipientHash': recipientHash(whatsapp.recipientPhone),
+                  }
+                : {}),
           },
         }),
       );
       return { ok: true };
+    },
+    async notificationContext(recipientPhone: string, whatsappMessageId?: string) {
+      const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+      const result = await db.send(
+        new QueryCommand({
+          TableName: table(),
+          IndexName: 'QueueByStatus',
+          KeyConditionExpression: 'GSI1PK=:sent AND GSI1SK>=:cutoff',
+          ExpressionAttributeValues: { ':sent': 'sent', ':cutoff': cutoff },
+          Limit: 500,
+          ScanIndexForward: false,
+        }),
+      );
+      const rows: Record<string, any>[] = (result.Items || []).filter(
+        (row: Record<string, any>) =>
+          row.recipientHash === recipientHash(recipientPhone) &&
+          (row.institutionId === 'raaga' || row.institutionId === 'sruti'),
+      );
+      const matching = whatsappMessageId
+        ? rows.filter((row) => row.whatsappMessageId === whatsappMessageId)
+        : rows;
+      const latest = matching[0];
+      if (!latest) return undefined;
+      const groups = new Map<string, Record<string, any>[]>();
+      for (const row of matching) {
+        const key = [row.requestId, row.classId, row.institutionId, row.whatsappMessageId].join('\n');
+        groups.set(key, [...(groups.get(key) || []), row]);
+      }
+      const describe = (group: Record<string, any>[]) => {
+        const first = group[0]!;
+        return {
+          institution: first.institutionId === 'raaga' ? 'raaga' : 'sruti',
+          className: String(first.className || 'Class'),
+          title: String(first.title || ''),
+          message: String(first.message || '').replaceAll('{{studentNames}}', 'the student'),
+          studentIds: [
+            ...new Set(
+              group.flatMap((row) =>
+                Array.isArray(row.groupStudentIds)
+                  ? row.groupStudentIds.filter((id: unknown) => typeof id === 'string')
+                  : typeof row.studentId === 'string'
+                    ? [row.studentId]
+                    : [],
+              ),
+            ),
+          ],
+          createdAt: String(first.updatedAt || first.createdAt || ''),
+        };
+      };
+      if (!whatsappMessageId && groups.size > 1)
+        return {
+          choices: [...groups.values()].slice(0, 5).map((group) => {
+            const context = describe(group);
+            return {
+              institution: context.institution,
+              className: context.className,
+              title: context.title,
+              createdAt: context.createdAt,
+            };
+          }),
+        };
+      return { context: describe(groups.values().next().value || [latest]) };
     },
     async history(institution: InstitutionId, limit = 20, allowedClassIds?: readonly string[]) {
       const allowedClasses = allowedClassIds ? new Set(allowedClassIds) : undefined;
