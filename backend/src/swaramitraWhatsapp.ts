@@ -230,8 +230,13 @@ export async function swaraMitraWhatsappRoute(event: SadhanaHttpEvent) {
     link: baseReader.link,
   };
   const linked = await finalLinkedStudents(institution, subject, reader);
+  // This chat path is for a student's own account only. Guardian access to a
+  // linked learner is a separate scope and must not be inferred from WhatsApp.
+  const ownStudentRecords = linked.records.filter(
+    (record) => record.kind === 'student' && record.relationship === 'self',
+  );
   const linkedPeople = await Promise.all(
-    linked.records.map(async (record) => ({ record, person: await reader.person(record.id) })),
+    ownStudentRecords.map(async (record) => ({ record, person: await reader.person(record.id) })),
   );
   const permitted = linkedPeople.filter(({ person }) => {
     const settings = person?.studentProfile?.swaraMitra;
@@ -246,7 +251,7 @@ export async function swaraMitraWhatsappRoute(event: SadhanaHttpEvent) {
     name: record.name,
     relationship: record.relationship,
   }));
-  if (linked.records.length === 0) return json(200, { status: 'unlinked', learners: [] });
+  if (ownStudentRecords.length === 0) return json(200, { status: 'unlinked', learners: [] });
   if (learners.length === 0) return json(200, { status: 'permission_required', learners: [] });
   if (studentId === undefined) return json(200, { status: 'linked', learners });
 
