@@ -239,7 +239,10 @@ export async function swaraMitraWhatsappRoute(event: SadhanaHttpEvent) {
       (record.kind === 'guardian' && record.relationship === 'child'),
   );
   const linkedPeople = await Promise.all(
-    linkedStudentRecords.map(async (record) => ({ record, person: await reader.person(record.id) })),
+    linkedStudentRecords.map(async (record) => ({
+      record,
+      person: await reader.person(record.id),
+    })),
   );
   const permitted = linkedPeople.filter(({ person }) => {
     const settings = person?.studentProfile?.swaraMitra;
