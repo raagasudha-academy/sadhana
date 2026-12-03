@@ -321,7 +321,7 @@ export async function swaraMitraWhatsappOutboxRoute(event: SadhanaHttpEvent) {
         (typeof input.whatsappMessageId !== 'string' || input.whatsappMessageId.length > 200)) ||
       (input.recipientPhone !== undefined && !normalizedPhone(input.recipientPhone)) ||
       (outcome === 'sent' &&
-        ((input.whatsappMessageId === undefined) !== (input.recipientPhone === undefined)))
+        (input.whatsappMessageId === undefined) !== (input.recipientPhone === undefined))
     )
       return json(400, { error: 'Invalid sent-message reference.' });
     const failureReason =

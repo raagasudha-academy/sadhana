@@ -286,7 +286,9 @@ export function makeSwaraMitraOutbox(db: DB, now = () => new Date().toISOString(
       if (!latest) return undefined;
       const groups = new Map<string, Record<string, any>[]>();
       for (const row of matching) {
-        const key = [row.requestId, row.classId, row.institutionId, row.whatsappMessageId].join('\n');
+        const key = [row.requestId, row.classId, row.institutionId, row.whatsappMessageId].join(
+          '\n',
+        );
         groups.set(key, [...(groups.get(key) || []), row]);
       }
       const describe = (group: Record<string, any>[]) => {
