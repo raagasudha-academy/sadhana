@@ -152,6 +152,7 @@ export function makeM9FinalLearner(db: M9FinalDb) {
           ...s,
           date: s.localDate || s.legacyPayload?.date,
           startTime: s.localStartTime || s.legacyPayload?.startTime,
+          endTime: s.localEndTime || s.legacyPayload?.endTime,
           status: s.legacyPayload?.status || s.status,
           additionalSession: s.legacyPayload?.additionalSession === true,
         }));

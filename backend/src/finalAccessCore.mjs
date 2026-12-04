@@ -109,6 +109,7 @@ export function projectLearnerDashboard(
       className: cName.get(s.classId) || 'Class',
       date: s.date,
       startTime: s.startTime || '',
+      endTime: s.endTime || '',
       additionalSession: s.additionalSession === true,
       status: s.status || 'confirmed',
       intention:

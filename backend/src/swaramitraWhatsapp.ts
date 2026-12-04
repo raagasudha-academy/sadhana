@@ -103,6 +103,7 @@ function cleanDashboard(dashboard: Record<string, any>, classDetails: Record<str
       : [],
     classDetails: Array.isArray(classDetails.classes)
       ? classDetails.classes.map((entry: any) => ({
+          classId: entry.classId,
           name: entry.name,
           teacher: entry.teacher,
           venue: entry.venue,
@@ -113,6 +114,7 @@ function cleanDashboard(dashboard: Record<string, any>, classDetails: Record<str
           className: entry.className,
           date: entry.date,
           startTime: entry.startTime,
+          endTime: entry.endTime,
           status: entry.status,
         }))
       : [],
