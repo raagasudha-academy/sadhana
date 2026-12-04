@@ -111,6 +111,9 @@ const toggleFilterValue = (
     : next;
 };
 
+const compareFilterLabels = (a: string, b: string) =>
+  a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
+
 const displayAddress = (value: any) => {
   if (typeof value === 'string') return value;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return '';
@@ -689,7 +692,11 @@ export default function RegistrationModule({
       const status = studentStatus(m);
       return matches && (!filter.length || filter.includes(status));
     })
-    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    .sort(
+      (a, b) =>
+        compareFilterLabels(String(a.name || ''), String(b.name || '')) ||
+        String(a.id || '').localeCompare(String(b.id || ''), undefined, { sensitivity: 'base' }),
+    );
   const tableLocations = Array.from(
     new Set<string>(
       studentsInWorkspace
@@ -697,7 +704,10 @@ export default function RegistrationModule({
         .map((m) => String(locationFor(m) || '').trim())
         .filter((v) => v && v !== '—'),
     ),
-  ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  ).sort(compareFilterLabels);
+  const directoryClasses = [...classes].sort((a: any, b: any) =>
+    compareFilterLabels(String(a.name || ''), String(b.name || '')),
+  );
   const classFilteredStudents = visibleStudents.filter(
     (m) =>
       !directoryClass.length ||
@@ -767,7 +777,7 @@ export default function RegistrationModule({
         .map((f) => String(f.location || '').trim())
         .filter(Boolean),
     ),
-  ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  ).sort(compareFilterLabels);
   const visibleFamilies = families
     .filter((f) => !isLegacyAdultFamily(f))
     .filter(
@@ -1229,7 +1239,7 @@ export default function RegistrationModule({
                           <legend>Class</legend>
                           {[
                             { id: 'All', name: 'All classes' },
-                            ...classes.map((c: any) => ({ id: c.id, name: c.name })),
+                            ...directoryClasses.map((c: any) => ({ id: c.id, name: c.name })),
                           ].map((c) => (
                             <label key={c.id}>
                               <input

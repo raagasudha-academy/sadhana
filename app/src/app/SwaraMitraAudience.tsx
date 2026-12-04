@@ -18,6 +18,8 @@ export function SwaraMitraAudience({
   draft,
   suggestedMessage,
   onDraftChange,
+  disabled = false,
+  disabledHint,
 }: {
   cloud: CloudSession | null;
   institution: InstitutionId | 'shared';
@@ -26,6 +28,8 @@ export function SwaraMitraAudience({
   draft: { enabled: boolean; message: string };
   suggestedMessage: string;
   onDraftChange: (draft: { enabled: boolean; message: string }) => void;
+  disabled?: boolean;
+  disabledHint?: string;
 }) {
   const [records, setRecords] = useState<AudienceRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -82,7 +86,7 @@ export function SwaraMitraAudience({
         <span>WhatsApp notification</span>
         <input
           type="checkbox"
-          disabled={loading || !!error || allowed.length === 0}
+          disabled={disabled || loading || !!error || allowed.length === 0}
           checked={draft.enabled}
           role="switch"
           aria-label="WhatsApp notification"
@@ -96,11 +100,13 @@ export function SwaraMitraAudience({
         />
       </label>
       <p id="swaramitra-delivery-status" className="swaramitra-audience__status">
-        {loading
-          ? 'Loading this class’s notification choices…'
-          : error
-            ? `Audience preview unavailable: ${error}`
-            : `${allowed.length} eligible for WhatsApp · ${inAppOnly.length} in-app only`}
+        {disabled && disabledHint
+          ? disabledHint
+          : loading
+            ? 'Loading this class’s notification choices…'
+            : error
+              ? `Audience preview unavailable: ${error}`
+              : `${allowed.length} eligible for WhatsApp · ${inAppOnly.length} in-app only`}
       </p>
       {draft.enabled && (
         <label className="swaramitra-audience__message">

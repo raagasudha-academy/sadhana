@@ -38,6 +38,44 @@ import { inferWeeklyWeekday } from '../inferWeeklyWeekday';
 import { PracticeReminderSettings } from './PracticeReminderSettings';
 import { CommsPage } from './AppRecords';
 import { WhatsAppIcon } from './WhatsAppIcon';
+import { SwaraMitraAudience } from './SwaraMitraAudience';
+
+const masterNoticeLabels: Record<string, string> = {
+  name: 'Class name',
+  programme: 'Programme',
+  teacher: 'Teacher',
+  mode: 'Delivery',
+  location: 'Venue',
+  startTime: 'Start time',
+  endTime: 'End time',
+};
+
+function masterNoticeValue(field: string, value: unknown) {
+  const text = String(value || '');
+  if (!text) return 'not set';
+  if ((field === 'startTime' || field === 'endTime') && /^\d{2}:\d{2}$/.test(text))
+    return displayTime(text);
+  return text;
+}
+
+function masterNoticeMessage(master: any, form: Record<string, unknown>, effectiveFrom: string) {
+  const changed = Object.keys(masterNoticeLabels).filter((field) => form[field] !== master[field]);
+  const seriesChanged = changed.some((field) =>
+    ['teacher', 'startTime', 'endTime'].includes(field),
+  );
+  const details = changed.map(
+    (field) =>
+      `${masterNoticeLabels[field]} changed from ${masterNoticeValue(field, master[field])} to ${masterNoticeValue(field, form[field])}`,
+  );
+  const effectiveDate = /^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom)
+    ? ukDate(new Date(`${effectiveFrom}T12:00:00Z`), {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : effectiveFrom;
+  return `${seriesChanged ? `Schedule changes take effect from ${effectiveDate} onwards.` : 'Class details have been updated.'}${details.length ? ` ${details.join('. ')}.` : ''} Please check Sadhana for the latest details.`;
+}
 
 export function Timetable({
   workspace,
@@ -171,6 +209,7 @@ export function Timetable({
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [masterReview, setMasterReview] = useState(false);
+  const [masterWhatsAppDraft, setMasterWhatsAppDraft] = useState({ enabled: false, message: '' });
   const [registeredTeachers, setRegisteredTeachers] = useState<
     Array<{ id: string; displayName: string; active: boolean }>
   >([]);
@@ -517,6 +556,7 @@ export function Timetable({
     setMasterDeleteReview(null);
     setMasterDeleteError('');
     setMasterReview(false);
+    setMasterWhatsAppDraft({ enabled: false, message: '' });
     setMaster(r);
     setMasterForm({
       name: r.name,
@@ -647,6 +687,46 @@ export function Timetable({
         throw new Error(
           'No changes to save. To link an effective-dated assignment, edit a dated session from the calendar.',
         );
+      const changedFields = Object.keys(masterNoticeLabels).filter(
+        (field) => masterForm[field] !== master[field],
+      );
+      if (
+        masterWhatsAppDraft.enabled &&
+        changedFields.length > 0 &&
+        (master.institution === 'raaga' || master.institution === 'sruti')
+      ) {
+        try {
+          const message = (
+            masterWhatsAppDraft.message || masterNoticeMessage(master, masterForm, seriesFrom)
+          ).trim();
+          if (!message) throw new Error('Enter the WhatsApp message first.');
+          const queued = await cloud.api.sendSwaraMitraScheduleUpdate(
+            master.institution,
+            master.id,
+            {
+              resourceId: master.id,
+              title: changedFields.some((field) =>
+                ['teacher', 'startTime', 'endTime'].includes(field),
+              )
+                ? 'Class schedule changed'
+                : 'Class details changed',
+              message,
+              requestId: crypto.randomUUID(),
+            },
+          );
+          if (queued.eligible === 0)
+            throw new Error('No currently consented students are eligible for WhatsApp.');
+          if (queued.queued !== queued.eligible)
+            throw new Error('Only some of the eligible WhatsApp messages were queued.');
+          window.alert(
+            `Class changes saved. WhatsApp update queued for ${queued.queued} eligible student${queued.queued === 1 ? '' : 's'}.`,
+          );
+        } catch (notificationError) {
+          window.alert(
+            `Class changes were saved, but the WhatsApp update was not fully queued. ${notificationError instanceof Error ? notificationError.message : ''}`,
+          );
+        }
+      }
       setMaster(null);
       setRefreshCounter((n) => n + 1);
     } catch (e) {
@@ -665,6 +745,9 @@ export function Timetable({
     !!linkedRegistryTeacher &&
     teacherNameKey(linkedRegistryTeacher.displayName) === teacherNameKey(master.teacher) &&
     Object.entries(masterForm).every(([k, v]) => k === 'teacherId' || v === master[k]);
+  const masterHasChanges =
+    !!master &&
+    Object.entries(masterForm).some(([key, value]) => key !== 'teacherId' && value !== master[key]);
   return (
     <>
       <PageHeader
@@ -1414,6 +1497,30 @@ export function Timetable({
                   class, including online sessions created later. Name, programme and location
                   changes must be saved separately.
                 </p>
+                {!isTeacher &&
+                  editingMaster &&
+                  (master.institution === 'raaga' || master.institution === 'sruti') && (
+                    <SwaraMitraAudience
+                      cloud={cloud}
+                      institution={master.institution}
+                      classId={master.id}
+                      draft={masterWhatsAppDraft}
+                      suggestedMessage={masterNoticeMessage(master, masterForm, seriesFrom)}
+                      disabled={!masterHasChanges}
+                      disabledHint="Make a class change to enable an optional WhatsApp update. Only students who allow WhatsApp will receive it."
+                      onDraftChange={(draft) => {
+                        const suggestedMessage = masterNoticeMessage(
+                          master,
+                          masterForm,
+                          seriesFrom,
+                        );
+                        setMasterWhatsAppDraft({
+                          ...draft,
+                          message: draft.message === suggestedMessage ? '' : draft.message,
+                        });
+                      }}
+                    />
+                  )}
                 {saveError && (
                   <p role="alert" className="sadhana-sync-error">
                     {saveError}
