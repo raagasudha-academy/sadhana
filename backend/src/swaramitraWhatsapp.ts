@@ -9,6 +9,8 @@ import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { m9FinalLearner } from './finalLearner.ts';
 import { m10FinalFamilyAccessReader } from './finalFamilyAccessData.ts';
 import { m10FinalLearnerProfiles } from './finalLearnerProfilesData.ts';
+import { m9Homework } from './legacyHomework.ts';
+import { listLearningResources } from './learningResources.ts';
 import { finalLinkedStudents } from './finalFamilyAccess.mjs';
 import { apiRouteParts } from './apiRoute.ts';
 import { entityTable } from './entityTables.mjs';
@@ -139,6 +141,43 @@ function cleanDashboard(dashboard: Record<string, any>, classDetails: Record<str
   };
 }
 
+function cleanHomework(records: Array<Record<string, any>>, dashboard: Record<string, any>) {
+  const classNames = new Map<string, string>();
+  for (const cls of Array.isArray(dashboard.classes) ? dashboard.classes : []) {
+    if (typeof cls.classId === 'string' && typeof cls.className === 'string')
+      classNames.set(cls.classId, cls.className);
+  }
+  return records.slice(0, 20).map((record) => ({
+    className: typeof record.classId === 'string' ? classNames.get(record.classId) : undefined,
+    title: typeof record.title === 'string' ? record.title.slice(0, 120) : '',
+    instructions:
+      typeof record.instructions === 'string' ? record.instructions.slice(0, 1_500) : '',
+    dueDate: record.dueDate,
+    completed: record.completed === true,
+    submissionStatus: record.submissionStatus,
+    closed: record.closed === true,
+  }));
+}
+
+function cleanLearningResources(records: Array<Record<string, any>>) {
+  return records.slice(0, 30).map((record) => ({
+    title: typeof record.title === 'string' ? record.title.slice(0, 120) : '',
+    description: typeof record.description === 'string' ? record.description.slice(0, 1_000) : '',
+    category: record.category,
+    programme: record.programme,
+    stage: record.stage,
+    levelNumber: record.levelNumber,
+    studentMessage:
+      typeof record.studentMessage === 'string' ? record.studentMessage.slice(0, 300) : '',
+    objective: typeof record.objective === 'string' ? record.objective.slice(0, 800) : '',
+    duration: record.duration,
+    expectedOutcome:
+      typeof record.expectedOutcome === 'string' ? record.expectedOutcome.slice(0, 800) : '',
+    versionLabel: record.versionLabel,
+    hasFile: record.hasFile === true,
+  }));
+}
+
 /** HMAC-protected WhatsApp identity resolution; never trusts a client-supplied Sadhana identity. */
 export async function swaraMitraWhatsappRoute(event: SadhanaHttpEvent) {
   const parts = apiRouteParts(event);
@@ -183,6 +222,12 @@ export async function swaraMitraWhatsappRoute(event: SadhanaHttpEvent) {
   const phone = normalizedPhone(input.phone);
   const institution = input.institution;
   const studentId = input.studentId;
+  const include =
+    input.include && typeof input.include === 'object' && !Array.isArray(input.include)
+      ? (input.include as Record<string, unknown>)
+      : {};
+  const includeHomework = include.homework === true;
+  const includeLearningResources = include.learningResources === true;
   if (!phone || (institution !== 'raaga' && institution !== 'sruti'))
     return json(400, { error: 'Valid phone and institution required.' });
   if (
@@ -271,10 +316,46 @@ export async function swaraMitraWhatsappRoute(event: SadhanaHttpEvent) {
     m9FinalLearner().dashboard(institution, claims, learner.id),
     m10FinalLearnerProfiles().extras(institution, claims, learner.id),
   ]);
+  const [homework, resources] = await Promise.all([
+    includeHomework && process.env.SADHANA_FINAL_HOMEWORK_READS === 'enabled'
+      ? m9Homework()
+          .learnerList(institution, claims, learner.id)
+          .then((result: { records?: Array<Record<string, any>> }) => result.records ?? [])
+          .catch(() => undefined)
+      : Promise.resolve(undefined),
+    includeLearningResources
+      ? listLearningResources(institution, claims, learner.id)
+          .then((result) => ({ records: result.records, stages: result.stages }))
+          .catch(() => undefined)
+      : Promise.resolve(undefined),
+  ]);
+  const resourceRecords = resources?.records ?? [];
   return json(200, {
     status: 'linked',
     learner,
     dashboard: cleanDashboard(dashboard, classDetails),
+    ...(includeHomework
+      ? {
+          homeworkAvailable: homework !== undefined,
+          ...(homework ? { homework: cleanHomework(homework, dashboard) } : {}),
+        }
+      : {}),
+    ...(includeLearningResources
+      ? {
+          learningResourcesAvailable: resources !== undefined,
+          ...(resources
+            ? {
+                learningResources: cleanLearningResources(resourceRecords),
+                syllabusStages: resources.stages.slice(0, 40).map((stage) => ({
+                  programme: stage.programme,
+                  stage: stage.stage,
+                  levelNumber: stage.levelNumber,
+                  published: stage.published,
+                })),
+              }
+            : {}),
+        }
+      : {}),
   });
 }
 
