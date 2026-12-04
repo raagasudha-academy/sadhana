@@ -88,9 +88,9 @@ jobs:
         run: npm run test:e2e
       - name: Package Lambda code
         run: |
-          mkdir -p "$RUNNER_TEMP/sadhana-lambda"
-          cp dist/lambda.mjs "$RUNNER_TEMP/sadhana-lambda/lambda.mjs"
-          (cd "$RUNNER_TEMP/sadhana-lambda" && zip -q lambda.zip lambda.mjs)
+          mkdir -p "$RUNNER_TEMP/sadhana-lambda/src"
+          cp dist/lambda.mjs "$RUNNER_TEMP/sadhana-lambda/src/lambda.mjs"
+          (cd "$RUNNER_TEMP/sadhana-lambda" && zip -q -r lambda.zip src)
       - uses: actions/upload-artifact@v4
         with:
           name: sadhana-lambda
@@ -149,6 +149,8 @@ jobs:
           VITE_SADHANA_COGNITO_CLIENT_ID: ${{ vars.VITE_SADHANA_COGNITO_CLIENT_ID }}
           VITE_SADHANA_COGNITO_DOMAIN: ${{ vars.VITE_SADHANA_COGNITO_DOMAIN }}
           VITE_SADHANA_API_URL: ${{ vars.VITE_SADHANA_API_URL }}
+          VITE_SWARAMITRA_PAIRING_API_URL: ${{ vars.VITE_SWARAMITRA_PAIRING_API_URL }}
+          VITE_SWARAMITRA_PAIRING_STAGE: dev
         run: |
           export VITE_BASE_PATH='/'
           npm run build

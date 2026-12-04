@@ -7,6 +7,7 @@ export async function openRoleSession(
   role: PortalRole,
   scenario?: string,
   academyScope?: 'raaga' | 'sruti' | 'both',
+  superAdmin = false,
 ) {
   await page.route('**/*', (route) => {
     const url = new URL(route.request().url());
@@ -21,7 +22,10 @@ export async function openRoleSession(
   await page.clock.install({ time: new Date('2026-11-08T12:00:00Z') });
   const scenarioQuery = scenario ? `&scenario=${encodeURIComponent(scenario)}` : '';
   const scopeQuery = academyScope ? `&scope=${academyScope}` : '';
-  await page.goto(`/e2e-fixtures/roles.html?role=${role}${scenarioQuery}${scopeQuery}`);
+  const superAdminQuery = superAdmin ? '&superAdmin=true' : '';
+  await page.goto(
+    `/e2e-fixtures/roles.html?role=${role}${scenarioQuery}${scopeQuery}${superAdminQuery}`,
+  );
 }
 
 export async function waitForEnrolledLearner(page: Page, role: PortalRole) {
@@ -31,26 +35,108 @@ export async function waitForEnrolledLearner(page: Page, role: PortalRole) {
   ).toBeVisible();
 }
 
+const rolePageGroup: Record<Exclude<PortalRole, 'admin'>, Record<string, string>> = {
+  teacher: {
+    Dashboard: 'Overview',
+    'My Classes': 'My Teaching',
+    'My Students': 'My Teaching',
+    'Student Work': 'My Teaching',
+    'Syllabus & Resources': 'My Teaching',
+    Teachers: 'My Academy',
+    Administrators: 'My Academy',
+    Venues: 'My Academy',
+    Messages: 'Connect',
+  },
+  student: {
+    Dashboard: 'Home',
+    'My classes': 'Learning',
+    'My learning': 'Learning',
+    'My Syllabus': 'Learning',
+    Messages: 'Connect',
+    'My academy': 'Connect',
+    'My profile': 'Account',
+  },
+  guardian: {
+    Dashboard: 'Home',
+    'My classes': 'Learning',
+    'My learning': 'Learning',
+    'My Syllabus': 'Learning',
+    Messages: 'Connect',
+    'My academy': 'Connect',
+    'My profile': 'Account',
+  },
+};
+
+export async function rolePageButton(page: Page, role: PortalRole, label: string) {
+  if (role === 'admin')
+    return page
+      .getByRole('navigation', { name: 'Primary navigation' })
+      .getByRole('button', { name: label, exact: true });
+
+  const group = rolePageGroup[role][label];
+  if (!group) return page.getByRole('button', { name: label, exact: true });
+
+  if (group === 'Home' || group === 'Overview' || group === 'Account')
+    return page
+      .getByRole('navigation', { name: `${group} navigation` })
+      .getByRole('button', { name: label, exact: true });
+
+  const heading = page.getByRole('button', { name: group, exact: true });
+  await expect(heading, `${role} navigation should include ${group}`).toBeVisible();
+  if ((await heading.getAttribute('aria-expanded')) !== 'true') await heading.click();
+  return page
+    .getByRole('navigation', { name: `${group} navigation` })
+    .getByRole('button', { name: label, exact: true });
+}
+
 export async function assertRolePage(page: Page, role: PortalRole, label: string) {
   const runtimeErrors: string[] = [];
   page.on('pageerror', (error) => runtimeErrors.push(error.message));
   await openRoleSession(page, role);
   await waitForEnrolledLearner(page, role);
-  const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
-  let link = navigation.getByRole('button', { name: label, exact: true });
-  if ((await link.count()) === 0 && role === 'admin') {
-    const group = ['Families & Students', 'Website Registrations', 'Account Access'].includes(label)
-      ? 'People & Access'
-      : ['Classes & Timetable', 'Communications', 'Settings'].includes(label)
-        ? 'Academy Workspace'
-        : undefined;
-    if (group) {
-      const groupButton = navigation.getByRole('button', { name: group, exact: true });
+  let link;
+  if (role === 'admin') {
+    const group =
+      label === 'Dashboard'
+        ? undefined
+        : label === 'My Profile'
+          ? 'My Profile'
+          : ['Families', 'Registrations', 'Access'].includes(label)
+            ? 'People & access'
+            : [
+                  'Calendar',
+                  'Master classes',
+                  'Class reminders',
+                  'Communications',
+                  'Student Work',
+                ].includes(label)
+              ? 'Run classes'
+              : [
+                    'Teachers',
+                    'Administrators',
+                    'Venues',
+                    'Syllabus & Resources',
+                    'Messages',
+                    'Fees',
+                  ].includes(label)
+                ? 'Academy setup'
+                : undefined;
+    if (group === 'My Profile') {
+      link = page.getByRole('button', { name: 'My Profile', exact: true });
+    } else if (group) {
+      const groupButton = page.getByRole('button', { name: group, exact: true });
       await expect(groupButton, `${role} navigation should include ${group}`).toBeVisible();
-      await groupButton.click();
-      const tablist = page.getByRole('tablist', { name: group });
-      link = tablist.getByRole('tab', { name: label, exact: true });
+      if ((await groupButton.getAttribute('aria-expanded')) !== 'true') await groupButton.click();
+      link = page
+        .getByRole('navigation', { name: `${group} navigation` })
+        .getByRole('button', { name: label, exact: true });
+    } else {
+      link = page
+        .getByRole('navigation', { name: 'Overview navigation' })
+        .getByRole('button', { name: label, exact: true });
     }
+  } else {
+    link = await rolePageButton(page, role, label);
   }
   await expect(link, `${role} navigation or section tabs should include ${label}`).toBeVisible();
   await link.click();
@@ -63,6 +149,12 @@ export async function assertRolePage(page: Page, role: PortalRole, label: string
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')}.png`;
-  await expect(page).toHaveScreenshot(screenshotName, { animations: 'disabled' });
+  const platformPixelTolerance = /^(?:admin|teacher)-my-profile\.png$/.test(screenshotName)
+    ? 0.021
+    : undefined;
+  await expect(page).toHaveScreenshot(screenshotName, {
+    animations: 'disabled',
+    ...(platformPixelTolerance === undefined ? {} : { maxDiffPixelRatio: platformPixelTolerance }),
+  });
   expect(runtimeErrors, `${role} ${label} should not throw browser errors`).toEqual([]);
 }

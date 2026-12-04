@@ -13,6 +13,7 @@ import { institutions } from '../institutions';
 import type { InstitutionId } from '../types';
 import { ukDate, displayTime, Pill, PageHeader, EmptyState, teacherNameKey } from './appShared';
 import { InfoRow } from './AppRecords';
+import { SwaraMitraAudience } from './SwaraMitraAudience';
 
 export function sadhanaConfirmDialog(message: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -68,6 +69,106 @@ export function sadhanaConfirmDialog(message: string): Promise<boolean> {
   });
 }
 
+function scheduleNoticeDate(value: unknown) {
+  const date = String(value || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return date || 'not set';
+  return ukDate(new Date(`${date}T12:00:00Z`), { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+function scheduleNoticeValue(field: string, value: unknown) {
+  const text = String(value || '');
+  if (!text) return 'not set';
+  if (field === 'date' || field === 'endDate') return scheduleNoticeDate(text);
+  if (field === 'weekday')
+    return (
+      ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][
+        Number(text)
+      ] || text
+    );
+  if (field === 'startTime' || field === 'endTime')
+    return /^\d{2}:\d{2}$/.test(text) ? displayTime(text) : text;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function scheduleNoticeMessage(session: any, values: Record<string, unknown>) {
+  const original = session.original || {};
+  const previous: Record<string, unknown> = {
+    date: original.date ?? session.dateISO,
+    endDate: original.endDate ?? session.dateISO,
+    startTime: original.startTime ?? session.time ?? '',
+    endTime: original.endTime ?? session.endTime ?? '',
+    location: original.location ?? session.venue ?? '',
+    teacher: original.teacher ?? session.teacher ?? '',
+    status: original.status ?? 'confirmed',
+  };
+  const labels: Record<string, string> = {
+    date: 'Date',
+    endDate: 'End date (exclusive)',
+    startTime: 'Start time',
+    endTime: 'End time',
+    location: 'Venue',
+    teacher: 'Teacher',
+    status: 'Status',
+  };
+  const changed = Object.keys(labels).filter(
+    (field) => (session.allDay || field !== 'endDate') && values[field] !== previous[field],
+  );
+  const isNewCancellation = values.status === 'cancelled' && previous.status !== 'cancelled';
+  const effectiveDate = scheduleNoticeDate(values.date ?? session.dateISO);
+  const headline = isNewCancellation
+    ? `Class cancelled on ${effectiveDate}.`
+    : `Class schedule changed on ${effectiveDate}.`;
+  const details = changed
+    .filter((field) => !(isNewCancellation && field === 'status'))
+    .map(
+      (field) =>
+        `${labels[field]} changed from ${scheduleNoticeValue(field, previous[field])} to ${scheduleNoticeValue(field, values[field])}`,
+    );
+  return `${headline}${details.length ? ` ${details.join('. ')}.` : ''} Please check Sadhana for the latest details.`;
+}
+
+function scheduleSeriesNoticeMessage(
+  session: any,
+  values: Record<string, unknown>,
+  effectiveFrom: string,
+  effectiveUntil?: string,
+  weekday?: number,
+) {
+  const original = session.original || {};
+  const previous: Record<string, unknown> = {
+    name: original.name ?? session.name,
+    programme: original.programme ?? session.programme ?? '',
+    mode: original.mode ?? session.mode ?? '',
+    location: original.location ?? session.venue ?? '',
+    teacher: original.teacher ?? session.teacher ?? '',
+    status: original.status ?? 'confirmed',
+    startTime: original.startTime ?? session.time ?? '',
+    endTime: original.endTime ?? session.endTime ?? '',
+    weekday: new Date(`${session.dateISO}T12:00:00Z`).getUTCDay(),
+  };
+  const labels: Record<string, string> = {
+    name: 'Class name',
+    programme: 'Programme',
+    mode: 'Delivery',
+    location: 'Venue',
+    teacher: 'Teacher',
+    status: 'Status',
+    startTime: 'Start time',
+    endTime: 'End time',
+    weekday: 'Day of week',
+  };
+  const changedValues = { ...values, weekday };
+  const changed = Object.keys(labels).filter((field) => changedValues[field] !== previous[field]);
+  const period = effectiveUntil
+    ? `from ${scheduleNoticeDate(effectiveFrom)} through ${scheduleNoticeDate(effectiveUntil)}`
+    : `from ${scheduleNoticeDate(effectiveFrom)} onwards`;
+  const details = changed.map(
+    (field) =>
+      `${labels[field]} changed from ${scheduleNoticeValue(field, previous[field])} to ${scheduleNoticeValue(field, changedValues[field])}`,
+  );
+  return `Schedule changed ${period}.${details.length ? ` ${details.join('. ')}.` : ''} Please check Sadhana for the latest details.`;
+}
+
 export function SessionDrawer({
   session,
   onClose,
@@ -88,6 +189,7 @@ export function SessionDrawer({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [whatsAppDraft, setWhatsAppDraft] = useState({ enabled: false, message: '' });
   const [pendingReview, setPendingReview] = useState<null | 'historical' | 'dated-link'>(null);
   const [impact, setImpact] = useState<any>(null);
   const [impactKey, setImpactKey] = useState('');
@@ -140,12 +242,46 @@ export function SessionDrawer({
   const selectedTeacherId = pickedTeacherId ?? (session.original?.teacherId || '');
   const selectedTeacher = teachers.find((t) => t.id === selectedTeacherId);
   const original = session.original || {};
+  const initialScheduleFields: Record<string, unknown> = {
+    date: original.date ?? session.dateISO,
+    endDate: original.endDate ?? session.dateISO,
+    startTime: original.startTime ?? session.time ?? '',
+    endTime: original.endTime ?? session.endTime ?? '',
+    location: original.location ?? session.venue ?? '',
+    teacher: original.teacher ?? session.teacher ?? '',
+    status: original.status ?? 'confirmed',
+  };
   const canEditWeeklyDay =
     session.recordType === 'class-session' &&
     (!session.seriesRecurrence ||
       (session.seriesRecurrence.frequency === 'weekly' &&
         Array.isArray(session.seriesRecurrence.weekdays) &&
         session.seriesRecurrence.weekdays.length > 0));
+  const seriesBaseline: Record<string, unknown> = {
+    name: original.name ?? session.name,
+    programme: original.programme ?? session.programme ?? '',
+    teacher: original.teacher ?? session.teacher ?? '',
+    mode: original.mode ?? session.mode ?? '',
+    location: original.location ?? session.venue ?? '',
+    status: original.status ?? 'confirmed',
+    startTime: original.startTime ?? session.time ?? '',
+    endTime: original.endTime ?? session.endTime ?? '',
+  };
+  const hasScheduleChange =
+    session.recordType === 'class-session' &&
+    [
+      'date',
+      ...(session.allDay ? ['endDate'] : []),
+      'startTime',
+      'endTime',
+      'location',
+      'teacher',
+      'status',
+    ].some((key) => form[key] !== initialScheduleFields[key]);
+  const hasSeriesScheduleChange =
+    session.recordType === 'class-session' &&
+    (Object.keys(seriesBaseline).some((key) => form[key] !== seriesBaseline[key]) ||
+      (canEditWeeklyDay && futureWeekday !== new Date(`${session.dateISO}T12:00:00Z`).getUTCDay()));
   useEffect(() => {
     setFutureWeekday(new Date(`${session.dateISO}T12:00:00Z`).getUTCDay());
   }, [session.recordId, session.dateISO]);
@@ -163,14 +299,30 @@ export function SessionDrawer({
     setImpactKey('');
     setBulkReview(null);
   };
+  const suggestedScheduleMessage = (
+    values = form,
+    from = effectiveFrom,
+    until = futureSelection === 'selected' ? effectiveUntil : undefined,
+    weekday = futureWeekday,
+  ) =>
+    scope === 'following'
+      ? scheduleSeriesNoticeMessage(session, values, from, until, weekday)
+      : scheduleNoticeMessage(session, values);
+  const refreshDefaultMessage = (nextMessage: string) => {
+    const currentSuggestion = suggestedScheduleMessage();
+    if (!whatsAppDraft.message || whatsAppDraft.message === currentSuggestion)
+      setWhatsAppDraft({ ...whatsAppDraft, message: nextMessage });
+  };
   const update = (key: string, value: string) => {
     resetImpact();
     setPendingReview(null);
-    setForm((d: any) => ({
-      ...d,
+    const next = {
+      ...form,
       [key]: value,
       ...(key === 'date' && !session.allDay ? { endDate: value } : {}),
-    }));
+    };
+    refreshDefaultMessage(suggestedScheduleMessage(next));
+    setForm(next);
   };
   const deleteOne = async () => {
     if (!canDelete || !cloud || !session.sadhana) return;
@@ -334,6 +486,37 @@ export function SessionDrawer({
             session.seriesMasterVersion,
             until,
           );
+          if (
+            whatsAppDraft.enabled &&
+            session.institution !== 'shared' &&
+            hasSeriesScheduleChange
+          ) {
+            try {
+              const message = whatsAppDraft.message.trim();
+              if (!message) throw new Error('Enter the WhatsApp message first.');
+              const queued = await cloud.api.sendSwaraMitraScheduleUpdate(
+                session.institution,
+                session.classId,
+                {
+                  resourceId: session.classId,
+                  title:
+                    form.status === 'cancelled' && original.status !== 'cancelled'
+                      ? 'Class cancelled'
+                      : 'Class schedule changed',
+                  message,
+                  requestId: crypto.randomUUID(),
+                },
+              );
+              if (queued.eligible === 0)
+                throw new Error('No currently consented students are eligible for WhatsApp.');
+              if (queued.queued !== queued.eligible)
+                throw new Error('Only some of the eligible WhatsApp messages were queued.');
+            } catch (notificationError) {
+              window.alert(
+                `The schedule change was saved, but its WhatsApp update was not queued. ${notificationError instanceof Error ? notificationError.message : ''}`,
+              );
+            }
+          }
           setImpact(null);
           setImpactKey('');
         }
@@ -371,6 +554,34 @@ export function SessionDrawer({
           changes,
           session.expectedVersion,
         );
+        if (
+          whatsAppDraft.enabled &&
+          session.classId &&
+          (session.institution === 'raaga' || session.institution === 'sruti')
+        ) {
+          try {
+            const message = whatsAppDraft.message.trim();
+            if (!message) throw new Error('Enter the WhatsApp message first.');
+            const queued = await cloud.api.sendSwaraMitraScheduleUpdate(
+              session.institution,
+              session.classId,
+              {
+                resourceId: session.recordId,
+                title: form.status === 'cancelled' ? 'Class cancelled' : 'Class schedule changed',
+                message,
+                requestId: crypto.randomUUID(),
+              },
+            );
+            if (queued.eligible === 0)
+              throw new Error('No currently consented students are eligible for WhatsApp.');
+            if (queued.queued !== queued.eligible)
+              throw new Error('Only some of the eligible WhatsApp messages were queued.');
+          } catch (notificationError) {
+            window.alert(
+              `The class change was saved, but its WhatsApp update was not queued. ${notificationError instanceof Error ? notificationError.message : ''}`,
+            );
+          }
+        }
       }
       onSaved();
     } catch (e) {
@@ -380,11 +591,16 @@ export function SessionDrawer({
     }
   };
   return (
-    <div className="drawer-backdrop" onClick={onClose}>
+    <div
+      className={`drawer-backdrop${editing ? ' session-editor-backdrop' : ''}`}
+      onClick={onClose}
+    >
       <aside
-        className="detail-drawer"
+        className={`detail-drawer${editing ? ' session-editor-modal' : ''}`}
         onClick={(e) => e.stopPropagation()}
-        aria-label="Session quick details"
+        role={editing ? 'dialog' : undefined}
+        aria-modal={editing ? true : undefined}
+        aria-label={editing ? 'Edit timetable entry' : 'Session quick details'}
       >
         <div className="drawer-head">
           <span>{editing ? 'EDIT TIMETABLE ENTRY' : 'SESSION DETAILS'}</span>
@@ -462,6 +678,7 @@ export function SessionDrawer({
                       checked={futureSelection === 'all'}
                       onChange={() => {
                         setFutureSelection('all');
+                        refreshDefaultMessage(suggestedScheduleMessage(form, effectiveFrom));
                         resetImpact();
                         setError('');
                         setPendingReview(null);
@@ -483,6 +700,9 @@ export function SessionDrawer({
                       checked={futureSelection === 'selected'}
                       onChange={() => {
                         setFutureSelection('selected');
+                        refreshDefaultMessage(
+                          suggestedScheduleMessage(form, effectiveFrom, effectiveUntil),
+                        );
                         resetImpact();
                         setError('');
                         setPendingReview(null);
@@ -503,6 +723,7 @@ export function SessionDrawer({
                   onChange={(e) => {
                     setPendingReview(null);
                     setEffectiveFrom(e.target.value);
+                    refreshDefaultMessage(suggestedScheduleMessage(form, e.target.value));
                     resetImpact();
                   }}
                 />
@@ -516,7 +737,16 @@ export function SessionDrawer({
                   aria-label="Weekly class day"
                   value={futureWeekday}
                   onChange={(e) => {
-                    setFutureWeekday(Number(e.target.value));
+                    const nextWeekday = Number(e.target.value);
+                    setFutureWeekday(nextWeekday);
+                    refreshDefaultMessage(
+                      suggestedScheduleMessage(
+                        form,
+                        effectiveFrom,
+                        futureSelection === 'selected' ? effectiveUntil : undefined,
+                        nextWeekday,
+                      ),
+                    );
                     resetImpact();
                     setError('');
                   }}
@@ -552,6 +782,9 @@ export function SessionDrawer({
                   onChange={(e) => {
                     setPendingReview(null);
                     setEffectiveUntil(e.target.value);
+                    refreshDefaultMessage(
+                      suggestedScheduleMessage(form, effectiveFrom, e.target.value),
+                    );
                     resetImpact();
                   }}
                 />
@@ -708,6 +941,28 @@ export function SessionDrawer({
                 </div>
               </div>
             )}
+            {((scope === 'one' && hasScheduleChange) ||
+              (scope === 'following' && hasSeriesScheduleChange)) &&
+              session.classId && (
+                <SwaraMitraAudience
+                  cloud={cloud}
+                  institution={session.institution}
+                  classId={session.classId}
+                  draft={whatsAppDraft}
+                  suggestedMessage={
+                    scope === 'following'
+                      ? scheduleSeriesNoticeMessage(
+                          session,
+                          form,
+                          effectiveFrom,
+                          futureSelection === 'selected' ? effectiveUntil : undefined,
+                          futureWeekday,
+                        )
+                      : scheduleNoticeMessage(session, form)
+                  }
+                  onDraftChange={setWhatsAppDraft}
+                />
+              )}
             {pendingReview && (
               <div className="sadhana-inline-review" role="status" aria-live="polite">
                 <CircleAlert size={19} />

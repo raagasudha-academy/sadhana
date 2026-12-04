@@ -1,16 +1,13 @@
 import { expect, test } from '@playwright/test';
 import sharp from 'sharp';
-import { openRoleSession } from '../../fixtures/rolePage';
+import { openRoleSession, rolePageButton } from '../../fixtures/rolePage';
 
 async function openProfile(
   page: Parameters<typeof openRoleSession>[0],
   role: 'student' | 'guardian',
 ) {
   await openRoleSession(page, role);
-  await page
-    .getByRole('navigation', { name: 'Primary navigation' })
-    .getByRole('button', { name: 'My profile', exact: true })
-    .click();
+  await (await rolePageButton(page, role, 'My profile')).click();
   await expect(page.getByRole('heading', { name: 'My Profile', exact: true })).toBeVisible();
 }
 

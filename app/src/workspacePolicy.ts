@@ -6,36 +6,47 @@ export const adminPages = [
   'Dashboard',
   'Website Registrations',
   'Families & Students',
-  'Classes & Timetable',
+  'Calendar',
+  'Master classes',
+  'Class reminders',
   'Student Work',
   'Communications',
   'Teachers',
   'Venues',
   'Administrators',
-  'Settings',
+  'WhatsApp pairing',
 ] as const;
 
-export const adminPeopleTabs = [
+export const adminPeoplePages = [
   'Families & Students',
   'Website Registrations',
   'Account Access',
 ] as const;
-export const adminWorkspaceTabs = ['Classes & Timetable', 'Communications', 'Settings'] as const;
+export const adminRunClassPages = [
+  'Calendar',
+  'Master classes',
+  'Class reminders',
+  'Communications',
+] as const;
 export const adminSidebarPages = [
   'Dashboard',
-  'People & Access',
-  'Academy Workspace',
+  'Calendar',
+  'Master classes',
+  'Class reminders',
+  'Communications',
   'Student Work',
   'Syllabus & Resources',
   'Messages',
   'Teachers',
   'Venues',
   'Administrators',
+  'WhatsApp pairing',
 ] as const;
 
 export function adminNavigationGroup(page: string): string {
-  if ((adminPeopleTabs as readonly string[]).includes(page)) return 'People & Access';
-  if ((adminWorkspaceTabs as readonly string[]).includes(page)) return 'Academy Workspace';
+  if ((adminPeoplePages as readonly string[]).includes(page)) return 'People & access';
+  if (page === 'Academy Workspace') return 'Academy setup';
+  if (page === 'Classes & Timetable') return 'Calendar';
   if (page === 'Syllabus & Starter Pack') return 'Syllabus & Resources';
   return page;
 }
@@ -49,7 +60,7 @@ export function needsAcademySelection(workspace: string, page: string): boolean 
       'Student Work',
       'Syllabus & Resources',
       'Communications',
-      'Settings',
+      'Class reminders',
       'Messages',
     ].includes(page)
   );

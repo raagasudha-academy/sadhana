@@ -55,6 +55,7 @@ export interface TeacherRecord {
   active: boolean;
   version: number;
   photoUrl?: string;
+  email?: string;
 }
 export interface TeacherLinkRow {
   classId: string;
@@ -190,6 +191,121 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
     return method === 'GET' ? limitRead(perform) : perform();
   };
   return {
+    listSwaraMitraPreferences: (institution: InstitutionId, classId: string) =>
+      request<{
+        records: Array<{
+          studentId: string;
+          displayName?: string;
+          whatsappAllowed: boolean;
+          whatsappReady: boolean;
+          updatedAt: string | null;
+        }>;
+      }>('GET', '/integrations/swaramitra/preferences', {
+        institution,
+        params: { classId },
+      }),
+    listSwaraMitraPracticeReminders: (institution: InstitutionId) =>
+      request<{
+        records: Array<{
+          reminderId: string;
+          institution: InstitutionId;
+          classId: string;
+          className: string;
+          enabled: boolean;
+          attendanceEnabled: boolean;
+          attendanceLeadHours: number;
+          attendanceSendWhatsApp: boolean;
+          daysOfWeek: number[];
+          time: string;
+          sendWhatsApp: boolean;
+          message: string;
+          nextRunAt?: string;
+          updatedAt: string;
+          version: number;
+        }>;
+      }>('GET', '/integrations/swaramitra/practice-reminders', { institution }),
+    saveSwaraMitraPracticeReminder: (
+      institution: InstitutionId,
+      data: {
+        classId: string;
+        enabled: boolean;
+        attendanceEnabled: boolean;
+        attendanceLeadHours: number;
+        attendanceSendWhatsApp: boolean;
+        daysOfWeek: number[];
+        time: string;
+        sendWhatsApp: boolean;
+        message: string;
+        expectedVersion?: number;
+      },
+    ) =>
+      request<{ record: any }>('PUT', '/integrations/swaramitra/practice-reminders', {
+        institution,
+        body: data,
+      }),
+    listSwaraMitraNotificationHistory: (institution: InstitutionId, limit = 20) =>
+      request<{
+        records: Array<{
+          requestId: string;
+          institution: InstitutionId;
+          classId: string;
+          className: string;
+          resourceId: string;
+          title: string;
+          message: string;
+          createdAt: string;
+          updatedAt: string;
+          recipientCount: number;
+          sentCount: number;
+          failedCount: number;
+          queuedCount: number;
+          sendingCount: number;
+          notSentCount: number;
+          failureReason?: string;
+          status: 'in-progress' | 'partial' | 'failed' | 'sent' | 'not-sent';
+          countsMayBePartial: boolean;
+        }>;
+      }>('GET', '/integrations/swaramitra/preferences/history', {
+        institution,
+        params: { limit: String(limit) },
+      }),
+    listAdminAuditHistory: (institution: InstitutionId) =>
+      request<{ records: any[]; more: boolean }>('GET', '/audit', {
+        institution,
+      }),
+    sendSwaraMitraScheduleUpdate: (
+      institution: InstitutionId,
+      classId: string,
+      data: {
+        resourceId: string;
+        title: string;
+        message: string;
+        requestId: string;
+        recipientStudentId?: string;
+      },
+    ) =>
+      request<{ queued: number; eligible: number; eligibleStudents?: number }>(
+        'POST',
+        '/integrations/swaramitra/preferences/send',
+        { institution, body: { classId, ...data } },
+      ),
+    sendSwaraMitraEnrolmentNotice: (institution: InstitutionId, enrolmentId: string) =>
+      request<{ queued: number; eligible: number; status: string }>(
+        'POST',
+        '/integrations/swaramitra/preferences/enrolment-change',
+        { institution, body: { enrolmentId } },
+      ),
+    updateSwaraMitraPreference: (
+      institution: InstitutionId,
+      classId: string,
+      studentId: string,
+      data: { whatsappAllowed: boolean },
+    ) =>
+      request<{ record: any }>(
+        'PATCH',
+        `/integrations/swaramitra/preferences/${encodeURIComponent(studentId)}`,
+        { institution, body: { classId, ...data } },
+      ),
     listLearningResources: (institution: InstitutionId, studentId?: string) =>
       request<{
         records: Array<{
@@ -808,6 +924,22 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         `/homework/${encodeURIComponent(classId)}/submissions/${encodeURIComponent(homeworkId)}`,
         { institution },
       ),
+    teacherHomeworkDashboardSummary: (
+      institution: InstitutionId,
+      classIds: string[],
+      month: string,
+    ) =>
+      request<{
+        records: Array<{
+          classId: string;
+          homeworkId: string;
+          assignedDate: string;
+          submittedStudentIds: string[];
+        }>;
+      }>('GET', '/homework/dashboard-summary', {
+        institution,
+        params: { classIds: classIds.join(','), month },
+      }),
     teacherHomeworkFeedback: (
       institution: InstitutionId,
       classId: string,

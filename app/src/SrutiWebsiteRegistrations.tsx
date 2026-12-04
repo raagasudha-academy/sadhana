@@ -339,7 +339,7 @@ export default function SrutiWebsiteRegistrations({ cloud }: { cloud: CloudSessi
     <section className="wr-page">
       <div className="wr-heading">
         <div>
-          <h1>Website Registrations</h1>
+          <h1>Registrations</h1>
           <p>Review applications, import approved learners, then set up parent access.</p>
         </div>
         <button

@@ -6,6 +6,7 @@ const homeworkMediaTypes: Record<string, { kind: 'image' | 'audio' | 'video'; ma
   'image/heif': { kind: 'image', max: 10_000_000 },
   'audio/mpeg': { kind: 'audio', max: 20_000_000 },
   'audio/mp4': { kind: 'audio', max: 20_000_000 },
+  'audio/x-m4a': { kind: 'audio', max: 20_000_000 },
   'audio/webm': { kind: 'audio', max: 20_000_000 },
   'audio/aac': { kind: 'audio', max: 20_000_000 },
   'audio/wav': { kind: 'audio', max: 20_000_000 },
@@ -16,7 +17,7 @@ const homeworkMediaTypes: Record<string, { kind: 'image' | 'audio' | 'video'; ma
 };
 
 export const homeworkMediaAccept =
-  'image/jpeg,image/png,image/webp,image/heic,image/heif,audio/mpeg,audio/mp4,audio/webm,audio/aac,audio/wav,audio/x-wav,video/mp4,video/quicktime,video/3gpp,.jpg,.jpeg,.png,.webp,.heic,.heif,.mp3,.m4a,.webm,.aac,.wav,.mp4,.mov,.3gp';
+  'image/jpeg,image/png,image/webp,image/heic,image/heif,audio/mpeg,audio/mp4,audio/x-m4a,audio/webm,audio/aac,audio/wav,audio/x-wav,video/mp4,video/quicktime,video/3gpp,.jpg,.jpeg,.png,.webp,.heic,.heif,.mp3,.m4a,.webm,.aac,.wav,.mp4,.mov,.3gp';
 
 export const homeworkMimeForFile = (file: File) => {
   if (file.type) return file.type;

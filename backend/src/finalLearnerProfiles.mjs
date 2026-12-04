@@ -3,7 +3,7 @@
  * Enabling these endpoints requires confirmed migration parity for the old
  * PROFILE#studentId records. Permission is always rechecked on writes.
  */
-import { matchingCognitoPerson, authorisedStudent } from './finalAccessCore.mjs';
+import { matchingCognitoActor, authorisedStudent } from './finalAccessCore.mjs';
 const fail = (status, message) => {
   throw Object.assign(new Error(message), { status });
 };
@@ -66,10 +66,14 @@ export function makeM10FinalLearnerProfiles(io) {
   async function authorised(inst, claims, studentId) {
     if (!instOk(inst) || !idOk(studentId)) fail(400, 'Invalid student or institution.');
     if (!idOk(claims?.sub)) fail(401, 'Authenticated account required.');
-    const match = matchingCognitoPerson(await io.identities(claims.sub), claims.sub, inst);
+    const match = matchingCognitoActor(await io.identities(claims.sub), claims.sub, inst);
     if (!match || !idOk(match.personId)) fail(403, 'Verified academy identity required.');
     const actor = await io.person(match.personId);
-    if (!active(actor, inst) || actor.cognitoSub !== claims.sub)
+    if (
+      actor?.status !== 'active' ||
+      actor.cognitoSub !== claims.sub ||
+      (!actor.institutionIds?.includes(inst) && !actor.personTypes?.includes('guardian'))
+    )
       fail(403, 'Verified academy identity required.');
     const student = await io.person(studentId);
     let links = [];

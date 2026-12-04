@@ -29,6 +29,7 @@ export function EnrolModal({
   const [classId, setClassId] = useState(presetClass || '');
   const [startDate, setStartDate] = useState(ukISODate());
   const [confirmed, setConfirmed] = useState(false);
+  const [notifyWhatsapp, setNotifyWhatsapp] = useState(false);
   const [error, setError] = useState('');
   const classes = classRecords.filter((c) => c.institution === workspace);
   const sortedClasses = [...classes].sort((a, b) =>
@@ -84,7 +85,7 @@ export function EnrolModal({
           confirmed
             ? (e) => {
                 e.preventDefault();
-                onSave({ studentId, classId, startDate });
+                onSave({ studentId, classId, startDate, notifyWhatsapp });
               }
             : check
         }
@@ -190,6 +191,21 @@ export function EnrolModal({
               <span>Status</span>
               <Status status={startDate > ukISODate() ? 'Upcoming' : 'Active'} />
             </div>
+            <label className="reg-whatsapp-toggle">
+              <span className="reg-whatsapp-copy">
+                <strong>WhatsApp notification</strong>
+                <small>
+                  Sent only if the student has allowed WhatsApp and has an eligible number.
+                </small>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Send WhatsApp notification"
+                checked={notifyWhatsapp}
+                onChange={(event) => setNotifyWhatsapp(event.target.checked)}
+              />
+            </label>
             {overlap.length > 0 && (
               <p className="reg-warning">
                 Conflict warning reviewed: {overlap.map((c) => c.name).join(', ')}

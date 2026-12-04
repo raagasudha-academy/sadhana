@@ -677,6 +677,14 @@
   background: #fff4f2;
   color: #963e35;
 }
+.syllabus-notice {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid #b9dfc4;
+  border-radius: 10px;
+  background: #f1fbf3;
+  color: #27643a;
+}
 .syllabus-modal-shade {
   position: fixed;
   z-index: 1200;

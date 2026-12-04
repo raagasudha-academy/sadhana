@@ -8,7 +8,7 @@ it('restores the saved admin page after refresh', () => {
 it('preserves shared pages and maps class/student pages between views', () => {
   expect(pageForView('Messages', 'teacher', 'Dashboard')).toBe('Messages');
   expect(pageForView('Families & Students', 'teacher', null)).toBe('My Students');
-  expect(pageForView('My Classes', 'admin', null)).toBe('Classes & Timetable');
+  expect(pageForView('My Classes', 'admin', null)).toBe('Calendar');
 });
 it('restores each view without showing unsupported admin pages to teachers', () => {
   expect(pageForView('Website Registrations', 'teacher', 'My Classes')).toBe('My Classes');

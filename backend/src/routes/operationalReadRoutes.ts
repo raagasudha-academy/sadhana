@@ -7,11 +7,12 @@ import { DynamoDBDocumentClient, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import { demandInstitution, httpError } from '../model.ts';
 import { json } from './http.ts';
 import type { DomainRoute } from './http.ts';
+import { currentStaffDisplayName } from '../profilePhotos.ts';
 
 type Institution = 'raaga' | 'sruti';
 type Row = Record<string, any>;
 export interface M10OperationalReader {
-  audit: (institution: Institution) => Promise<{ records: Row[]; more: boolean }>;
+  audit: (institution: Institution, action?: string) => Promise<{ records: Row[]; more: boolean }>;
   practice: (
     institution: Institution,
     studentId: string,
@@ -31,6 +32,8 @@ async function queryRows(
   value: string,
   institution: Institution,
   limit: number,
+  action?: string,
+  newestFirst = false,
 ) {
   const records: Row[] = [];
   let cursor: Record<string, unknown> | undefined;
@@ -43,6 +46,7 @@ async function queryRows(
         KeyConditionExpression: '#partition = :value',
         ExpressionAttributeNames: { '#partition': attribute },
         ExpressionAttributeValues: { ':value': value },
+        ...(newestFirst ? { ScanIndexForward: false } : {}),
         Limit: 100,
         ExclusiveStartKey: cursor,
       }),
@@ -51,6 +55,7 @@ async function queryRows(
     for (const row of page.Items ?? []) {
       if (
         row.institutionId === institution &&
+        (!action || row.action === action) &&
         !(table === 'practice' && row.recordType === 'operational-feedback')
       )
         records.push(row);
@@ -69,28 +74,43 @@ const original = (row: Row) => {
   }
   return undefined;
 };
+export function normalizeAuditRecord(row: Row, institution: Institution): Row {
+  const payload = original(row) ?? {};
+  return {
+    ...payload,
+    id: row.auditId ?? payload.id ?? '',
+    institution: row.institutionId ?? payload.institution ?? institution,
+    type: row.action ?? row.type ?? payload.type ?? '',
+    resource: row.resourceType ?? row.resource ?? payload.resource ?? '',
+    at: row.timestamp ?? row.at ?? payload.at ?? '',
+    actorSub:
+      row.actorCognitoSub ?? row.actorSub ?? payload.actorCognitoSub ?? payload.actorSub ?? '',
+    actorDisplayName: row.actorDisplayName ?? payload.actorDisplayName ?? '',
+    resourceId: row.resourceId ?? payload.resourceId ?? '',
+    resourceName: row.resourceName ?? payload.resourceName ?? '',
+    changes: row.changes ?? payload.changes,
+    previousChanges: row.previousChanges ?? payload.previousChanges,
+    effectiveFrom: row.effectiveFrom ?? payload.effectiveFrom,
+    effectiveUntil: row.effectiveUntil ?? payload.effectiveUntil,
+    previousName: row.previousName ?? payload.previousName,
+    newName: row.newName ?? payload.newName,
+    details: row.details ?? payload.details ?? {},
+  };
+}
 export const finalOperationalReader: M10OperationalReader = {
-  async audit(institution) {
+  async audit(institution, action) {
     const result = await queryRows(
       'audit',
       'InstitutionAuditIndex',
       'institutionId',
       institution,
       institution,
-      100,
+      action ? 20 : 100,
+      action,
+      true,
     );
     return {
-      records: result.items.map(
-        (row) =>
-          original(row) ?? {
-            id: row.auditId,
-            type: row.action ?? row.type,
-            resource: row.resourceType ?? row.resource,
-            at: row.timestamp ?? row.at,
-            actorSub: row.actorCognitoSub ?? row.actorSub,
-            details: row.details ?? {},
-          },
-      ),
+      records: result.items.map((row) => normalizeAuditRecord(row, institution)),
       more: result.more,
     };
   },
@@ -126,6 +146,7 @@ export const finalOperationalReader: M10OperationalReader = {
 
 export function makeM10OperationalReadRoutes(
   reader: M10OperationalReader = finalOperationalReader,
+  resolveActorName?: (sub: string) => Promise<string>,
 ): DomainRoute {
   return async ({ parts, method, inst, claims, query }) => {
     if (process.env.M10_OPERATIONAL_M9_READS !== 'enabled') return undefined;
@@ -140,11 +161,50 @@ export function makeM10OperationalReadRoutes(
       return json(503, {
         error: 'M9 operational write not yet migrated; legacy fallback blocked.',
       });
-    if (isAudit) return json(200, await reader.audit(inst));
+    if (isAudit) {
+      const action =
+        query.action === 'SWARAMITRA_REMINDER_SETTINGS_UPDATED' ? query.action : undefined;
+      const result = action ? await reader.audit(inst, action) : await reader.audit(inst);
+      const unresolvedActors = resolveActorName
+        ? [
+            ...new Set(
+              result.records
+                .filter(
+                  (record) =>
+                    typeof record.actorSub === 'string' &&
+                    record.actorSub &&
+                    (!record.actorDisplayName || record.actorDisplayName === record.actorSub),
+                )
+                .map((record) => record.actorSub as string),
+            ),
+          ]
+        : [];
+      const names = new Map<string, string>();
+      await Promise.all(
+        unresolvedActors.map(async (sub) => {
+          try {
+            const name = await resolveActorName?.(sub);
+            if (name) names.set(sub, name);
+          } catch {
+            // Keep audit history available if a Cognito profile cannot be resolved.
+          }
+        }),
+      );
+      return json(200, {
+        ...result,
+        records: result.records.map((record) => ({
+          ...record,
+          ...(names.has(record.actorSub) ? { actorDisplayName: names.get(record.actorSub) } : {}),
+        })),
+      });
+    }
     const studentId = query.studentId;
     if (!studentId || !/^[-_a-zA-Z0-9]{4,150}$/.test(studentId))
       throw httpError(400, 'Valid studentId required.');
     return json(200, await reader.practice(inst, studentId));
   };
 }
-export const m10OperationalReadRoutes = makeM10OperationalReadRoutes();
+export const m10OperationalReadRoutes = makeM10OperationalReadRoutes(
+  finalOperationalReader,
+  currentStaffDisplayName,
+);

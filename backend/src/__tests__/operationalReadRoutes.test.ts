@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeM10OperationalReadRoutes } from '../routes/operationalReadRoutes.ts';
+import {
+  makeM10OperationalReadRoutes,
+  normalizeAuditRecord,
+} from '../routes/operationalReadRoutes.ts';
 import type { RouteContext } from '../routes/http.ts';
 const build = (
   parts: string[],
@@ -50,6 +53,51 @@ test('audit read uses M9 and preserves records response', () =>
     const result = await route(build(['audit']));
     assert.equal(result?.statusCode, 200);
     assert.deepEqual(JSON.parse(result!.body), { records: [{ id: 'AUDIT-1' }], more: false });
+  }));
+test('legacy audit payload maps Cognito subject so its display name can be resolved', () => {
+  const sub = '342854d8-20e1-705b-9fd9-52a76dbd5ef4';
+  const record = normalizeAuditRecord(
+    {
+      auditId: 'AUDIT-1',
+      institutionId: 'sruti',
+      action: 'SWARAMITRA_REMINDER_SETTINGS_UPDATED',
+      timestamp: '2026-11-30T22:03:00.000Z',
+      legacyPayload: {
+        actorCognitoSub: sub,
+        actorDisplayName: sub,
+        details: { className: 'New MK test' },
+      },
+    },
+    'sruti',
+  );
+  assert.equal(record.actorSub, sub);
+  assert.equal(record.actorDisplayName, sub);
+});
+test('audit read replaces Cognito subject with resolved display name', () =>
+  withFlags(async () => {
+    const sub = '342854d8-20e1-705b-9fd9-52a76dbd5ef4';
+    const resolverCalls: string[] = [];
+    const reader = {
+      audit: async () => ({
+        records: [
+          { id: 'AUDIT-1', actorSub: sub, actorDisplayName: sub },
+          { id: 'AUDIT-2', actorSub: sub, actorDisplayName: sub },
+        ],
+        more: false,
+      }),
+      practice: async () => ({ records: [], more: false }),
+    };
+    const handler = makeM10OperationalReadRoutes(reader, async (actorSub) => {
+      resolverCalls.push(actorSub);
+      return 'Mohana Kamanooru';
+    });
+    const result = await handler(build(['audit']));
+    assert.equal(result?.statusCode, 200);
+    assert.deepEqual(resolverCalls, [sub]);
+    assert.deepEqual(
+      JSON.parse(result!.body).records.map((record: any) => record.actorDisplayName),
+      ['Mohana Kamanooru', 'Mohana Kamanooru'],
+    );
   }));
 test('practice history read uses M9 and student filter', () =>
   withFlags(async () => {

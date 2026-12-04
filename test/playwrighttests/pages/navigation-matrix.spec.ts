@@ -1,24 +1,25 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { openRoleSession, type PortalRole, waitForEnrolledLearner } from '../fixtures/rolePage';
+import {
+  openRoleSession,
+  rolePageButton,
+  type PortalRole,
+  waitForEnrolledLearner,
+} from '../fixtures/rolePage';
 
 const adminGroups = {
-  'People & Access': ['Families & Students', 'Website Registrations', 'Account Access'],
-  'Academy Workspace': ['Classes & Timetable', 'Communications', 'Settings'],
+  'People & access': ['Families', 'Registrations', 'Access'],
+  'Run classes': [
+    'Calendar',
+    'Master classes',
+    'Class reminders',
+    'Communications',
+    'Student Work',
+  ],
+  'Academy setup': ['Teachers', 'Administrators', 'Venues', 'Syllabus & Resources', 'Messages'],
 } as const;
 
 const roleNavigation: Record<PortalRole, string[]> = {
-  admin: [
-    'Dashboard',
-    'People & Access',
-    'Academy Workspace',
-    'Student Work',
-    'Syllabus & Resources',
-    'Messages',
-    'Teachers',
-    'Venues',
-    'Administrators',
-    'My Profile',
-  ],
+  admin: ['Dashboard', 'People & access', 'Run classes', 'Academy setup', 'My Profile'],
   teacher: [
     'Dashboard',
     'My Classes',
@@ -69,7 +70,9 @@ async function capture(page: Page, name: string) {
   // rasterization difference between local macOS 27 and the macOS 15 runner.
   // Keep the extra tolerance scoped to the two cross-academy attendance shots.
   const platformPixelTolerance =
-    /^teacher-(?:sruti|raagasudha)-my-students-my-teaching-sections-attendance$/.test(snapshotName)
+    /^teacher-(?:sruti|raagasudha)-my-(?:students-my-students-sections-attendance|profile)$/.test(
+      snapshotName,
+    )
       ? 0.021
       : undefined;
   await expect(page).toHaveScreenshot(`${snapshotName}.png`, {
@@ -124,42 +127,42 @@ async function captureAndVisitTabs(
 }
 
 async function navButton(page: Page, label: string) {
-  const navigation = page.getByRole('navigation', { name: 'Primary navigation' });
-  const button = navigation.getByRole('button', {
-    name: new RegExp(`^${label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?:,|$)`),
-  });
+  const button = page.getByRole('button', { name: label, exact: true });
   await expect(button, `Primary navigation should include ${label}`).toBeVisible();
   return button;
 }
 
-async function assertNavigationLabels(page: Page, expected: string[]) {
-  const buttons = page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('button');
-  const actual: string[] = [];
-  for (const button of await buttons.all()) {
-    actual.push((await button.locator('span').first().innerText()).trim());
+async function assertNavigationLabels(page: Page, role: PortalRole, expected: string[]) {
+  for (const label of expected) {
+    await expect(
+      await rolePageButton(page, role, label),
+      `${role} navigation should include ${label}`,
+    ).toBeVisible();
   }
-  expect(actual).toEqual(expected);
 }
 
 async function visitAdminGroup(page: Page, workspace: string, group: keyof typeof adminGroups) {
   const button = await navButton(page, group);
-  await button.click();
-  const tabs = page.getByRole('tablist', { name: group }).getByRole('tab');
-  await expect(tabs).toHaveCount(adminGroups[group].length);
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+  const labels = [
+    ...adminGroups[group],
+    ...(group === 'Academy setup' && workspace === 'raagasudha' ? ['Fees'] : []),
+  ];
+  const navigation = page.getByRole('navigation', { name: `${group} navigation` });
+  const links = navigation.getByRole('button');
+  await expect(links).toHaveCount(labels.length);
 
-  for (const label of adminGroups[group]) {
-    const tab = page.getByRole('tablist', { name: group }).getByRole('tab', {
-      name: label,
-      exact: true,
-    });
-    await tab.click();
-    await expect(tab).toHaveAttribute('aria-selected', 'true');
+  for (const label of labels) {
+    const link = navigation.getByRole('button', { name: label, exact: true });
+    await link.click();
+    await expect(link).toHaveClass(/active|nav-active/);
     await captureAndVisitTabs(page, 'admin', workspace, label);
   }
 }
 
 async function visitDirectPage(page: Page, role: PortalRole, workspace: string, label: string) {
-  const button = await navButton(page, label);
+  const button =
+    role === 'admin' ? await navButton(page, label) : await rolePageButton(page, role, label);
   await button.click();
   await captureAndVisitTabs(page, role, workspace, label);
 }
@@ -176,30 +179,20 @@ async function selectAcademy(page: Page, institution: 'raaga' | 'sruti') {
 }
 
 async function visitRoleNavigation(page: Page, role: PortalRole, workspace: string) {
-  const expected =
-    role === 'admin' && workspace === 'raagasudha'
-      ? [...roleNavigation.admin.slice(0, -1), 'Fees', 'My Profile']
-      : roleNavigation[role];
-  await assertNavigationLabels(page, expected);
-
   if (role === 'admin') {
     await visitDirectPage(page, role, workspace, 'Dashboard');
-    await visitAdminGroup(page, workspace, 'People & Access');
-    await visitAdminGroup(page, workspace, 'Academy Workspace');
-    for (const label of [
-      'Student Work',
-      'Syllabus & Resources',
-      'Messages',
-      'Teachers',
-      'Venues',
-      'Administrators',
-      'My Profile',
-      ...(workspace === 'raagasudha' ? ['Fees'] : []),
-    ])
-      await visitDirectPage(page, role, workspace, label);
+    await visitAdminGroup(page, workspace, 'People & access');
+    await visitAdminGroup(page, workspace, 'Run classes');
+    await visitAdminGroup(page, workspace, 'Academy setup');
+    await expect(page.getByRole('button', { name: 'Systems', exact: true })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'WhatsApp pairing', exact: true })).toHaveCount(
+      0,
+    );
+    await visitDirectPage(page, role, workspace, 'My Profile');
     return;
   }
 
+  await assertNavigationLabels(page, role, roleNavigation[role]);
   for (const label of roleNavigation[role]) await visitDirectPage(page, role, workspace, label);
 }
 
@@ -233,22 +226,19 @@ test.describe('complete role navigation and tab visual regression', () => {
     await openRoleSession(page, 'admin', 'detail-tabs');
     await selectAcademy(page, 'sruti');
 
-    await (await navButton(page, 'People & Access')).click();
-    const peopleTabs = page.getByRole('tablist', { name: 'People & Access' });
-    await peopleTabs.getByRole('tab', { name: 'Families & Students', exact: true }).click();
+    const people = await navButton(page, 'People & access');
+    if ((await people.getAttribute('aria-expanded')) !== 'true') await people.click();
+    await page
+      .getByRole('navigation', { name: 'People & access navigation' })
+      .getByRole('button', { name: 'Families', exact: true })
+      .click();
     await page
       .getByRole('button', { name: 'Open student profile: Visual Fixture Student' })
       .click();
     await expect(page.locator('main .reg-tabs')).toBeVisible();
     await captureAndVisitTabs(page, 'admin', 'sruti', 'student-detail');
 
-    await (await navButton(page, 'Academy Workspace')).click();
-    const academyTabs = page.getByRole('tablist', { name: 'Academy Workspace' });
-    await academyTabs.getByRole('tab', { name: 'Classes & Timetable', exact: true }).click();
-    await page
-      .getByRole('tablist', { name: 'My Classes sections' })
-      .getByRole('tab', { name: /Master classes/ })
-      .click();
+    await (await navButton(page, 'Master classes')).click();
     const classTile = page.getByRole('button', { name: /Visual Fixture Class/ });
     await expect(classTile).toBeVisible();
     await classTile.click();

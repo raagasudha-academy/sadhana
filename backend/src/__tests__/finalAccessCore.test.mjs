@@ -109,6 +109,7 @@ test('dashboard includes enrolled class only and hides unrelated sessions', () =
       recordType: 'class-session',
       date: '2026-11-05',
       startTime: '10:00',
+      endTime: '11:00',
     },
     { sessionId: 'other', classId: 'other-class', recordType: 'class-session', date: '2026-11-05' },
   ];
@@ -124,6 +125,7 @@ test('dashboard includes enrolled class only and hides unrelated sessions', () =
   );
   assert.equal(r.calendarSessions.length, 1);
   assert.equal(r.nextSessions.length, 1);
+  assert.equal(r.nextSessions[0].endTime, '11:00');
   assert.equal(r.student.rollNumber, '001-001');
 });
 test('cutover must fail closed when live integrations are not evidenced', () => {

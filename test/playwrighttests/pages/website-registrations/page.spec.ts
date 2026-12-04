@@ -1,8 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { assertRolePage, openRoleSession } from '../../fixtures/rolePage';
 
-test('admin can open Website Registrations', ({ page }) =>
-  assertRolePage(page, 'admin', 'Website Registrations'));
+test('admin can open Registrations', ({ page }) => assertRolePage(page, 'admin', 'Registrations'));
 
 test('admin can activate a second academy family for a parent with an existing Sruti login', async ({
   page,
@@ -10,9 +9,13 @@ test('admin can activate a second academy family for a parent with an existing S
   await openRoleSession(page, 'admin');
   await page.getByRole('button', { name: 'Choose workspace' }).click();
   await page.getByRole('button', { name: 'Raagasudha' }).click();
-  await page.getByRole('button', { name: 'People & Access', exact: true }).click();
-  await page.getByRole('tab', { name: 'Website Registrations' }).click();
-  await expect(page.getByRole('heading', { name: 'Website Registrations' })).toBeVisible();
+  const people = page.getByRole('button', { name: 'People & access', exact: true });
+  if ((await people.getAttribute('aria-expanded')) !== 'true') await people.click();
+  await page
+    .getByRole('navigation', { name: 'People & access navigation' })
+    .getByRole('button', { name: 'Registrations', exact: true })
+    .click();
+  await expect(page.getByRole('heading', { name: 'Registrations' })).toBeVisible();
   await page.getByLabel('Status').selectOption('approved');
   await page.getByRole('button', { name: /Fixture Parent/ }).click();
   await expect(page.getByText('shared-parent@example.test')).toBeVisible();

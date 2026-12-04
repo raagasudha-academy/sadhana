@@ -16,6 +16,7 @@ test('image, audio, video file ceilings', () => {
   assert.equal(validateM9MediaType('image/jpeg', 5_000_001), null);
   assert.equal(validateM9MediaType('audio/mp4', 20_000_000)?.kind, 'audio');
   assert.equal(validateM9MediaType('audio/mp4', 20_000_001), null);
+  assert.equal(validateM9MediaType('audio/x-m4a', 20_000_000)?.ext, 'm4a');
   assert.equal(validateM9MediaType('audio/webm', 20_000_000)?.ext, 'webm');
   assert.equal(validateM9MediaType('video/mp4', 100_000_000)?.kind, 'video');
   assert.equal(validateM9MediaType('video/mp4', 100_000_001), null);

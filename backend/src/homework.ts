@@ -13,6 +13,7 @@ import type { Claims, InstitutionId } from './model.ts';
 import { myTeacherIdentity } from './teacherDirectory.ts';
 import { schedulePK, scheduleSK } from './scheduleModel.ts';
 import { isStudentRecordId } from './accessRules.ts';
+import { makeLearnerActivityNotifications } from './learnerActivityNotifications.ts';
 import {
   S3Client,
   PutObjectCommand,
@@ -209,6 +210,16 @@ export async function publishHomework(raw: string, claims: Claims, body: any) {
       ],
     }),
   );
+  await makeLearnerActivityNotifications(db)
+    .notify({
+      institution: inst,
+      classIds: [classId],
+      title: 'New homework',
+      detail: `${item.title} · due ${item.dueDate}`,
+      category: 'Homework',
+      resourceId: id,
+    })
+    .catch((error) => console.error('New homework notification failed', error));
   return { record: { id, classId, title: item.title, instructions: item.instructions, dueDate } };
 }
 /** Edit and republish an existing assignment, retaining student submissions and material IDs. */
@@ -307,6 +318,16 @@ export async function republishHomework(
       throw httpError(409, 'Homework was edited by someone else. Refresh before republishing.');
     throw e;
   }
+  await makeLearnerActivityNotifications(db)
+    .notify({
+      institution: inst,
+      classIds: [classId],
+      title: 'Homework updated',
+      detail: `${title.trim()} · due ${dueDate}. Open Sadhana to view the updated instructions.`,
+      category: 'Homework',
+      resourceId: homeworkId,
+    })
+    .catch((error) => console.error('Republished homework notification failed', error));
   return {
     record: {
       id: homeworkId,
@@ -700,6 +721,84 @@ export async function teacherHomeworkSubmissions(
   const records = await all(submissionPK(inst, homeworkId));
   return { records: records.filter((x) => x.status === 'submitted').map(publicSubmission) };
 }
+
+/** Compact dashboard read. Reuses one homework partition read and verifies each class once. */
+export async function teacherHomeworkDashboardSummary(
+  instRaw: string,
+  claims: Claims,
+  classIdsRaw: string,
+  monthRaw: string,
+) {
+  const inst = instOK(instRaw);
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(monthRaw)) throw httpError(400, 'Invalid dashboard month');
+  const classIds = [...new Set(classIdsRaw.split(',').filter(Boolean))];
+  if (!classIds.length || classIds.length > 50 || classIds.some((id) => !classOK(id)))
+    throw httpError(400, 'Invalid dashboard classes');
+
+  const classRecords = await Promise.all(
+    classIds.map(async (classId) => {
+      const record = (
+        await db.send(
+          new GetCommand({
+            TableName: table(),
+            Key: { PK: schedulePK(inst), SK: scheduleSK(classId) },
+            ConsistentRead: true,
+          }),
+        )
+      ).Item;
+      return { classId, record };
+    }),
+  );
+  const teacher = await myTeacherIdentity(inst, claims).catch(() => ({
+    linked: false,
+    teacherId: null,
+  }));
+  if (
+    classRecords.some(
+      ({ record }) =>
+        !record ||
+        record.recordType !== 'class' ||
+        record.institution !== inst ||
+        record.lifecycleStatus === 'archived',
+    )
+  )
+    throw httpError(404, 'Class unavailable');
+  if (
+    classRecords.some(({ record }) => !(teacher.linked && record.teacherId === teacher.teacherId))
+  )
+    demandInstitution(claims, inst);
+
+  const homework = (await all(pk(inst))).filter((item) => {
+    const date = String(item.createdAt || item.dueDate || '').slice(0, 10);
+    return classIds.includes(item.classId) && date.startsWith(monthRaw);
+  });
+  const summaries: Array<{
+    classId: string;
+    homeworkId: string;
+    assignedDate: string;
+    submittedStudentIds: string[];
+  }> = [];
+  for (let offset = 0; offset < homework.length; offset += 10) {
+    const group = homework.slice(offset, offset + 10);
+    summaries.push(
+      ...(await Promise.all(
+        group.map(async (assignment) => {
+          const submitted = (await all(submissionPK(inst, assignment.id))).filter(
+            (submission) => submission.status === 'submitted',
+          );
+          return {
+            classId: assignment.classId,
+            homeworkId: assignment.id,
+            assignedDate: String(assignment.createdAt || assignment.dueDate || '').slice(0, 10),
+            submittedStudentIds: submitted.map((submission) => submission.studentId),
+          };
+        }),
+      )),
+    );
+  }
+  return { records: summaries };
+}
+
 export async function teacherHomeworkFeedback(
   instRaw: string,
   claims: Claims,
@@ -769,6 +868,16 @@ export async function teacherHomeworkFeedback(
       ],
     }),
   );
+  await makeLearnerActivityNotifications(db)
+    .notify({
+      institution: inst,
+      recipientPersonIds: [studentId],
+      title: 'Homework reviewed',
+      detail: `${assignment.title} · Your teacher has reviewed your work. Open Sadhana to see the feedback.`,
+      category: 'Homework',
+      resourceId: homeworkId,
+    })
+    .catch((error) => console.error('Homework review notification failed', error));
   return { saved: true };
 }
 

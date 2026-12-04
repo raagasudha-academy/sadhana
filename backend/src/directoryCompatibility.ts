@@ -2,6 +2,10 @@ import { entityTable } from './entityTables.mjs';
 /** Read-only M9 teacher/venue compatibility, independent of the legacy router. */
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, QueryCommand, ScanCommand } from '@aws-sdk/lib-dynamodb';
+import {
+  CognitoIdentityProviderClient,
+  ListUsersCommand,
+} from '@aws-sdk/client-cognito-identity-provider';
 import { signedProfilePhoto } from './profilePhotos.ts';
 import { suggestedTeacherIds } from './teacherNameMatch.ts';
 import { legacyRecord, canonicalRecords } from './compatibility.ts';
@@ -12,6 +16,25 @@ import { filterVenuesForInstitution } from './venueVisibility.ts';
 
 export type DirectoryEntity = 'people' | 'venues' | 'classes';
 const MAX_ROWS: Record<DirectoryEntity, number> = { people: 1000, venues: 500, classes: 1500 };
+const cognito = new CognitoIdentityProviderClient({});
+const teacherEmail = async (sub: string): Promise<string> => {
+  const poolId = process.env.SADHANA_COGNITO_USER_POOL_ID;
+  if (!poolId) return '';
+  try {
+    const result = await cognito.send(
+      new ListUsersCommand({ UserPoolId: poolId, Filter: `sub = "${sub}"`, Limit: 2 }),
+    );
+    const user = (result.Users || []).find((entry) =>
+      entry.Attributes?.some((attribute) => attribute.Name === 'sub' && attribute.Value === sub),
+    );
+    return user?.Attributes?.find((attribute) => attribute.Name === 'email')?.Value?.trim() || '';
+  } catch (error) {
+    console.warn('Teacher directory email lookup unavailable', {
+      errorName: (error as Error)?.name,
+    });
+    return '';
+  }
+};
 const teacherIdentityTable = () =>
   process.env.SADHANA_FINAL_TEACHER_LOOKUP_TABLE?.trim() || entityTable('people');
 const teacherSub = (row: Record<string, any>) =>
@@ -23,6 +46,7 @@ export async function presentM9Teachers(
   claims: Claims,
   items: CompatibleItem[],
   photo: (sub: string) => Promise<string> = signedProfilePhoto,
+  lookupEmail: (sub: string) => Promise<string> = teacherEmail,
 ) {
   demandViewInstitution(claims, inst);
   const admin = permittedInstitutions(claims).includes(inst);
@@ -34,11 +58,16 @@ export async function presentM9Teachers(
     .filter((x) => Array.isArray(x.institutions) && x.institutions.includes(inst));
   return {
     records: await Promise.all(
-      candidates.map(async (row) => ({
-        ...row,
-        cognitoSub: admin ? teacherSub(row) : '',
-        photoUrl: teacherSub(row) ? await photo(teacherSub(row)) : '',
-      })),
+      candidates.map(async (row) => {
+        const sub = teacherSub(row);
+        const email = admin && sub ? await lookupEmail(sub) : '';
+        return {
+          ...row,
+          cognitoSub: admin ? sub : '',
+          ...(email ? { email } : {}),
+          photoUrl: sub ? await photo(sub) : '',
+        };
+      }),
     ),
     more: false as const,
   };

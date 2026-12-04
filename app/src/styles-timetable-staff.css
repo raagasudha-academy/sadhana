@@ -748,7 +748,7 @@
 
 .teacher-card .teacher-portrait {
   grid-column: 1;
-  grid-row: 1 / span 4;
+  grid-row: 1 / span 5;
   align-self: start;
   width: 86px;
   height: 86px;
@@ -793,6 +793,15 @@
   margin: 3px 0;
   color: #71819a;
   font-size: 12px;
+}
+
+.teacher-card > .teacher-card-email {
+  grid-column: 2;
+  grid-row: 5;
+  margin: 2px 0;
+  color: #74839b;
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 /* Bottom-right floating edit/archive toolbar */

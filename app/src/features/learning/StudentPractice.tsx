@@ -25,7 +25,7 @@ function PracticeHistoryAudioUpload({
         ref={input}
         className="v1376-practice-history-audio-input"
         type="file"
-        accept="audio/mpeg,audio/mp4,audio/webm,audio/aac,audio/wav,audio/x-wav,.mp3,.m4a,.webm,.aac,.wav"
+        accept="audio/mpeg,audio/mp4,audio/x-m4a,audio/webm,audio/aac,audio/wav,audio/x-wav,.mp3,.m4a,.webm,.aac,.wav"
         disabled={disabled}
         aria-label="Choose practice audio attachment"
         onChange={(event) => {

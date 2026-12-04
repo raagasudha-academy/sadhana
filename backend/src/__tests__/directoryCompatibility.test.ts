@@ -66,6 +66,16 @@ test('teacher API retains legacy field shapes and privately hides Cognito subjec
   assert.equal(Reflect.get(a.records[0], 'id'), teacher.legacyPayload.id);
   await assert.rejects(() => presentM9Teachers('sruti', admin, [teacher], photo), /access/i);
 });
+test('teacher directory shows linked account email only to an institution administrator', async () => {
+  const lookupEmail = async (sub: string) => {
+    assert.equal(sub, 'cognito-1');
+    return 'teacher@example.com';
+  };
+  const adminDirectory = await presentM9Teachers('raaga', admin, [teacher], photo, lookupEmail);
+  const viewerDirectory = await presentM9Teachers('raaga', viewer, [teacher], photo, lookupEmail);
+  assert.equal(adminDirectory.records[0].email, 'teacher@example.com');
+  assert.equal('email' in viewerDirectory.records[0], false);
+});
 test('teacher identity uses subject equality and active institution scope', () => {
   assert.deepEqual(presentM9TeacherIdentity('raaga', admin, [teacher]), {
     linked: true,

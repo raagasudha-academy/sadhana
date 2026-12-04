@@ -275,7 +275,7 @@ export default function AccountAccess({
     <section className="access-console access-page-panel">
       <header>
         <div>
-          <h2>Account Access</h2>
+          <h1>Access</h1>
           <p>
             Review parent access for {institution === 'raaga' ? 'Raagasudha' : 'Śruti Vedam'}{' '}
             students.

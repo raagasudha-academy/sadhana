@@ -23,7 +23,7 @@ test('homework accepts up to four generic attachments', () => {
 });
 
 test('homework allows optional audio and video while rejecting documents', () => {
-  for (const mime of ['audio/mpeg', 'audio/mp4', 'video/mp4']) {
+  for (const mime of ['audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'video/mp4']) {
     assert.equal(homeworkMediaAllowed(mime, 1000), true);
     assert.equal(validateHomeworkMediaCounts([mime]), true);
   }

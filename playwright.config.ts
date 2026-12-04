@@ -2,6 +2,10 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: './test/playwrighttests',
   fullyParallel: true,
+  // Keep browser rendering and screenshot assertions stable on developer Macs.
+  // The default core-based worker count over-subscribes this suite and causes
+  // loaded pages to time out during parallel visual checks.
+  workers: 3,
   retries: 0,
   reporter: [['list'], ['html', { open: 'never' }]],
   expect: {

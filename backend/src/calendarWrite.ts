@@ -31,6 +31,19 @@ const allowedFields = new Set([
   'classId',
   'affectsClasses',
 ]);
+const auditSafeFields = new Set([
+  'name',
+  'programme',
+  'teacher',
+  'mode',
+  'location',
+  'date',
+  'endDate',
+  'startTime',
+  'endTime',
+  'allDay',
+  'status',
+]);
 const idPattern = /^[-a-zA-Z0-9]{4,90}$/;
 const MAX_RENAME_SESSIONS = 98; // 100 DynamoDB transaction actions minus class and audit.
 const MAX_SCAN_RECORDS = 6000;
@@ -161,7 +174,14 @@ function target(record: ScheduleRecord, existing?: Record<string, any>) {
   }
   return cleanNullIndexes(next);
 }
-function audit(institution: string, action: string, id: string, actor: string, now: string) {
+function audit(
+  institution: string,
+  action: string,
+  id: string,
+  actor: string,
+  now: string,
+  details?: Record<string, unknown>,
+) {
   return {
     auditId: `m95_${randomUUID()}`,
     institutionId: institution,
@@ -170,6 +190,8 @@ function audit(institution: string, action: string, id: string, actor: string, n
     timestamp: now,
     resourceType: 'schedule',
     resourceId: id,
+    ...(typeof details?.className === 'string' ? { resourceName: details.className } : {}),
+    ...(details ? { details } : {}),
     schemaVersion: 1,
   };
 }
@@ -220,6 +242,7 @@ export function makeM95CalendarWriter(client: CalendarClient) {
     previousVersion: number | undefined,
     actor: string,
     action: string,
+    details?: Record<string, unknown>,
   ) => {
     const pk = entity === 'classes' ? 'classId' : 'sessionId';
     const now = String(item.updatedAt);
@@ -252,7 +275,14 @@ export function makeM95CalendarWriter(client: CalendarClient) {
             {
               Put: {
                 TableName: table('audit'),
-                Item: audit(String(item.institutionId), action, String(item[pk]), actor, now),
+                Item: audit(
+                  String(item.institutionId),
+                  action,
+                  String(item[pk]),
+                  actor,
+                  now,
+                  details,
+                ),
                 ConditionExpression: 'attribute_not_exists(auditId)',
               },
             },
@@ -367,6 +397,8 @@ export function makeM95CalendarWriter(client: CalendarClient) {
         TableName: table('audit'),
         Item: {
           ...audit(inst, 'M95_RENAME_CLASS', current.id, actor, now),
+          resourceName: next.name,
+          details: { className: next.name, previousName: current.name, newName: next.name },
           previousName: current.name,
           newName: next.name,
           renamedSessions: toRename.length,
@@ -454,6 +486,16 @@ export function makeM95CalendarWriter(client: CalendarClient) {
               validMaster.id,
               String(claims.sub),
               now,
+              {
+                className: validMaster.name,
+                recordType: validMaster.recordType,
+                programme: validMaster.programme,
+                mode: validMaster.mode,
+                location: validMaster.location,
+                startTime: validMaster.startTime,
+                endTime: validMaster.endTime,
+                sessionCount: validSessions.length,
+              },
             ),
             ConditionExpression: 'attribute_not_exists(auditId)',
           },
@@ -509,7 +551,13 @@ export function makeM95CalendarWriter(client: CalendarClient) {
           throw httpError(400, 'Session must belong to a class in this institution.');
       }
       const entity = entityFor(record.recordType) as 'classes' | 'sessions';
-      await transact(entity, target(record), undefined, String(claims.sub), 'M95_CREATE_SCHEDULE');
+      await transact(entity, target(record), undefined, String(claims.sub), 'M95_CREATE_SCHEDULE', {
+        className: record.name,
+        recordType: record.recordType,
+        date: record.date,
+        startTime: record.startTime,
+        endTime: record.endTime,
+      });
       if (record.recordType === 'class-session')
         await notifyClassSchedule(
           inst,
@@ -563,19 +611,41 @@ export function makeM95CalendarWriter(client: CalendarClient) {
           ...new Set([...(current.sessionOverrideFields || []), ...changed]),
         ];
       }
+      const changes = Object.fromEntries(
+        Object.keys(raw)
+          .filter((key) => key !== 'expectedVersion' && auditSafeFields.has(key))
+          .filter(
+            (key) => JSON.stringify((current as any)[key]) !== JSON.stringify((next as any)[key]),
+          )
+          .map((key) => [key, (next as any)[key]]),
+      );
+      const previousChanges = Object.fromEntries(
+        Object.keys(changes).map((key) => [key, (current as any)[key]]),
+      );
       await transact(
         current.recordType === 'class' ? 'classes' : 'sessions',
         target(next, stored),
         stored.version,
         String(claims.sub),
         'M95_UPDATE_SCHEDULE',
+        {
+          className: next.name || current.name,
+          recordType: current.recordType,
+          changes,
+          previousChanges,
+          date: next.date,
+          startTime: next.startTime,
+          endTime: next.endTime,
+        },
       );
       if (current.recordType === 'class-session')
         await notifyClassSchedule(
           inst,
           current.classId!,
-          'Class schedule changed',
-          `Session updated · ${next.date} at ${next.startTime}`,
+          next.status === 'cancelled' ? 'Class cancelled' : 'Class schedule changed',
+          next.status === 'cancelled'
+            ? `Session cancelled · ${next.date} at ${next.startTime}`
+            : `Session updated · ${next.date} at ${next.startTime}`,
           id,
         );
       else
