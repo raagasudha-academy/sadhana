@@ -56,6 +56,35 @@
   display: grid;
   gap: 5px;
 }
+.sv123-side-nav-group {
+  display: grid;
+  gap: 3px;
+}
+.student-portal-v123 .sv123-side-links .sv123-side-group-toggle {
+  min-height: 33px;
+  justify-content: space-between;
+  padding: 7px 13px 4px;
+  color: #aebdd1;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.16em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+.student-portal-v123 .sv123-side-links .sv123-side-group-toggle:hover {
+  background: transparent;
+  color: #fff;
+}
+.sv123-side-group-toggle svg {
+  transition: transform 150ms ease;
+}
+.sv123-side-group-toggle svg.is-collapsed {
+  transform: rotate(-90deg);
+}
+.sv123-side-group-links {
+  display: grid;
+  gap: 3px;
+}
 .sv123-side-links button,
 .sv123-side-signout {
   display: flex;

@@ -12,7 +12,7 @@ type Activity = {
   recipientPersonIds?: string[];
   title: string;
   detail: string;
-  category: 'Homework' | 'Schedule' | 'Resources' | 'Practice';
+  category: 'Homework' | 'Schedule' | 'Resources' | 'Practice' | 'Classes';
   resourceId: string;
 };
 

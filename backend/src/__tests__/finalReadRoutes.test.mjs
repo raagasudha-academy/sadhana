@@ -19,7 +19,7 @@ const deps = {
   ),
   managedEvents: async (inst) => (calls.push(['events', inst]), { records: [] }),
   core: async (entity, inst) => (calls.push(['core', entity, inst]), { records: [] }),
-  audit: async (inst) => (calls.push(['audit', inst]), { records: [] }),
+  audit: async (inst, action) => (calls.push(['audit', inst, action]), { records: [] }),
   practice: async (inst, id) => (calls.push(['practice', inst, id]), { records: [] }),
   profile: async (sub) => (
     calls.push(['profile', sub]),
@@ -186,6 +186,21 @@ test('managed events, identities and audit require administrator grant', async (
     false,
   );
 });
+test('audit action filter is passed to the canonical reader', async () => {
+  reset();
+  const result = await run('audit', {
+    claims: { sub: 'audit-admin', groups: ['raaga'], admin: ['raaga'] },
+    query: {
+      institution: 'raaga',
+      action: 'SWARAMITRA_REMINDER_SETTINGS_UPDATED',
+    },
+  });
+  assert.equal(result.status, 200);
+  assert.deepEqual(
+    calls.filter((x) => x[0] === 'audit'),
+    [['audit', 'raaga', 'SWARAMITRA_REMINDER_SETTINGS_UPDATED']],
+  );
+});
 test('administrator operations dispatch to canonical readers with academy scope', async () => {
   const claims = { sub: 'admin-sub', groups: ['raaga', 'sruti'], admin: ['raaga', 'sruti'] };
   reset();
@@ -201,7 +216,7 @@ test('administrator operations dispatch to canonical readers with academy scope'
       ['core', 'students', 'sruti'],
       ['core', 'families', 'sruti'],
       ['core', 'enrolments', 'sruti'],
-      ['audit', 'sruti'],
+      ['audit', 'sruti', undefined],
       ['practice', 'sruti', 'STU-1234'],
     ],
   );
@@ -275,4 +290,5 @@ test('real dispatcher runs final reads before other legacy/M10 routes and safety
   assert.ok(finalAt < code.indexOf('m10AuthoritativeSchedulingRoutes(routeContext)'));
   assert.ok(finalAt < code.indexOf("finalOnlyGate(parts,method,'early')"));
   assert.ok(code.includes("entityTable('people')"));
+  assert.ok(code.includes('audit:(inst,action)=>finalOperationalReader.audit(inst,action)'));
 });

@@ -1,9 +1,10 @@
 import { teacherIdentityFailureMessage } from '../teacherIdentityMessages';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   ArrowUpRight,
   CalendarDays,
+  BellRing,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
@@ -34,10 +35,53 @@ import {
 } from './appShared';
 import { ManagedEvents } from './AppManagedEvents';
 import { inferWeeklyWeekday } from '../inferWeeklyWeekday';
+import { PracticeReminderSettings } from './PracticeReminderSettings';
+import { CommsPage } from './AppRecords';
+import { WhatsAppIcon } from './WhatsAppIcon';
+import { SwaraMitraAudience } from './SwaraMitraAudience';
+
+const masterNoticeLabels: Record<string, string> = {
+  name: 'Class name',
+  programme: 'Programme',
+  teacher: 'Teacher',
+  mode: 'Delivery',
+  location: 'Venue',
+  startTime: 'Start time',
+  endTime: 'End time',
+};
+
+function masterNoticeValue(field: string, value: unknown) {
+  const text = String(value || '');
+  if (!text) return 'not set';
+  if ((field === 'startTime' || field === 'endTime') && /^\d{2}:\d{2}$/.test(text))
+    return displayTime(text);
+  return text;
+}
+
+function masterNoticeMessage(master: any, form: Record<string, unknown>, effectiveFrom: string) {
+  const changed = Object.keys(masterNoticeLabels).filter((field) => form[field] !== master[field]);
+  const seriesChanged = changed.some((field) =>
+    ['teacher', 'startTime', 'endTime'].includes(field),
+  );
+  const details = changed.map(
+    (field) =>
+      `${masterNoticeLabels[field]} changed from ${masterNoticeValue(field, master[field])} to ${masterNoticeValue(field, form[field])}`,
+  );
+  const effectiveDate = /^\d{4}-\d{2}-\d{2}$/.test(effectiveFrom)
+    ? ukDate(new Date(`${effectiveFrom}T12:00:00Z`), {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      })
+    : effectiveFrom;
+  return `${seriesChanged ? `Schedule changes take effect from ${effectiveDate} onwards.` : 'Class details have been updated.'}${details.length ? ` ${details.join('. ')}.` : ''} Please check Sadhana for the latest details.`;
+}
 
 export function Timetable({
   workspace,
   isTeacher,
+  initialSection = 'calendar',
+  showSectionTabs = true,
   classView,
   setClassView,
   onSession,
@@ -60,7 +104,10 @@ export function Timetable({
   const [lifecycleError, setLifecycleError] = useState('');
   const [lifecycleConfirm, setLifecycleConfirm] = useState<null | 'paused' | 'archived'>(null);
   const [selectedCalendarClass, setSelectedCalendarClass] = useState('');
-  const [calendarSection, setCalendarSection] = useState<'calendar' | 'classes'>('calendar');
+  const [calendarSection, setCalendarSection] = useState<
+    'calendar' | 'classes' | 'reminders' | 'communications'
+  >('calendar');
+  const visibleSection = showSectionTabs ? calendarSection : initialSection;
   const [eventOpen, setEventOpen] = useState<any>(null);
   const [anchor, setAnchor] = useState(ukToday);
   const [records, setRecords] = useState<any[]>([]);
@@ -73,6 +120,12 @@ export function Timetable({
   const [classDetailsTab, setClassDetailsTab] = useState<'details' | 'roster'>('details');
   const [rosterSearch, setRosterSearch] = useState('');
   const [classRosterError, setClassRosterError] = useState('');
+  const [classSwaraMitraPreferences, setClassSwaraMitraPreferences] = useState<Record<string, any>>(
+    {},
+  );
+  const [classSwaraMitraLoading, setClassSwaraMitraLoading] = useState(false);
+  const [classSwaraMitraBusyId, setClassSwaraMitraBusyId] = useState('');
+  const [classSwaraMitraError, setClassSwaraMitraError] = useState('');
   useEffect(() => {
     if (!master || !cloud) {
       setClassRoster([]);
@@ -101,11 +154,62 @@ export function Timetable({
       active = false;
     };
   }, [master?.id, cloud?.api]);
+  useEffect(() => {
+    if (!master || !cloud || classDetailsTab !== 'roster') {
+      setClassSwaraMitraPreferences({});
+      setClassSwaraMitraLoading(false);
+      setClassSwaraMitraError('');
+      return;
+    }
+    let active = true;
+    setClassSwaraMitraLoading(true);
+    setClassSwaraMitraPreferences({});
+    setClassSwaraMitraError('');
+    void cloud.api
+      .listSwaraMitraPreferences(master.institution, master.id)
+      .then((result: any) => {
+        if (active)
+          setClassSwaraMitraPreferences(
+            Object.fromEntries(result.records.map((record: any) => [record.studentId, record])),
+          );
+      })
+      .catch((error: Error) => {
+        if (active)
+          setClassSwaraMitraError(error.message || 'SwaraMitra settings are not available.');
+      })
+      .finally(() => {
+        if (active) setClassSwaraMitraLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [master?.id, master?.institution, classDetailsTab, cloud?.api]);
+  const updateClassSwaraMitraPreference = async (studentId: string, whatsappAllowed: boolean) => {
+    if (!master || !cloud || classSwaraMitraBusyId) return;
+    setClassSwaraMitraBusyId(studentId);
+    setClassSwaraMitraError('');
+    try {
+      const result = await cloud.api.updateSwaraMitraPreference(
+        master.institution,
+        master.id,
+        studentId,
+        { whatsappAllowed },
+      );
+      setClassSwaraMitraPreferences((current) => ({ ...current, [studentId]: result.record }));
+    } catch (error) {
+      setClassSwaraMitraError(
+        error instanceof Error ? error.message : 'Unable to save SwaraMitra settings.',
+      );
+    } finally {
+      setClassSwaraMitraBusyId('');
+    }
+  };
   const [masterForm, setMasterForm] = useState<any>({});
   const [seriesFrom, setSeriesFrom] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [masterReview, setMasterReview] = useState(false);
+  const [masterWhatsAppDraft, setMasterWhatsAppDraft] = useState({ enabled: false, message: '' });
   const [registeredTeachers, setRegisteredTeachers] = useState<
     Array<{ id: string; displayName: string; active: boolean }>
   >([]);
@@ -217,8 +321,16 @@ export function Timetable({
       active = false;
     };
   }, [isTeacher, cloud?.api, cloud?.staff.subject, workspace]);
-  const classes = records.filter(
-    (r) => r.recordType === 'class' && (!isTeacher || assignedTeacherIds.includes(r.teacherId)),
+  const classes = useMemo(
+    () =>
+      records.filter(
+        (r) => r.recordType === 'class' && (!isTeacher || assignedTeacherIds.includes(r.teacherId)),
+      ),
+    [records, isTeacher, assignedTeacherIds],
+  );
+  const classReminderInstitutions = useMemo(
+    () => [...new Set(classes.map((record: any) => record.institution))],
+    [classes],
   );
   const noLinkedClasses =
     isTeacher &&
@@ -444,6 +556,7 @@ export function Timetable({
     setMasterDeleteReview(null);
     setMasterDeleteError('');
     setMasterReview(false);
+    setMasterWhatsAppDraft({ enabled: false, message: '' });
     setMaster(r);
     setMasterForm({
       name: r.name,
@@ -574,6 +687,46 @@ export function Timetable({
         throw new Error(
           'No changes to save. To link an effective-dated assignment, edit a dated session from the calendar.',
         );
+      const changedFields = Object.keys(masterNoticeLabels).filter(
+        (field) => masterForm[field] !== master[field],
+      );
+      if (
+        masterWhatsAppDraft.enabled &&
+        changedFields.length > 0 &&
+        (master.institution === 'raaga' || master.institution === 'sruti')
+      ) {
+        try {
+          const message = (
+            masterWhatsAppDraft.message || masterNoticeMessage(master, masterForm, seriesFrom)
+          ).trim();
+          if (!message) throw new Error('Enter the WhatsApp message first.');
+          const queued = await cloud.api.sendSwaraMitraScheduleUpdate(
+            master.institution,
+            master.id,
+            {
+              resourceId: master.id,
+              title: changedFields.some((field) =>
+                ['teacher', 'startTime', 'endTime'].includes(field),
+              )
+                ? 'Class schedule changed'
+                : 'Class details changed',
+              message,
+              requestId: crypto.randomUUID(),
+            },
+          );
+          if (queued.eligible === 0)
+            throw new Error('No currently consented students are eligible for WhatsApp.');
+          if (queued.queued !== queued.eligible)
+            throw new Error('Only some of the eligible WhatsApp messages were queued.');
+          window.alert(
+            `Class changes saved. WhatsApp update queued for ${queued.queued} eligible student${queued.queued === 1 ? '' : 's'}.`,
+          );
+        } catch (notificationError) {
+          window.alert(
+            `Class changes were saved, but the WhatsApp update was not fully queued. ${notificationError instanceof Error ? notificationError.message : ''}`,
+          );
+        }
+      }
       setMaster(null);
       setRefreshCounter((n) => n + 1);
     } catch (e) {
@@ -592,11 +745,14 @@ export function Timetable({
     !!linkedRegistryTeacher &&
     teacherNameKey(linkedRegistryTeacher.displayName) === teacherNameKey(master.teacher) &&
     Object.entries(masterForm).every(([k, v]) => k === 'teacherId' || v === master[k]);
+  const masterHasChanges =
+    !!master &&
+    Object.entries(masterForm).some(([key, value]) => key !== 'teacherId' && value !== master[key]);
   return (
     <>
       <PageHeader
         kicker="LIVE"
-        title="Academy Calendar"
+        title={visibleSection === 'classes' ? 'Master classes' : 'Academy Calendar'}
         description={
           loading
             ? 'Loading calendar…'
@@ -621,25 +777,47 @@ export function Timetable({
           class records have not been changed.
         </p>
       )}
-      <div className="sadhana-calendar-tabs" role="tablist" aria-label="My Classes sections">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={calendarSection === 'calendar'}
-          onClick={() => setCalendarSection('calendar')}
-        >
-          <CalendarDays size={16} /> Calendar
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={calendarSection === 'classes'}
-          onClick={() => setCalendarSection('classes')}
-        >
-          <GraduationCap size={16} /> Master classes <span>{classes.length}</span>
-        </button>
-      </div>
-      {calendarSection === 'calendar' && (
+      {showSectionTabs && (
+        <div className="sadhana-calendar-tabs" role="tablist" aria-label="My Classes sections">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={calendarSection === 'calendar'}
+            onClick={() => setCalendarSection('calendar')}
+          >
+            <CalendarDays size={16} /> Calendar
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={calendarSection === 'classes'}
+            onClick={() => setCalendarSection('classes')}
+          >
+            <GraduationCap size={16} /> Master classes <span>{classes.length}</span>
+          </button>
+          {isTeacher && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={calendarSection === 'reminders'}
+              onClick={() => setCalendarSection('reminders')}
+            >
+              <BellRing size={16} /> Class reminders
+            </button>
+          )}
+          {isTeacher && (
+            <button
+              type="button"
+              role="tab"
+              aria-selected={calendarSection === 'communications'}
+              onClick={() => setCalendarSection('communications')}
+            >
+              <WhatsAppIcon size={16} /> Communications
+            </button>
+          )}
+        </div>
+      )}
+      {visibleSection === 'calendar' && (
         <>
           {!loading && !apiError && classIssueCount > 0 && (
             <p className="sadhana-attention-summary">
@@ -960,7 +1138,7 @@ export function Timetable({
 .class-tile .sadhana-tile-end{display:inline-flex;align-items:center;gap:7px;flex-wrap:wrap;justify-content:flex-end}
 @media(max-width:540px){.sadhana-master-filter-field{width:100%}.sadhana-master-status-filter{flex:1;max-width:none}}
 `}</style>
-      {calendarSection === 'classes' && (
+      {visibleSection === 'classes' && (
         <section className="surface class-roster-list">
           <div className="surface-heading">
             <div>
@@ -1076,6 +1254,17 @@ export function Timetable({
           )}
         </section>
       )}
+      {isTeacher && calendarSection === 'reminders' && (
+        <PracticeReminderSettings
+          cloud={cloud}
+          institutions={classReminderInstitutions}
+          classRecords={classes}
+          audience="teacher"
+        />
+      )}
+      {isTeacher && calendarSection === 'communications' && (
+        <CommsPage workspace={workspace} cloud={cloud} teacherMode />
+      )}
       <ManagedEvents
         cloud={cloud}
         workspace={workspace}
@@ -1154,6 +1343,7 @@ export function Timetable({
                   value={rosterSearch}
                   onChange={(e) => setRosterSearch(e.target.value)}
                 />
+                {classSwaraMitraError && <p role="alert">{classSwaraMitraError}</p>}
                 {classRosterError ? (
                   <p role="alert">{classRosterError}</p>
                 ) : (
@@ -1163,6 +1353,7 @@ export function Timetable({
                         <tr>
                           <th>Roll number</th>
                           <th>Student</th>
+                          <th className="sadhana-notifications-heading">Notifications</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1172,12 +1363,37 @@ export function Timetable({
                               .toLowerCase()
                               .includes(rosterSearch.toLowerCase()),
                           )
-                          .map(({ enrolment, student }: any) => (
-                            <tr key={enrolment.id}>
-                              <td>{student?.rollNumber || '—'}</td>
-                              <td>{student?.name || 'Student record unavailable'}</td>
-                            </tr>
-                          ))}
+                          .map(({ enrolment, student }: any) => {
+                            const setting = classSwaraMitraPreferences[enrolment.studentId];
+                            return (
+                              <tr key={enrolment.id}>
+                                <td>{student?.rollNumber || '—'}</td>
+                                <td>{student?.name || 'Student record unavailable'}</td>
+                                <td className="sadhana-notifications-cell">
+                                  <label
+                                    className={`sadhana-swaramitra-toggle${setting?.whatsappAllowed ? '' : ' is-unallowed'}`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      aria-label={`SwaraMitra notifications for ${student?.name || student?.rollNumber || 'student'}`}
+                                      checked={setting?.whatsappAllowed === true}
+                                      disabled={
+                                        classSwaraMitraLoading ||
+                                        !setting ||
+                                        Boolean(classSwaraMitraBusyId)
+                                      }
+                                      onChange={(event) =>
+                                        void updateClassSwaraMitraPreference(
+                                          enrolment.studentId,
+                                          event.target.checked,
+                                        )
+                                      }
+                                    />
+                                  </label>
+                                </td>
+                              </tr>
+                            );
+                          })}
                       </tbody>
                     </table>
                     {!classRoster.length && <p>No current enrolments found.</p>}
@@ -1281,6 +1497,30 @@ export function Timetable({
                   class, including online sessions created later. Name, programme and location
                   changes must be saved separately.
                 </p>
+                {!isTeacher &&
+                  editingMaster &&
+                  (master.institution === 'raaga' || master.institution === 'sruti') && (
+                    <SwaraMitraAudience
+                      cloud={cloud}
+                      institution={master.institution}
+                      classId={master.id}
+                      draft={masterWhatsAppDraft}
+                      suggestedMessage={masterNoticeMessage(master, masterForm, seriesFrom)}
+                      disabled={!masterHasChanges}
+                      disabledHint="Make a class change to enable an optional WhatsApp update. Only students who allow WhatsApp will receive it."
+                      onDraftChange={(draft) => {
+                        const suggestedMessage = masterNoticeMessage(
+                          master,
+                          masterForm,
+                          seriesFrom,
+                        );
+                        setMasterWhatsAppDraft({
+                          ...draft,
+                          message: draft.message === suggestedMessage ? '' : draft.message,
+                        });
+                      }}
+                    />
+                  )}
                 {saveError && (
                   <p role="alert" className="sadhana-sync-error">
                     {saveError}

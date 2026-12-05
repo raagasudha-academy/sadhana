@@ -12,6 +12,7 @@ import {
 import { ALLOWED_FIELDS, httpError, newId, permittedInstitutions, validate } from './model.ts';
 import { guardianLinkId } from './websiteImportCore.mjs';
 import { academyRoll } from './academyRoll.mjs';
+import { makeLearnerActivityNotifications } from './learnerActivityNotifications.ts';
 import type { InstitutionId, Claims } from './model.ts';
 
 export type CoreEntity = 'families' | 'students' | 'enrolments';
@@ -148,6 +149,7 @@ const legacy = (item: RecordValue) => {
   return null;
 };
 export function makeM10CoreWriteService(db: CoreDb) {
+  const activity = makeLearnerActivityNotifications(db);
   async function get(domain: string, key: string, id: string) {
     return (
       await db.send(
@@ -165,6 +167,54 @@ export function makeM10CoreWriteService(db: CoreDb) {
           'Record changed, duplicate, or relationship mismatch. Refresh and retry.',
         );
       throw e;
+    }
+  }
+  async function notifyEnrolmentChange(
+    inst: InstitutionId,
+    student: RecordValue,
+    enrolmentId: string,
+    title: string,
+    detail: string,
+  ) {
+    try {
+      const recipients = new Set<string>([student.personId]);
+      if (student.familyId) {
+        let cursor: any;
+        do {
+          const page = await db.send(
+            new QueryCommand({
+              TableName: table('family-links'),
+              IndexName: 'StudentGuardiansIndex',
+              KeyConditionExpression: '#student=:student',
+              ExpressionAttributeNames: { '#student': 'studentId' },
+              ExpressionAttributeValues: { ':student': student.personId },
+              ...(cursor ? { ExclusiveStartKey: cursor } : {}),
+            }),
+          );
+          for (const link of page.Items || [])
+            if (
+              link.institutionId === inst &&
+              link.familyId === student.familyId &&
+              link.recordType === 'guardian-access' &&
+              link.studentId === student.personId &&
+              link.relationshipVerified === true &&
+              link.accessStatus === 'approved' &&
+              typeof link.guardianPersonId === 'string'
+            )
+              recipients.add(link.guardianPersonId);
+          cursor = page.LastEvaluatedKey;
+        } while (cursor);
+      }
+      await activity.notify({
+        institution: inst,
+        recipientPersonIds: [...recipients],
+        title,
+        detail,
+        category: 'Classes',
+        resourceId: enrolmentId,
+      });
+    } catch {
+      // Enrolment writes must succeed even when activity notifications are unavailable.
     }
   }
   return {
@@ -921,6 +971,14 @@ export function makeM10CoreWriteService(db: CoreDb) {
           'auditId',
         ),
       ]);
+      const className = String(cls.name || cls.className || cls.title || 'class');
+      await notifyEnrolmentChange(
+        inst,
+        student,
+        enrolmentId,
+        'Class enrolment added',
+        `You have been enrolled in ${className} from ${body.startDate}. Open Sadhana to view class details.`,
+      );
       return record.legacyPayload;
     },
     async endEnrolment(inst: InstitutionId, claims: Claims, id: string, raw: RecordValue) {
@@ -990,6 +1048,24 @@ export function makeM10CoreWriteService(db: CoreDb) {
           },
         });
       await tx(actions);
+      try {
+        const [student, cls] = await Promise.all([
+          get('people', 'personId', current.studentId),
+          get('classes', 'classId', current.classId),
+        ]);
+        if (student && scope(student, inst)) {
+          const className = String(cls?.name || cls?.className || cls?.title || 'class');
+          await notifyEnrolmentChange(
+            inst,
+            student,
+            current.enrolmentId,
+            'Class enrolment ended',
+            `Your enrolment in ${className} has ended. Contact the academy if you have questions.`,
+          );
+        }
+      } catch {
+        // A post-commit read must not make a successful unenrolment look unsuccessful.
+      }
       return { deleted: true, enrolmentId: id };
     },
     async update(

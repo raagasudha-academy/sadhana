@@ -1,7 +1,9 @@
 import {
+  Bell,
   BookOpen,
   ClipboardList,
   CalendarDays,
+  GraduationCap,
   CheckCircle2,
   CircleAlert,
   FileBarChart2,
@@ -25,6 +27,9 @@ export const ICONS = {
   'People & Access': UsersRound,
   'Academy Workspace': LayoutDashboard,
   'Classes & Timetable': CalendarDays,
+  Calendar: CalendarDays,
+  'Master classes': GraduationCap,
+  'Class reminders': Bell,
   'My Classes': CalendarDays,
   'My Students': UsersRound,
   'Student Work': ClipboardList,
@@ -36,6 +41,7 @@ export const ICONS = {
   'Syllabus & Starter Pack': BookOpen,
   'Syllabus & Resources': BookOpen,
   Messages: MessageCircle,
+  'My Academy': UsersRound,
   'My academy': UsersRound,
   Teachers: UserRound,
   Administrators: ShieldCheck,
@@ -101,8 +107,8 @@ export const getSessions = (classes, start) =>
     )
     .sort((a, b) => a.date.getTime() - b.date.getTime() || a.time.localeCompare(b.time));
 export const pct = (n) => (n == null ? '—' : `${n}%`);
-export function Pill({ children, tone = 'neutral' }: any) {
-  return <span className={`pill pill-${tone}`}>{children}</span>;
+export function Pill({ children, tone = 'neutral', className = '' }: any) {
+  return <span className={`pill pill-${tone} ${className}`.trim()}>{children}</span>;
 }
 export function MiniIcon({ type = 'neutral' }: any) {
   return (

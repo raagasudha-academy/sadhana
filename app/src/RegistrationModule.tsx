@@ -111,6 +111,9 @@ const toggleFilterValue = (
     : next;
 };
 
+const compareFilterLabels = (a: string, b: string) =>
+  a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true });
+
 const displayAddress = (value: any) => {
   if (typeof value === 'string') return value;
   if (!value || typeof value !== 'object' || Array.isArray(value)) return '';
@@ -328,7 +331,12 @@ export default function RegistrationModule({
   const [flash, setFlash] = useState('');
   const [writeError, setWriteError] = useState('');
   const [writing, setWriting] = useState(false);
-  const persist = async (work: () => Promise<any>, success: string, after?: () => void) => {
+  const [notifyWhatsappOnUnenrol, setNotifyWhatsappOnUnenrol] = useState(false);
+  const persist = async (
+    work: () => Promise<any>,
+    success: string | (() => string),
+    after?: () => void,
+  ) => {
     if (writing) return;
     setWriting(true);
     setWriteError('');
@@ -342,12 +350,13 @@ export default function RegistrationModule({
     // The write has succeeded. A failed list refresh must not leave the modal
     // open (or falsely report that the student/enrolment was not saved).
     setDialog(null);
-    setFlash(success);
+    const successText = typeof success === 'function' ? success() : success;
+    setFlash(successText);
     try {
       await reload();
     } catch {
       setFlash(
-        `${success} The directory could not refresh; reload the page to see the saved record.`,
+        `${successText} The directory could not refresh; reload the page to see the saved record.`,
       );
     } finally {
       setWriting(false);
@@ -683,7 +692,11 @@ export default function RegistrationModule({
       const status = studentStatus(m);
       return matches && (!filter.length || filter.includes(status));
     })
-    .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    .sort(
+      (a, b) =>
+        compareFilterLabels(String(a.name || ''), String(b.name || '')) ||
+        String(a.id || '').localeCompare(String(b.id || ''), undefined, { sensitivity: 'base' }),
+    );
   const tableLocations = Array.from(
     new Set<string>(
       studentsInWorkspace
@@ -691,7 +704,10 @@ export default function RegistrationModule({
         .map((m) => String(locationFor(m) || '').trim())
         .filter((v) => v && v !== '—'),
     ),
-  ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  ).sort(compareFilterLabels);
+  const directoryClasses = [...classes].sort((a: any, b: any) =>
+    compareFilterLabels(String(a.name || ''), String(b.name || '')),
+  );
   const classFilteredStudents = visibleStudents.filter(
     (m) =>
       !directoryClass.length ||
@@ -761,7 +777,7 @@ export default function RegistrationModule({
         .map((f) => String(f.location || '').trim())
         .filter(Boolean),
     ),
-  ).sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' }));
+  ).sort(compareFilterLabels);
   const visibleFamilies = families
     .filter((f) => !isLegacyAdultFamily(f))
     .filter(
@@ -788,6 +804,7 @@ export default function RegistrationModule({
     )
     .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
   const openEnrol = (studentId = '', classId = '') => {
+    setNotifyWhatsappOnUnenrol(false);
     setNewEnrolStudents([]);
     setNewEnrolFamilies([]);
     setSelectedStudent(studentId);
@@ -881,17 +898,35 @@ export default function RegistrationModule({
         });
       }
     }, 'Student registration saved. Select a class to enrol the learner.');
-  const saveEnrol = (values: any) =>
+  const saveEnrol = (values: any) => {
+    let successMessage = 'Enrolment saved.';
     void persist(
       async () => {
-        await operationsApi.createOperation('enrolment', workspace, {
+        const result = await operationsApi.createOperation('enrolment', workspace, {
           studentId: values.studentId,
           classId: values.classId,
           startDate: values.startDate,
           endDate: '',
         });
+        if (values.notifyWhatsapp && result.record?.id) {
+          try {
+            const sent = await operationsApi.sendSwaraMitraEnrolmentNotice(
+              workspace,
+              result.record.id,
+            );
+            successMessage =
+              sent.status === 'queued'
+                ? 'Enrolment saved. WhatsApp notification queued.'
+                : sent.status === 'already-queued'
+                  ? 'Enrolment saved. WhatsApp notification was already queued.'
+                  : 'Enrolment saved. No WhatsApp notification was sent because the student is not eligible or has not allowed WhatsApp.';
+          } catch {
+            successMessage =
+              'Enrolment saved, but the WhatsApp notification could not be queued. Check Communications.';
+          }
+        }
       },
-      'Enrolment saved.',
+      () => successMessage,
       () => {
         setStudentFocus(null);
         setFamilyFocus(null);
@@ -900,6 +935,7 @@ export default function RegistrationModule({
         setFilter([]);
       },
     );
+  };
   const updateRecord = (
     kind: 'family' | 'student' | 'enrolment',
     record: any,
@@ -912,14 +948,30 @@ export default function RegistrationModule({
   const confirmRemoveEnrol = () => {
     if (!removeEnrol || writing) return;
     const target = removeEnrol;
+    let successMessage = 'Enrolment ended. Student and family records were preserved.';
     void persist(
       async () => {
         await operationsApi.deleteEnrolment(workspace, target.id, target.version);
+        if (notifyWhatsappOnUnenrol) {
+          try {
+            const sent = await operationsApi.sendSwaraMitraEnrolmentNotice(workspace, target.id);
+            successMessage =
+              sent.status === 'queued'
+                ? 'Enrolment ended. WhatsApp notification queued.'
+                : sent.status === 'already-queued'
+                  ? 'Enrolment ended. WhatsApp notification was already queued.'
+                  : 'Enrolment ended. No WhatsApp notification was sent because the student is not eligible or has not allowed WhatsApp.';
+          } catch {
+            successMessage =
+              'Enrolment ended, but the WhatsApp notification could not be queued. Check Communications.';
+          }
+        }
       },
-      'Enrolment permanently removed. Student and family records were preserved.',
+      () => successMessage,
       () => {
         setRemoveEnrol(null);
         setRemoveContext(null);
+        setNotifyWhatsappOnUnenrol(false);
       },
     );
   };
@@ -1025,6 +1077,7 @@ export default function RegistrationModule({
             setArchiveTarget({ kind: 'student', record: student, restore: true })
           }
           onRemoveEnrol={(e, studentName, className) => {
+            setNotifyWhatsappOnUnenrol(false);
             setRemoveEnrol(e);
             setRemoveContext({ studentName, className });
           }}
@@ -1051,6 +1104,7 @@ export default function RegistrationModule({
             setDialog('edit-enrol');
           }}
           onRemoveEnrol={(e, studentName, className) => {
+            setNotifyWhatsappOnUnenrol(false);
             setRemoveEnrol(e);
             setRemoveContext({
               studentName: studentName || person.name,
@@ -1064,9 +1118,8 @@ export default function RegistrationModule({
         <>
           <div className="reg-page-header">
             <div>
-              <p className="reg-kicker">FAMILY & STUDENT MANAGEMENT</p>
-              <h1>All Students</h1>
-              <p>Browse students and linked family records for {institutions[workspace].name}.</p>
+              <h1>Families</h1>
+              <p>Browse families and student records for {institutions[workspace].name}.</p>
             </div>
           </div>
           <section className="surface reg-section">
@@ -1186,7 +1239,7 @@ export default function RegistrationModule({
                           <legend>Class</legend>
                           {[
                             { id: 'All', name: 'All classes' },
-                            ...classes.map((c: any) => ({ id: c.id, name: c.name })),
+                            ...directoryClasses.map((c: any) => ({ id: c.id, name: c.name })),
                           ].map((c) => (
                             <label key={c.id}>
                               <input
@@ -1898,6 +1951,7 @@ export default function RegistrationModule({
             if (!writing) {
               setRemoveEnrol(null);
               setRemoveContext(null);
+              setNotifyWhatsappOnUnenrol(false);
             }
           }}
         >
@@ -1911,6 +1965,21 @@ export default function RegistrationModule({
               This permanently removes the enrolment only. The student and family stay registered.
               Enrolments with learning history may be blocked by the backend.
             </p>
+            <label className="reg-whatsapp-toggle">
+              <span className="reg-whatsapp-copy">
+                <strong>WhatsApp notification</strong>
+                <small>
+                  Sent only if the student has allowed WhatsApp and has an eligible number.
+                </small>
+              </span>
+              <input
+                type="checkbox"
+                role="switch"
+                aria-label="Send WhatsApp notification"
+                checked={notifyWhatsappOnUnenrol}
+                onChange={(event) => setNotifyWhatsappOnUnenrol(event.target.checked)}
+              />
+            </label>
             <div className="reg-modal-actions">
               <button
                 type="button"
@@ -1919,6 +1988,7 @@ export default function RegistrationModule({
                 onClick={() => {
                   setRemoveEnrol(null);
                   setRemoveContext(null);
+                  setNotifyWhatsappOnUnenrol(false);
                 }}
               >
                 No, cancel

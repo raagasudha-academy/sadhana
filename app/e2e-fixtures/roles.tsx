@@ -7,6 +7,7 @@ import type { SadhanaApiClient } from '../src/api/sadhanaClient';
 import '../src/portalStyles';
 
 const requestedRole = new URLSearchParams(location.search).get('role') || 'admin';
+const isSuperAdmin = new URLSearchParams(location.search).get('superAdmin') === 'true';
 const scenario = new URLSearchParams(location.search).get('scenario');
 const requestedScope = new URLSearchParams(location.search).get('scope');
 const detailScenario = scenario === 'detail-tabs';
@@ -438,6 +439,7 @@ const staff: CloudSession['staff'] =
     ? {
         subject: 'e2e-admin',
         role: 'admin',
+        ...(isSuperAdmin ? { isSuperAdmin: true } : {}),
         displayName: 'Fixture Administrator',
         institutions: scopedInstitutions,
         adminInstitutions: scopedInstitutions,

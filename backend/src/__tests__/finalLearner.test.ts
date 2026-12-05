@@ -66,6 +66,17 @@ function fake(status: 'approved' | 'revoked' = 'approved') {
             return { Items: [] };
         }
       }
+      if (command.constructor.name === 'BatchGetCommand') {
+        const [tableName, request] = Object.entries(x.RequestItems)[0] as [string, any];
+        const rows = tableName.endsWith('-classes')
+          ? request.Keys.filter((key: any) => key.classId === 'cls1').map(() => ({
+              classId: 'cls1',
+              institutionId: 'raaga',
+              name: 'Existing Class',
+            }))
+          : [];
+        return { Responses: { [tableName]: rows }, UnprocessedKeys: {} };
+      }
       if (command.constructor.name === 'GetCommand') {
         if (x.TableName.endsWith('-people'))
           return { Item: x.Key.personId === 'per_parent' ? actor : student };

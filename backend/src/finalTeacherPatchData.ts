@@ -1,4 +1,4 @@
-/** Canonical-only teacher profile updates. Account linking and academy removal remain separately reviewed. */
+/** Canonical-only teacher profile updates. Account linking remains separately reviewed. */
 import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, ScanCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
@@ -65,15 +65,22 @@ export function makeFinalTeacherPatch(db: Client) {
       throw httpError(400, 'Invalid teacher institutions.');
     if (
       !Array.isArray(old.institutions) ||
-      old.institutions.some((academy: string) => !insts.includes(academy))
+      old.institutions.some((academy: string) => academy !== 'raaga' && academy !== 'sruti')
     )
-      throw httpError(409, 'Removing academy membership requires dedicated review.');
+      throw httpError(409, 'Teacher academy memberships require review before this change.');
     if (!old.institutions.includes(inst) || !person.institutionIds?.includes(inst))
       throw httpError(403, 'Teacher does not belong to this academy.');
-    // Adding a teacher to another academy requires an administrator in every
-    // academy whose staff directory and teaching permissions will change.
-    for (const academy of insts) demandInstitution(claims, academy);
-    if (typeof body.cognitoSub !== 'string' || body.cognitoSub !== String(old.cognitoSub || ''))
+    // Any membership change affects both the old and new academy directories.
+    // Require an administrator for each affected academy before changing it.
+    const affected = [...new Set([...old.institutions, ...insts])] as InstitutionId[];
+    for (const academy of affected) demandInstitution(claims, academy);
+    // PATCH requests that edit ordinary teacher fields may omit the login link.
+    // Preserve it unless a caller explicitly supplies a different value, which
+    // still requires the separate, verified account-link workflow.
+    if (
+      Object.hasOwn(body, 'cognitoSub') &&
+      (typeof body.cognitoSub !== 'string' || body.cognitoSub !== String(old.cognitoSub || ''))
+    )
       throw httpError(409, 'Teacher account-link changes require dedicated verification.');
     if (
       typeof body.displayName !== 'string' ||
@@ -100,6 +107,7 @@ export function makeFinalTeacherPatch(db: Client) {
       throw httpError(409, 'Teacher activation changes require dedicated review.');
     const now = new Date().toISOString();
     const added = insts.filter((academy: InstitutionId) => !old.institutions.includes(academy));
+    const removed = old.institutions.filter((academy: InstitutionId) => !insts.includes(academy));
     const changed = {
       ...old,
       displayName: clean(body.displayName),
@@ -118,7 +126,7 @@ export function makeFinalTeacherPatch(db: Client) {
       version: person.version + 1,
       updatedAt: now,
     };
-    const auditRows = insts.map((academy: InstitutionId) => ({
+    const auditRows = affected.map((academy: InstitutionId) => ({
       Put: {
         TableName: entityTable('audit'),
         Item: {
@@ -126,7 +134,9 @@ export function makeFinalTeacherPatch(db: Client) {
           institutionId: academy,
           action: added.includes(academy)
             ? 'TEACHER_ACADEMY_MEMBERSHIP_ADDED'
-            : 'TEACHER_PROFILE_UPDATED',
+            : removed.includes(academy)
+              ? 'TEACHER_ACADEMY_MEMBERSHIP_REMOVED'
+              : 'TEACHER_PROFILE_UPDATED',
           resourceType: 'teacher',
           resourceId: id,
           actorCognitoSub: claims.sub,

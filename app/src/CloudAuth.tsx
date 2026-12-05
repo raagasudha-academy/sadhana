@@ -45,6 +45,7 @@ const cognitoDomain = (value: string) =>
 export interface CloudSession {
   staff: StaffResponse;
   api: SadhanaApiClient;
+  getAccessToken: () => string;
   signOut: () => Promise<void>;
   beginPhoneChange: (phone: string) => Promise<void>;
   verifyPhoneChange: (code: string) => Promise<void>;
@@ -354,6 +355,7 @@ function SignInGate() {
   const session = {
     staff: { ...staff, displayName, photoUrl: staff.photoUrl || profilePicture },
     api,
+    getAccessToken: () => token,
     signOut,
     beginPhoneChange,
     verifyPhoneChange,
