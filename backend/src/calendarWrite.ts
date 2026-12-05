@@ -136,6 +136,9 @@ function target(record: ScheduleRecord, existing?: Record<string, any>) {
       SK: `RECORD#${id}`,
       entityType: 'schedule',
     },
+    // Final-table cutover rows keep a compact read projection alongside the
+    // canonical session fields. Keep that projection in sync after edits.
+    calendarRecord: { ...(existing?.calendarRecord || {}), ...original },
   };
   if (kind === 'class') {
     Object.assign(next, {
@@ -154,9 +157,9 @@ function target(record: ScheduleRecord, existing?: Record<string, any>) {
       localEndTime: record.endTime,
       allDay: record.allDay === true,
       timezone: 'Europe/London',
-      classId: record.classId || null,
+      classId: existing?.classId || record.classId || null,
       status: record.status || 'confirmed',
-      teacherPersonIds: record.teacherId ? [record.teacherId] : [],
+      teacherPersonIds: existing?.teacherPersonIds ?? (record.teacherId ? [record.teacherId] : []),
     });
     if (!record.allDay) {
       next.startAt = utcForWallTime(record.date!, record.startTime);
@@ -580,9 +583,29 @@ export function makeM95CalendarWriter(client: CalendarClient) {
       const stored = matches.find(Boolean);
       if (!stored || stored.institutionId !== inst)
         throw httpError(404, 'Schedule entry not found.');
-      if (!['class', 'class-session'].includes(stored.legacyPayload?.recordType))
+      const source = stored.legacyPayload ?? stored.calendarRecord;
+      const recordType = source?.recordType ?? stored.recordType;
+      if (!['class', 'class-session'].includes(recordType))
         throw httpError(501, 'This record type is not yet enabled for M9 writes.');
-      const current = stored.legacyPayload as ScheduleRecord;
+      // Cutover copies preserve schedule-shaped fields in calendarRecord while
+      // canonical rows store the current date and time at the top level.
+      const current = {
+        ...(source || {}),
+        id: source?.id ?? stored.classId ?? stored.sessionId ?? id,
+        recordType,
+        institution: source?.institution ?? stored.institutionId ?? inst,
+        version: stored.version ?? source?.version,
+        date: source?.date ?? stored.localDate,
+        endDate: source?.endDate ?? stored.localEndDate,
+        startTime: source?.startTime ?? stored.localStartTime,
+        endTime: source?.endTime ?? stored.localEndTime,
+        allDay: source?.allDay ?? stored.allDay,
+        timezone: source?.timezone ?? stored.timezone ?? 'Europe/London',
+        status: source?.status ?? stored.status,
+        ...(recordType === 'class-session'
+          ? { classId: stored.classId ?? source?.classId }
+          : {}),
+      } as ScheduleRecord;
       if (
         !Number.isInteger(raw.expectedVersion) ||
         raw.expectedVersion !== stored.version ||

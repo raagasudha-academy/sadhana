@@ -149,13 +149,17 @@ export function makeM10OperationalReadRoutes(
   resolveActorName?: (sub: string) => Promise<string>,
 ): DomainRoute {
   return async ({ parts, method, inst, claims, query }) => {
-    if (process.env.M10_OPERATIONAL_M9_READS !== 'enabled') return undefined;
+    const finalTablesReady =
+      process.env.SADHANA_ENTITY_TABLE_SET === 'final' &&
+      process.env.SADHANA_ENTITY_FINAL_ACK === 'enabled' &&
+      process.env.SADHANA_DATA_MODE !== 'split';
+    if (!finalTablesReady && process.env.M10_OPERATIONAL_M9_READS !== 'enabled') return undefined;
     const isAudit = parts.length === 1 && parts[0] === 'audit';
     const isPractice = parts.length === 1 && parts[0] === 'practice';
     if (!isAudit && !isPractice) return undefined;
     if (inst !== 'raaga' && inst !== 'sruti') throw httpError(400, 'Select a valid institution.');
     demandInstitution(claims, inst);
-    if (process.env.M9_TARGET_REPOSITORY_ENABLED !== 'read-only')
+    if (!finalTablesReady && process.env.M9_TARGET_REPOSITORY_ENABLED !== 'read-only')
       return json(503, { error: 'M9 operational reader disabled.' });
     if (method !== 'GET')
       return json(503, {

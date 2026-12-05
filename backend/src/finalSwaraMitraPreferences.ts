@@ -114,10 +114,13 @@ export function makeFinalSwaraMitraPreferences(db: DB, now = () => new Date().to
       claims: Claims,
       input: { whatsappAllowed: boolean },
     ) {
-      // Imported students keep STUDENT-* IDs; students created in the
-      // canonical people model use PERSON-* IDs. Both are emitted by the
-      // authorised class roster and are resolved by the same personId key.
-      if (!/^(?:STUDENT|PERSON)-[0-9a-f-]{36}$/i.test(studentId))
+      // Imports can retain STUDENT-* IDs, older canonical imports use stable
+      // per_<sha256> IDs, and newer people use PERSON-* IDs. The authorised
+      // class roster emits these identifiers and all resolve by personId.
+      if (
+        !/^(?:STUDENT|PERSON)-[0-9a-f-]{36}$/i.test(studentId) &&
+        !/^per_[0-9a-f]{64}$/i.test(studentId)
+      )
         throw httpError(400, 'Invalid student ID.');
       const response = await db.send(
         new GetCommand({
