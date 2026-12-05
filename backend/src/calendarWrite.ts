@@ -602,9 +602,7 @@ export function makeM95CalendarWriter(client: CalendarClient) {
         allDay: source?.allDay ?? stored.allDay,
         timezone: source?.timezone ?? stored.timezone ?? 'Europe/London',
         status: source?.status ?? stored.status,
-        ...(recordType === 'class-session'
-          ? { classId: stored.classId ?? source?.classId }
-          : {}),
+        ...(recordType === 'class-session' ? { classId: stored.classId ?? source?.classId } : {}),
       } as ScheduleRecord;
       if (
         !Number.isInteger(raw.expectedVersion) ||
