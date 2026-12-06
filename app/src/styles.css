@@ -1966,6 +1966,32 @@ a {
   font-size: 10px;
   text-align: right;
 }
+.swara-practice-reminder__session-list {
+  margin-bottom: 12px;
+  padding: 12px 14px;
+  border: 1px solid #dfe6f1;
+  border-radius: 11px;
+  background: #f7f9fc;
+}
+.swara-practice-reminder__session-list > strong {
+  display: block;
+  margin-bottom: 7px;
+  color: #30435f;
+  font-size: 12px;
+}
+.swara-practice-reminder__session-list p {
+  margin: 5px 0 0;
+  color: #5d6f89;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.swara-practice-reminder__message small {
+  display: block;
+  margin-top: 6px;
+  color: #71809a;
+  font-size: 12px;
+  line-height: 1.45;
+}
 .swara-practice-reminder__preview-empty {
   align-self: center;
   margin: auto;

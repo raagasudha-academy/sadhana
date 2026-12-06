@@ -215,6 +215,7 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
           attendanceEnabled: boolean;
           attendanceLeadHours: number;
           attendanceSendWhatsApp: boolean;
+          attendanceMessage: string;
           daysOfWeek: number[];
           time: string;
           sendWhatsApp: boolean;
@@ -232,6 +233,7 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         attendanceEnabled: boolean;
         attendanceLeadHours: number;
         attendanceSendWhatsApp: boolean;
+        attendanceMessage: string;
         daysOfWeek: number[];
         time: string;
         sendWhatsApp: boolean;

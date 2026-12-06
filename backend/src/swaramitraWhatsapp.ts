@@ -266,8 +266,14 @@ export async function swaraMitraWhatsappRoute(event: SadhanaHttpEvent) {
   });
   if (listed.PaginationToken || verifiedUsers.length > 1)
     return json(200, { status: 'ambiguous', learners: [] });
-  const subject = verifiedUsers[0]?.Attributes?.find((value) => value.Name === 'sub')?.Value;
+  const verifiedUser = verifiedUsers[0];
+  const attribute = (name: string) =>
+    verifiedUser?.Attributes?.find((value) => value.Name === name)?.Value;
+  const subject = attribute('sub');
   if (!subject) return json(200, { status: 'unmatched', learners: [] });
+  const contactName =
+    attribute('name') ||
+    [attribute('given_name'), attribute('family_name')].filter(Boolean).join(' ');
 
   const baseReader = m10FinalFamilyAccessReader();
   const reader = {
@@ -306,7 +312,12 @@ export async function swaraMitraWhatsappRoute(event: SadhanaHttpEvent) {
   }));
   if (linkedStudentRecords.length === 0) return json(200, { status: 'unlinked', learners: [] });
   if (learners.length === 0) return json(200, { status: 'permission_required', learners: [] });
-  if (studentId === undefined) return json(200, { status: 'linked', learners });
+  if (studentId === undefined)
+    return json(200, {
+      status: 'linked',
+      learners,
+      ...(contactName ? { contactName } : {}),
+    });
 
   const learner = learners.find((record) => record.id === studentId);
   if (!learner)
@@ -335,6 +346,7 @@ export async function swaraMitraWhatsappRoute(event: SadhanaHttpEvent) {
   return json(200, {
     status: 'linked',
     learner,
+    ...(contactName ? { contactName } : {}),
     dashboard: cleanDashboard(dashboard, classDetails),
     ...(includeHomework
       ? {
