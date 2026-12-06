@@ -26,6 +26,12 @@ test('M9 media receipts must be verified and media flag enabled before submissio
   assert.match(src, /mediaStatus!=='ready'/);
   assert.match(src, /validateM9MediaSelection/);
 });
+test('teacher material storage uses the configured learner media bucket with legacy fallback', () => {
+  assert.match(
+    src,
+    /SADHANA_LEARNER_MEDIA_BUCKET\s*\|\|\s*process\.env\.SADHANA_HOMEWORK_MEDIA_BUCKET/,
+  );
+});
 test('homework writes compare legacy deadline fields and nullable release times safely', () => {
   assert.match(src, /attribute_type\(releaseAt,:nullType\)/);
   assert.match(src, /attribute_type\(dueAt,:nullType\).*dueDate=:dueDate/);

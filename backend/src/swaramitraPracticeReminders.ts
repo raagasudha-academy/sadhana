@@ -22,6 +22,29 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const reminderId = (institution: InstitutionId, classId: string) => `${institution}#${classId}`;
 const validTime = (value: unknown): value is string =>
   typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
+const DEFAULT_ATTENDANCE_MESSAGE =
+  'A reminder for your {className} class. Please check Sadhana for the latest details.';
+
+function renderAttendanceMessage(template: string, session: any, institution: InstitutionId) {
+  const location = typeof session.location === 'string' ? session.location.trim() : '';
+  const details = [
+    `${formatDate(session.date)} · ${session.startTime}${session.endTime ? `–${session.endTime}` : ''} UK time`,
+    location ? `Location: ${location}` : '',
+  ].filter(Boolean);
+  const replacements: Record<string, string> = {
+    className: String(session.name || 'class'),
+    date: formatDate(session.date),
+    time: session.startTime,
+    endTime: session.endTime || '',
+    location,
+    academy: institution === 'sruti' ? 'Śruti' : 'Raaga Sudha',
+  };
+  const body = (template || DEFAULT_ATTENDANCE_MESSAGE).replace(
+    /\{(className|date|time|endTime|location|academy)\}/g,
+    (_match, key: string) => replacements[key] || '',
+  );
+  return `${body.trim()}\n${details.join('\n')}`;
+}
 
 function localParts(date: Date) {
   const parts = new Intl.DateTimeFormat('en-GB', {
@@ -134,6 +157,7 @@ type Reminder = {
   attendanceEnabled: boolean;
   attendanceLeadHours: number;
   attendanceSendWhatsApp: boolean;
+  attendanceMessage: string;
   daysOfWeek: number[];
   time: string;
   sendWhatsApp: boolean;
@@ -154,6 +178,7 @@ const cleanReminder = (row: Record<string, any>) => ({
   attendanceEnabled: row.attendanceEnabled !== false,
   attendanceLeadHours: Number(row.attendanceLeadHours) || 24,
   attendanceSendWhatsApp: row.attendanceSendWhatsApp === true,
+  attendanceMessage: row.attendanceMessage || DEFAULT_ATTENDANCE_MESSAGE,
   daysOfWeek: Array.isArray(row.daysOfWeek) ? row.daysOfWeek : [],
   time: row.time || '18:00',
   sendWhatsApp: row.sendWhatsApp === true,
@@ -195,6 +220,7 @@ export function makeSwaraMitraPracticeReminderConfig(db: DB, now = () => new Dat
         attendanceEnabled: boolean;
         attendanceLeadHours: number;
         attendanceSendWhatsApp: boolean;
+        attendanceMessage: string;
         actor: string;
         actorDisplayName?: string;
         expectedVersion?: number;
@@ -227,6 +253,7 @@ export function makeSwaraMitraPracticeReminderConfig(db: DB, now = () => new Dat
         attendanceEnabled: input.attendanceEnabled,
         attendanceLeadHours: input.attendanceLeadHours,
         attendanceSendWhatsApp: input.attendanceSendWhatsApp,
+        attendanceMessage: input.attendanceMessage || DEFAULT_ATTENDANCE_MESSAGE,
         daysOfWeek: input.daysOfWeek,
         time: input.time,
         sendWhatsApp: input.sendWhatsApp,
@@ -242,6 +269,7 @@ export function makeSwaraMitraPracticeReminderConfig(db: DB, now = () => new Dat
               attendanceEnabled: row.attendanceEnabled !== false,
               attendanceLeadHours: Number(row.attendanceLeadHours) || 24,
               attendanceSendWhatsApp: row.attendanceSendWhatsApp === true,
+              attendanceMessage: row.attendanceMessage || DEFAULT_ATTENDANCE_MESSAGE,
               enabled: row.enabled === true,
               daysOfWeek: Array.isArray(row.daysOfWeek) ? [...row.daysOfWeek].sort() : [],
               time: row.time || '18:00',
@@ -380,6 +408,7 @@ export async function swaraMitraPracticeReminderRoute(
     'attendanceEnabled',
     'attendanceLeadHours',
     'attendanceSendWhatsApp',
+    'attendanceMessage',
     'daysOfWeek',
     'time',
     'sendWhatsApp',
@@ -400,6 +429,8 @@ export async function swaraMitraPracticeReminderRoute(
     typeof data.attendanceEnabled !== 'boolean' ||
     ![2, 6, 12, 24].includes(data.attendanceLeadHours) ||
     typeof data.attendanceSendWhatsApp !== 'boolean' ||
+    (data.attendanceMessage !== undefined &&
+      (typeof data.attendanceMessage !== 'string' || data.attendanceMessage.length > 500)) ||
     typeof data.sendWhatsApp !== 'boolean' ||
     !Array.isArray(data.daysOfWeek) ||
     data.daysOfWeek.some(
@@ -441,6 +472,10 @@ export async function swaraMitraPracticeReminderRoute(
     attendanceEnabled: data.attendanceEnabled,
     attendanceLeadHours: data.attendanceLeadHours,
     attendanceSendWhatsApp: data.attendanceSendWhatsApp,
+    attendanceMessage:
+      typeof data.attendanceMessage === 'string'
+        ? data.attendanceMessage.trim() || DEFAULT_ATTENDANCE_MESSAGE
+        : DEFAULT_ATTENDANCE_MESSAGE,
     daysOfWeek: data.daysOfWeek,
     time: data.time,
     sendWhatsApp: data.sendWhatsApp,
@@ -595,7 +630,11 @@ async function runAttendanceReminders(db: DB, dependencies: any, now: Date) {
       const location = typeof session.location === 'string' ? session.location.trim() : '';
       const locationLabel = location ? ` Location: ${location}.` : '';
       const message = `A reminder that ${className} is in ${leadLabel} (${formatDate(session.date)} at ${startLabel} UK time).${locationLabel} Please check Sadhana for the latest details.`;
-      const whatsappMessage = `This class is in ${leadLabel} (${formatDate(session.date)} at ${startLabel} UK time).${locationLabel} Please check Sadhana for the latest details.`;
+      const whatsappMessage = `${renderAttendanceMessage(
+        setting?.attendanceMessage || DEFAULT_ATTENDANCE_MESSAGE,
+        { ...session, name: className },
+        institution,
+      )}\nThis class is in ${leadLabel}.`;
       const requestId = createHash('sha256')
         .update(`attendance-reminder\n${institution}\n${classId}\n${session.date}`)
         .digest('hex');

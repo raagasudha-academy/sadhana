@@ -140,7 +140,10 @@ export default function TeacherWorkspace({
       setExistingMaterials(links.records);
       setRemovedMaterialIds([]);
       setHomeworkFiles([]);
-      setHomeworkWhatsAppDraft({ enabled: false, message: '' });
+      // Editing published homework should notify opted-in families by default.
+      // The live preview supplies the current title and due date until the
+      // teacher chooses to customise the message.
+      setHomeworkWhatsAppDraft({ enabled: true, message: '' });
       setEditingHomework({ id: a.id, version: a.version || 1 });
       setHomeworkTitle(a.title);
       setHomeworkInstructions(a.instructions);
@@ -249,8 +252,9 @@ export default function TeacherWorkspace({
       let whatsappDestinations = 0;
       if (homeworkWhatsAppDraft.enabled) {
         try {
-          const message = homeworkWhatsAppDraft.message.trim();
-          if (!message) throw new Error('Enter a message, or untick the WhatsApp option.');
+          const message =
+            homeworkWhatsAppDraft.message.trim() ||
+            `${wasEditing ? 'Homework updated' : 'New homework'}: ${homeworkTitle || 'your assignment'}${homeworkDue ? `, due ${homeworkDue}` : ''}. Open Sadhana to view the instructions.`;
           const queued = await cloud.api.sendSwaraMitraScheduleUpdate(workspace, effectiveClass, {
             resourceId: id,
             title: wasEditing ? 'Homework updated' : 'New homework',
