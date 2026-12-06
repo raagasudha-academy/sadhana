@@ -15,7 +15,7 @@ import {
 
 export { homeworkFileAllowed, homeworkSelectionAllowed };
 
-type Material = { id: string; mime: string; size: number; url: string };
+type Material = { id: string; mime: string; size: number; fileName?: string; url: string };
 export const homeworkMediaKind = (mime: string) =>
   mime.startsWith('image/')
     ? 'Image'
@@ -37,10 +37,12 @@ export function HomeworkMediaPreview({
   mime,
   url,
   alt,
+  fileName,
 }: {
   mime: string;
   url: string;
   alt: string;
+  fileName?: string;
 }) {
   if (mime.startsWith('image/'))
     return (
@@ -52,9 +54,10 @@ export function HomeworkMediaPreview({
     return <audio controls preload="none" aria-label={alt} src={url} />;
   if (mime.startsWith('video/'))
     return <video controls playsInline preload="metadata" aria-label={alt} src={url} />;
+  const label = fileName?.trim() || homeworkMediaKind(mime);
   return (
-    <a href={url} target="_blank" rel="noreferrer" aria-label={`Open ${homeworkMediaKind(mime)}`}>
-      Open {homeworkMediaKind(mime)}
+    <a href={url} target="_blank" rel="noreferrer" aria-label={`Open ${label}`}>
+      {label}
     </a>
   );
 }
@@ -78,7 +81,7 @@ export function TeacherHomeworkMaterials({
     [version, setVersion] = useState(initialVersion),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
-    [pending, setPending] = useState<Array<{ id: string; mime: string }>>([]);
+    [pending, setPending] = useState<Array<{ id: string; mime: string; fileName?: string }>>([]);
   const currentMaterialMimes = [
     ...records.map((record) => record.mime),
     ...pending.map((record) => record.mime),
@@ -100,7 +103,7 @@ export function TeacherHomeworkMaterials({
     const selectedFiles = Array.from(files);
     setBusy(true);
     setError('');
-    const uploaded: Array<{ id: string; mime: string }> = [];
+    const uploaded: Array<{ id: string; mime: string; fileName?: string }> = [];
     try {
       const mimes = [...records.map((r) => r.mime), ...pending.map((r) => r.mime)];
       const nextMimes = [...mimes, ...selectedFiles.map(homeworkMimeForFile)];
@@ -117,6 +120,7 @@ export function TeacherHomeworkMaterials({
           homeworkId,
           mime,
           file.size,
+          file.name,
         );
         const response = await fetch(signed.uploadUrl, {
           method: 'PUT',
@@ -129,8 +133,13 @@ export function TeacherHomeworkMaterials({
           classId,
           homeworkId,
           signed.key,
+          file.name,
         );
-        uploaded.push({ id: saved.record.id, mime: saved.record.mime });
+        uploaded.push({
+          id: saved.record.id,
+          mime: saved.record.mime,
+          fileName: saved.record.fileName || file.name,
+        });
       }
       setPending((p) => [...p, ...uploaded]);
     } catch (e) {
@@ -165,7 +174,7 @@ export function TeacherHomeworkMaterials({
         {records.map((r) => (
           <li key={r.id}>
             <a href={r.url} target="_blank" rel="noreferrer">
-              {homeworkMediaKind(r.mime)} · {(r.size / 1_000_000).toFixed(1)} MB
+              {r.fileName || homeworkMediaKind(r.mime)} · {(r.size / 1_000_000).toFixed(1)} MB
             </a>
             {editable && (
               <button
@@ -186,8 +195,8 @@ export function TeacherHomeworkMaterials({
       </ul>
       {pending.length > 0 && (
         <p>
-          {pending.length} new attachment(s) uploaded privately; click Save attachments to publish
-          them.
+          {pending.map((item) => item.fileName || homeworkMediaKind(item.mime)).join(', ')} uploaded
+          privately; click Save attachments to publish them.
         </p>
       )}
       {editable && (
@@ -256,7 +265,12 @@ export function LearnerHomeworkMaterials({
       <ul>
         {records.map((r) => (
           <li key={r.id}>
-            <HomeworkMediaPreview mime={r.mime} url={r.url} alt="Assignment attachment" />
+            <HomeworkMediaPreview
+              mime={r.mime}
+              url={r.url}
+              alt={r.fileName || 'Assignment attachment'}
+              fileName={r.fileName}
+            />
           </li>
         ))}
       </ul>

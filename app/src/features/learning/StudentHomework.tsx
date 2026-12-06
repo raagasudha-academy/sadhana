@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Info, UploadCloud, X } from 'lucide-react';
 import type { StudentPortalContext } from './useStudentPortalController';
 import { HomeworkInstructions } from './HomeworkInstructions';
-import { LearnerHomeworkMaterials } from '../../HomeworkMaterials';
+import { LearnerHomeworkMaterials, homeworkMediaKind } from '../../HomeworkMaterials';
 import AudioFeedbackRecorder from '../../AudioFeedbackRecorder';
 import { homeworkMediaAccept } from '../../homeworkMediaPolicy';
 
@@ -230,11 +230,11 @@ export function StudentHomework({ context }: { context: StudentPortalContext }) 
                               />
                             ) : (
                               <a href={a.url} target="_blank" rel="noreferrer">
-                                Previous attachment ({a.mime})
+                                {a.name || homeworkMediaKind(a.mime)}
                               </a>
                             )
                           ) : (
-                            a.name || a.mime
+                            a.name || homeworkMediaKind(a.mime)
                           )}{' '}
                           {submissionEditable && (
                             <button
