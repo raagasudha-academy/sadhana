@@ -814,13 +814,17 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         { institution, body: { ids, expectedVersion } },
       ),
     teacherHomeworkMaterialLinks: (institution: InstitutionId, classId: string, id: string) =>
-      request<{ records: Array<{ id: string; mime: string; size: number; fileName?: string; url: string }> }>(
+      request<{
+        records: Array<{ id: string; mime: string; size: number; fileName?: string; url: string }>;
+      }>(
         'GET',
         `/homework/${encodeURIComponent(classId)}/materials/${encodeURIComponent(id)}/links`,
         { institution },
       ),
     learnerHomeworkMaterialLinks: (institution: InstitutionId, studentId: string, id: string) =>
-      request<{ records: Array<{ id: string; mime: string; size: number; fileName?: string; url: string }> }>(
+      request<{
+        records: Array<{ id: string; mime: string; size: number; fileName?: string; url: string }>;
+      }>(
         'GET',
         `/learner/${encodeURIComponent(studentId)}/homework/${encodeURIComponent(id)}/materials`,
         { institution },
