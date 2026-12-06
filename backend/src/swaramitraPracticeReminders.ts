@@ -28,9 +28,7 @@ const DEFAULT_ATTENDANCE_MESSAGE =
   '⏰ *{academy} · {className}*\nYour class is {reminderLead}.\n*{date} · {timeRange} UK time*\nLocation: {location}\nSee you there!';
 
 const attendanceMessage = (value: unknown) =>
-  typeof value !== 'string' ||
-  !value.trim() ||
-  value.trim() === LEGACY_DEFAULT_ATTENDANCE_MESSAGE
+  typeof value !== 'string' || !value.trim() || value.trim() === LEGACY_DEFAULT_ATTENDANCE_MESSAGE
     ? DEFAULT_ATTENDANCE_MESSAGE
     : value.trim();
 
@@ -71,10 +69,15 @@ function renderAttendanceMessage(
     academy: institution === 'sruti' ? 'Śruti' : 'Raaga Sudha',
     reminderLead: leadHours === 24 ? 'tomorrow' : `in ${leadHours} hours`,
   };
-  const body = configuredTemplate.replace(
-    /\{(className|date|time|endTime|timeRange|location|academy|reminderLead)\}/g,
-    (_match, key: string) => replacements[key] || '',
-  ).split('\n').filter((line) => line.trim() !== 'Location:').join('\n').trim();
+  const body = configuredTemplate
+    .replace(
+      /\{(className|date|time|endTime|timeRange|location|academy|reminderLead)\}/g,
+      (_match, key: string) => replacements[key] || '',
+    )
+    .split('\n')
+    .filter((line) => line.trim() !== 'Location:')
+    .join('\n')
+    .trim();
   const details = [
     !hasDate || !hasTime
       ? `${formatDate(session.date)} · ${formatTimeRange(session.startTime, session.endTime)} UK time`

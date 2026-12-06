@@ -63,7 +63,10 @@ function formatSessionDate(date: string) {
 function formatSessionTimeRange(startTime?: string, endTime?: string) {
   const formatTime = (time: string) => {
     const [hour, minute] = time.split(':').map(Number);
-    return { time: `${hour % 12 || 12}:${String(minute).padStart(2, '0')}`, period: hour < 12 ? 'am' : 'pm' };
+    return {
+      time: `${hour % 12 || 12}:${String(minute).padStart(2, '0')}`,
+      period: hour < 12 ? 'am' : 'pm',
+    };
   };
   if (!startTime) return 'Time to be confirmed';
   const start = formatTime(startTime);
@@ -292,7 +295,9 @@ export function PracticeReminderSettings({
                 ? DEFAULT_ATTENDANCE_MESSAGE
                 : draft.attendanceMessage;
             const attendanceLead =
-              draft.attendanceLeadHours === 24 ? 'tomorrow' : `in ${draft.attendanceLeadHours} hours`;
+              draft.attendanceLeadHours === 24
+                ? 'tomorrow'
+                : `in ${draft.attendanceLeadHours} hours`;
             const replacedAttendanceTemplate = attendanceTemplate
               .replaceAll('{className}', nextActiveSession?.name || record.name)
               .replaceAll('{date}', sessionDate || 'Date to be confirmed')
