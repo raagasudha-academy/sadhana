@@ -1525,7 +1525,10 @@ export function makeM9Homework(db: HomeworkDB, mediaIO: M9MediaIO = realMediaIO)
   // Only selected, independently verified receipts are exposed on a homework.
   // This does not create a DynamoDB table or access legacy PK/SK records.
   const materialBucket = () => {
-    const bucket = process.env.SADHANA_HOMEWORK_MEDIA_BUCKET;
+    // Current SAM deployments expose the shared private learner-media bucket
+    // under this name; retain the older variable for local/legacy runtimes.
+    const bucket =
+      process.env.SADHANA_LEARNER_MEDIA_BUCKET || process.env.SADHANA_HOMEWORK_MEDIA_BUCKET;
     if (!bucket) throw httpError(503, 'Private teacher material storage not configured');
     return bucket;
   };

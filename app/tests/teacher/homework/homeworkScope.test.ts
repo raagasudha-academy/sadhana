@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { compactSource } from '../../sourceText';
 const teacher = readFileSync('app/src/TeacherWorkspace.tsx', 'utf8');
 const materials = readFileSync('app/src/HomeworkMaterials.tsx', 'utf8');
+const homeworkStyles = readFileSync('app/src/homeworkIcons.css', 'utf8');
 const media = compactSource(readFileSync('backend/src/homeworkMediaPolicy.ts', 'utf8'));
 describe('v13.6.1 homework scope regression', () => {
   it('keeps upload controls in the teacher form without published-card materials panel', () => {
@@ -28,6 +29,16 @@ describe('v13.6.1 homework scope regression', () => {
     expect(media).toContain("'video/mp4'");
     expect(media).toContain("'audio/mp4'");
     expect(compactSource(teacher)).toContain('setEditingHomework({id,version})');
+  });
+  it('enables a WhatsApp update by default when editing and keeps the current preview as fallback', () => {
+    expect(teacher).toContain("setHomeworkWhatsAppDraft({ enabled: true, message: '' })");
+    expect(teacher).toContain('homeworkWhatsAppDraft.message.trim() ||');
+    expect(teacher).toContain("title: wasEditing ? 'Homework updated' : 'New homework'");
+  });
+  it('renders a single full-sized switch track in the teacher homework form', () => {
+    expect(homeworkStyles).toContain('grid-template-columns: 44px minmax(0, 1fr);');
+    expect(homeworkStyles).toContain('height: 26px;');
+    expect(homeworkStyles).not.toContain('grid-template-columns: 18px 18px minmax(0, 1fr);');
   });
   it('locks homework feedback after review and labels the action Reviewed', () => {
     expect(teacher).toContain('row.reviewedAt');
