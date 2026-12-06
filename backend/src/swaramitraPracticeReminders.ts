@@ -22,28 +22,70 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const reminderId = (institution: InstitutionId, classId: string) => `${institution}#${classId}`;
 const validTime = (value: unknown): value is string =>
   typeof value === 'string' && /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(value);
-const DEFAULT_ATTENDANCE_MESSAGE =
+const LEGACY_DEFAULT_ATTENDANCE_MESSAGE =
   'A reminder for your {className} class. Please check Sadhana for the latest details.';
+const DEFAULT_ATTENDANCE_MESSAGE =
+  '⏰ *{academy} · {className}*\nYour class is {reminderLead}.\n*{date} · {timeRange} UK time*\nLocation: {location}\nSee you there!';
 
-function renderAttendanceMessage(template: string, session: any, institution: InstitutionId) {
+const attendanceMessage = (value: unknown) =>
+  typeof value !== 'string' || !value.trim() || value.trim() === LEGACY_DEFAULT_ATTENDANCE_MESSAGE
+    ? DEFAULT_ATTENDANCE_MESSAGE
+    : value.trim();
+
+function formatTimeRange(startTime: string, endTime?: string) {
+  const formatTime = (time: string) => {
+    const [hour, minute] = time.split(':').map(Number);
+    return {
+      time: `${hour % 12 || 12}:${String(minute).padStart(2, '0')}`,
+      period: hour < 12 ? 'am' : 'pm',
+    };
+  };
+  const start = formatTime(startTime);
+  if (!endTime) return `${start.time} ${start.period}`;
+  const end = formatTime(endTime);
+  return start.period === end.period
+    ? `${start.time}–${end.time} ${end.period}`
+    : `${start.time} ${start.period}–${end.time} ${end.period}`;
+}
+
+function renderAttendanceMessage(
+  template: string,
+  session: any,
+  institution: InstitutionId,
+  leadHours: number,
+) {
   const location = typeof session.location === 'string' ? session.location.trim() : '';
-  const details = [
-    `${formatDate(session.date)} · ${session.startTime}${session.endTime ? `–${session.endTime}` : ''} UK time`,
-    location ? `Location: ${location}` : '',
-  ].filter(Boolean);
+  const configuredTemplate = attendanceMessage(template);
+  const hasDate = configuredTemplate.includes('{date}');
+  const hasTime =
+    configuredTemplate.includes('{timeRange}') || configuredTemplate.includes('{time}');
   const replacements: Record<string, string> = {
     className: String(session.name || 'class'),
     date: formatDate(session.date),
     time: session.startTime,
     endTime: session.endTime || '',
+    timeRange: formatTimeRange(session.startTime, session.endTime),
     location,
     academy: institution === 'sruti' ? 'Śruti' : 'Raaga Sudha',
+    reminderLead: leadHours === 24 ? 'tomorrow' : `in ${leadHours} hours`,
   };
-  const body = (template || DEFAULT_ATTENDANCE_MESSAGE).replace(
-    /\{(className|date|time|endTime|location|academy)\}/g,
-    (_match, key: string) => replacements[key] || '',
-  );
-  return `${body.trim()}\n${details.join('\n')}`;
+  const body = configuredTemplate
+    .replace(
+      /\{(className|date|time|endTime|timeRange|location|academy|reminderLead)\}/g,
+      (_match, key: string) => replacements[key] || '',
+    )
+    .split('\n')
+    .filter((line) => line.trim() !== 'Location:')
+    .join('\n')
+    .trim();
+  const details = [
+    !hasDate || !hasTime
+      ? `${formatDate(session.date)} · ${formatTimeRange(session.startTime, session.endTime)} UK time`
+      : '',
+    location && !configuredTemplate.includes('{location}') ? `Location: ${location}` : '',
+    !configuredTemplate.includes('{reminderLead}') ? `This class is in ${leadHours} hours.` : '',
+  ].filter(Boolean);
+  return [body, ...details].filter(Boolean).join('\n');
 }
 
 function localParts(date: Date) {
@@ -88,10 +130,13 @@ function londonWallTime(date: string, time: string) {
 function formatDate(date: string) {
   return new Intl.DateTimeFormat('en-GB', {
     timeZone: TIME_ZONE,
+    weekday: 'long',
     day: 'numeric',
-    month: 'short',
+    month: 'long',
     year: 'numeric',
-  }).format(new Date(`${date}T12:00:00Z`));
+  })
+    .format(new Date(`${date}T12:00:00Z`))
+    .replace(',', '');
 }
 
 /** Return the next matching wall-clock time in Europe/London, including DST changes. */
@@ -178,7 +223,7 @@ const cleanReminder = (row: Record<string, any>) => ({
   attendanceEnabled: row.attendanceEnabled !== false,
   attendanceLeadHours: Number(row.attendanceLeadHours) || 24,
   attendanceSendWhatsApp: row.attendanceSendWhatsApp === true,
-  attendanceMessage: row.attendanceMessage || DEFAULT_ATTENDANCE_MESSAGE,
+  attendanceMessage: attendanceMessage(row.attendanceMessage),
   daysOfWeek: Array.isArray(row.daysOfWeek) ? row.daysOfWeek : [],
   time: row.time || '18:00',
   sendWhatsApp: row.sendWhatsApp === true,
@@ -253,7 +298,7 @@ export function makeSwaraMitraPracticeReminderConfig(db: DB, now = () => new Dat
         attendanceEnabled: input.attendanceEnabled,
         attendanceLeadHours: input.attendanceLeadHours,
         attendanceSendWhatsApp: input.attendanceSendWhatsApp,
-        attendanceMessage: input.attendanceMessage || DEFAULT_ATTENDANCE_MESSAGE,
+        attendanceMessage: attendanceMessage(input.attendanceMessage),
         daysOfWeek: input.daysOfWeek,
         time: input.time,
         sendWhatsApp: input.sendWhatsApp,
@@ -269,7 +314,7 @@ export function makeSwaraMitraPracticeReminderConfig(db: DB, now = () => new Dat
               attendanceEnabled: row.attendanceEnabled !== false,
               attendanceLeadHours: Number(row.attendanceLeadHours) || 24,
               attendanceSendWhatsApp: row.attendanceSendWhatsApp === true,
-              attendanceMessage: row.attendanceMessage || DEFAULT_ATTENDANCE_MESSAGE,
+              attendanceMessage: attendanceMessage(row.attendanceMessage),
               enabled: row.enabled === true,
               daysOfWeek: Array.isArray(row.daysOfWeek) ? [...row.daysOfWeek].sort() : [],
               time: row.time || '18:00',
@@ -474,7 +519,7 @@ export async function swaraMitraPracticeReminderRoute(
     attendanceSendWhatsApp: data.attendanceSendWhatsApp,
     attendanceMessage:
       typeof data.attendanceMessage === 'string'
-        ? data.attendanceMessage.trim() || DEFAULT_ATTENDANCE_MESSAGE
+        ? attendanceMessage(data.attendanceMessage)
         : DEFAULT_ATTENDANCE_MESSAGE,
     daysOfWeek: data.daysOfWeek,
     time: data.time,
@@ -634,7 +679,8 @@ async function runAttendanceReminders(db: DB, dependencies: any, now: Date) {
         setting?.attendanceMessage || DEFAULT_ATTENDANCE_MESSAGE,
         { ...session, name: className },
         institution,
-      )}\nThis class is in ${leadLabel}.`;
+        attendanceLeadHours,
+      )}`;
       const requestId = createHash('sha256')
         .update(`attendance-reminder\n${institution}\n${classId}\n${session.date}`)
         .digest('hex');

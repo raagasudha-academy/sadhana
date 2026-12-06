@@ -2,15 +2,15 @@ import './practiceInsights.css';
 import './homeworkCardActions.css';
 import AudioFeedbackRecorder from './AudioFeedbackRecorder';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  homeworkFileAllowed,
-  homeworkSelectionAllowed,
-  homeworkMediaKind,
-  HomeworkMediaPreview,
-} from './HomeworkMaterials';
+import { homeworkMediaKind, HomeworkMediaPreview } from './HomeworkMaterials';
 import { ChevronDown, ChevronRight, UploadCloud } from 'lucide-react';
 import './homeworkIcons.css';
-import { homeworkMediaAccept, homeworkMimeForFile } from './homeworkMediaPolicy';
+import {
+  homeworkMimeForFile,
+  teacherHomeworkFileAllowed,
+  teacherHomeworkMediaAccept,
+  teacherHomeworkSelectionAllowed,
+} from './homeworkMediaPolicy';
 import type { CloudSession } from './CloudAuth';
 import type { InstitutionId } from './types';
 import {
@@ -113,7 +113,10 @@ export default function TeacherWorkspace({
       ...existingMaterials.filter((m) => !removedMaterialIds.includes(m.id)).map((m) => m.mime),
       ...next.map(homeworkMimeForFile),
     ];
-    if (next.some((f) => !homeworkFileAllowed(f)) || !homeworkSelectionAllowed(mimes)) {
+    if (
+      next.some((f) => !teacherHomeworkFileAllowed(f)) ||
+      !teacherHomeworkSelectionAllowed(mimes)
+    ) {
       setError('Choose up to 4 attachments. Check that each file type and size is supported.');
       return;
     }
@@ -857,7 +860,7 @@ export default function TeacherWorkspace({
                     </label>
                     <div className="sv1276-hw-wide sadhana-form-materials">
                       <strong>Attachments · {homeworkAttachmentCount}/4</strong>
-                      <p>Add up to four images, audio files, or videos for the assignment.</p>
+                      <p>Add up to four images, documents, spreadsheets, audio files, or videos.</p>
                       <label className="sadhana-attachment-add">
                         <UploadCloud size={19} />
                         <span>Add attachments</span>
@@ -865,7 +868,7 @@ export default function TeacherWorkspace({
                           aria-label="Add assignment attachments"
                           type="file"
                           multiple
-                          accept={homeworkMediaAccept}
+                          accept={teacherHomeworkMediaAccept}
                           disabled={busy || homeworkAttachmentCount >= 4}
                           onChange={(e) => {
                             chooseHomeworkFiles(e.target.files);

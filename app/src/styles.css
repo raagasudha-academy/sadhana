@@ -1960,29 +1960,53 @@ a {
 .swara-practice-reminder__preview-message p {
   margin: 0 0 8px;
 }
+.swara-practice-reminder__preview-message .swara-practice-reminder__whatsapp-body {
+  margin: 0;
+  white-space: pre-line;
+}
+.swara-practice-reminder__preview-message .swara-practice-reminder__whatsapp-body strong {
+  display: inline;
+  margin: 0;
+  color: inherit;
+}
 .swara-practice-reminder__preview-message > span {
   display: block;
   color: #8490a4;
   font-size: 10px;
   text-align: right;
 }
-.swara-practice-reminder__session-list {
-  margin-bottom: 12px;
+.swara-practice-reminder__next-session {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 16px;
   padding: 12px 14px;
   border: 1px solid #dfe6f1;
   border-radius: 11px;
   background: #f7f9fc;
 }
-.swara-practice-reminder__session-list > strong {
-  display: block;
-  margin-bottom: 7px;
+.swara-practice-reminder__next-session > svg {
+  flex: 0 0 auto;
+  margin-top: 1px;
+  color: #61779c;
+}
+.swara-practice-reminder__next-session > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.swara-practice-reminder__next-session strong {
   color: #30435f;
   font-size: 12px;
 }
-.swara-practice-reminder__session-list p {
-  margin: 5px 0 0;
+.swara-practice-reminder__next-session span {
   color: #5d6f89;
   font-size: 11px;
+  line-height: 1.45;
+}
+.swara-practice-reminder__preview-meta {
+  color: #8490a4;
+  font-size: 10px;
   line-height: 1.45;
 }
 .swara-practice-reminder__message small {

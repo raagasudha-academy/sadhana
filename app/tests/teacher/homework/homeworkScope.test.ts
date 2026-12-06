@@ -15,9 +15,13 @@ describe('v13.6.1 homework scope regression', () => {
     expect(teacher).toContain('Add attachments');
     expect(teacher).not.toContain('<TeacherHomeworkMaterials');
   });
-  it('does not offer document upload', () => {
+  it('offers PDF, Word, Excel, and CSV homework attachments', () => {
     expect(materials).not.toContain('Document (soon)');
-    expect(teacher).not.toContain('accept="application/pdf"');
+    expect(teacher).toContain(
+      'Add up to four images, documents, spreadsheets, audio files, or videos.',
+    );
+    expect(readFileSync('app/src/homeworkMediaPolicy.ts', 'utf8')).toContain('application/pdf');
+    expect(readFileSync('app/src/homeworkMediaPolicy.ts', 'utf8')).toContain('.xlsx');
   });
   it('retains the four-file attachment limit and per-file type/size policy', () => {
     expect(media).toContain('5_000_000');
