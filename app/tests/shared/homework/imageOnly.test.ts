@@ -5,12 +5,15 @@ import { compactSource } from '../../sourceText';
 const read = (p: string) => readFileSync(new URL('../../../../' + p, import.meta.url), 'utf8');
 
 describe('homework media scope', () => {
-  it('accepts up to four generic image, audio and video attachments', () => {
+  it('accepts up to four image, audio, video, document, or spreadsheet attachments', () => {
     const m = compactSource(read('backend/src/homeworkMediaPolicy.ts'));
     expect(m).toContain(compactSource('mimes.length > 4'));
     expect(m).toContain("'video/mp4':");
     expect(m).toContain("'audio/mpeg':");
     expect(m).toContain("'audio/webm':");
+    expect(m).toContain('teacherHomeworkMediaRules');
+    expect(m).toContain("'application/pdf':");
+    expect(m).toContain("'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet':");
   });
 
   it('renders teacher/student images inline', () => {

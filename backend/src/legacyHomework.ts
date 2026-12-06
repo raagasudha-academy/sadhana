@@ -26,9 +26,9 @@ import {
 } from './homeworkPublishingPolicy.ts';
 import { makeLearnerActivityNotifications } from './learnerActivityNotifications.ts';
 import {
-  homeworkMediaAllowed,
-  homeworkMediaRules,
-  validateHomeworkMediaCounts,
+  teacherHomeworkMediaAllowed,
+  teacherHomeworkMediaRules,
+  validateTeacherHomeworkMediaCounts,
 } from './homeworkMediaPolicy.ts';
 
 export type HomeworkDB = { send: (command: any) => Promise<any> };
@@ -37,9 +37,9 @@ const assignmentId = (v: unknown) => typeof v === 'string' && /^HOMEWORK-[0-9a-f
 const teacherMaterialId = (v: unknown) =>
   typeof v === 'string' && /^MATERIAL#[0-9a-f-]{36}$/i.test(v);
 const teacherMaterialType = (mime: unknown, size: unknown) =>
-  typeof mime === 'string' && homeworkMediaAllowed(mime, size);
+  typeof mime === 'string' && teacherHomeworkMediaAllowed(mime, size);
 const teacherMaterialExt = (mime: string) =>
-  homeworkMediaRules[mime as keyof typeof homeworkMediaRules]?.ext;
+  teacherHomeworkMediaRules[mime as keyof typeof teacherHomeworkMediaRules]?.ext;
 const acceptableId = (v: unknown) => typeof v === 'string' && /^[-a-zA-Z0-9_]{4,150}$/.test(v);
 const isObject = (v: unknown): v is Record<string, any> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
@@ -1563,7 +1563,7 @@ export function makeM9Homework(db: HomeworkDB, mediaIO: M9MediaIO = realMediaIO)
     if (!isHomeworkOpenAt(h)) throw httpError(409, 'Assignment deadline passed');
     const id = `MATERIAL#${randomUUID()}`,
       ext = teacherMaterialExt(body.mime);
-    const key = `teacher-materials/${inst}/${classId}/${homeworkId}/${id.slice(9)}.${ext}`;
+    const key = `homework-private/${inst}/teacher/${classId}/${homeworkId}/${id.slice(9)}.${ext}`;
     const metadata = { institution: inst, class: classId, homework: homeworkId, receipt: id };
     const item = {
       submissionId: id,
@@ -1735,7 +1735,7 @@ export function makeM9Homework(db: HomeworkDB, mediaIO: M9MediaIO = realMediaIO)
         },
       });
     }
-    if (!validateHomeworkMediaCounts(selectedMimes))
+    if (!validateTeacherHomeworkMediaCounts(selectedMimes))
       throw httpError(400, 'Invalid homework attachment selection');
     const updated = {
       ...h,
@@ -1815,7 +1815,7 @@ export function makeM9Homework(db: HomeworkDB, mediaIO: M9MediaIO = realMediaIO)
         url: await mediaIO.signGet(materialBucket(), r.objectKey),
       });
     }
-    if (!validateHomeworkMediaCounts(records.map((record) => record.mime)))
+    if (!validateTeacherHomeworkMediaCounts(records.map((record) => record.mime)))
       throw httpError(409, 'Saved materials need reconciliation');
     return { records };
   }

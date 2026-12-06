@@ -18,7 +18,7 @@ import {
 } from '@aws-sdk/client-cognito-identity-provider';
 import { httpError } from './model.ts';
 import type { Claims } from './model.ts';
-import { adminGroup, requireAdminManager } from './adminPolicy.ts';
+import { adminGroup, parseAdminTitle, requireAdminManager } from './adminPolicy.ts';
 import {
   photoKey,
   validatePhotoPayload,
@@ -68,12 +68,18 @@ export async function currentStaffDisplayName(sub: string): Promise<string> {
   if (!user || result.Users?.length !== 1 || getSub(user.Attributes) !== sub)
     throw httpError(404, 'Signed-in staff profile not found.');
   const attr = (key: string) => user.Attributes?.find((a) => a.Name === key)?.Value?.trim() || '';
-  return (
-    attr('name') ||
-    [attr('given_name'), attr('family_name')].filter(Boolean).join(' ') ||
-    user.Username ||
-    'Staff'
-  ).slice(0, 100);
+  const storedName = attr('name');
+  const personName = [attr('given_name'), attr('family_name')].filter(Boolean).join(' ');
+  const title = parseAdminTitle(storedName);
+  const titledPersonName = title
+    ? `${title} ${personName || storedName.replace(/^(Mr|Mrs|Ms|Miss|Dr|Prof)\.?\s+/i, '')}`
+    : personName;
+  const resolved =
+    titledPersonName ||
+    (storedName && storedName !== sub ? storedName : '') ||
+    (user.Username && user.Username !== sub ? user.Username : '') ||
+    'Staff member';
+  return resolved.slice(0, 100);
 }
 /** Only create a signed URL for an existing image on the user's own /me page. */
 export async function ownProfilePhoto(sub: string): Promise<string> {

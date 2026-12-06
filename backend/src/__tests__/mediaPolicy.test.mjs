@@ -68,6 +68,8 @@ test('unmigrated teacher materials stay fenced', () => {
 test('M9 media implementation uses existing submissions and the authorized private S3 prefix', () => {
   const s = read('../legacyHomework.ts');
   assert.match(s, /homework-private\/\$\{inst\}\/\$\{studentId\}\/\$\{homeworkId\}/);
+  assert.match(s, /homework-private\/\$\{inst\}\/teacher\/\$\{classId\}\/\$\{homeworkId\}/);
+  assert.doesNotMatch(s, /teacher-materials\/\$\{inst\}/);
   assert.doesNotMatch(s, /m9-homework-private/);
   assert.match(s, /table\('submissions'\)/);
   assert.match(s, /M9_HOMEWORK_MEDIA/);

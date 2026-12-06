@@ -1,6 +1,11 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
-import { homeworkMediaAllowed, validateHomeworkMediaCounts } from '../homeworkMediaPolicy.ts';
+import {
+  homeworkMediaAllowed,
+  teacherHomeworkMediaAllowed,
+  validateHomeworkMediaCounts,
+  validateTeacherHomeworkMediaCounts,
+} from '../homeworkMediaPolicy.ts';
 
 test('homework accepts up to four generic attachments', () => {
   assert.equal(validateHomeworkMediaCounts([]), true);
@@ -22,20 +27,56 @@ test('homework accepts up to four generic attachments', () => {
   );
 });
 
-test('homework allows optional audio and video while rejecting documents', () => {
+test('homework accepts audio and video attachments', () => {
   for (const mime of ['audio/mpeg', 'audio/mp4', 'audio/x-m4a', 'video/mp4']) {
     assert.equal(homeworkMediaAllowed(mime, 1000), true);
     assert.equal(validateHomeworkMediaCounts([mime]), true);
-  }
-  for (const mime of ['application/pdf', 'application/msword']) {
-    assert.equal(homeworkMediaAllowed(mime, 1000), false);
-    assert.equal(validateHomeworkMediaCounts([mime]), false);
   }
   assert.equal(
     validateHomeworkMediaCounts(['image/jpeg', 'image/png', 'audio/mpeg', 'video/mp4']),
     true,
   );
   assert.equal(validateHomeworkMediaCounts(['audio/mpeg', 'audio/mp4']), true);
+});
+
+test('teacher attachments accept PDF, Word, Excel, and CSV with per-file limits', () => {
+  for (const mime of [
+    'application/pdf',
+    'application/msword',
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    'application/vnd.ms-excel',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    'text/csv',
+  ]) {
+    assert.equal(teacherHomeworkMediaAllowed(mime, 1000), true);
+    assert.equal(validateTeacherHomeworkMediaCounts([mime]), true);
+    assert.equal(homeworkMediaAllowed(mime, 1000), false);
+    assert.equal(validateHomeworkMediaCounts([mime]), false);
+  }
+  assert.equal(teacherHomeworkMediaAllowed('application/pdf', 20_000_000), true);
+  assert.equal(teacherHomeworkMediaAllowed('application/pdf', 20_000_001), false);
+  assert.equal(
+    teacherHomeworkMediaAllowed(
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      20_000_001,
+    ),
+    false,
+  );
+  assert.equal(teacherHomeworkMediaAllowed('text/csv', 10_000_001), false);
+  assert.equal(
+    validateTeacherHomeworkMediaCounts(['image/jpeg', 'image/png', 'audio/mpeg', 'video/mp4']),
+    true,
+  );
+  assert.equal(
+    validateTeacherHomeworkMediaCounts([
+      'image/jpeg',
+      'image/png',
+      'image/webp',
+      'image/heic',
+      'application/pdf',
+    ]),
+    false,
+  );
 });
 
 test('each image is limited to 5 MB', () => {

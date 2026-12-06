@@ -44,6 +44,9 @@ import {
 import {
   homeworkMediaRules,
   homeworkMediaAllowed,
+  teacherHomeworkMediaRules,
+  teacherHomeworkMediaAllowed,
+  validateTeacherHomeworkMediaCounts,
   validateHomeworkMediaCounts,
 } from './homeworkMediaPolicy.ts';
 const pk = (inst: InstitutionId) => `OPS#${inst}#HOMEWORK`;
@@ -1125,10 +1128,11 @@ export async function beginTeacherHomeworkMaterial(
   if (
     !body ||
     Object.keys(body).some((k) => !['mime', 'size'].includes(k)) ||
-    !homeworkMediaAllowed(body.mime, body.size)
+    !teacherHomeworkMediaAllowed(body.mime, body.size)
   )
     throw httpError(400, 'Invalid material type or size');
-  const type = evidenceTypes[String(body.mime)],
+  const type =
+      teacherHomeworkMediaRules[String(body.mime) as keyof typeof teacherHomeworkMediaRules],
     key = `homework-private/${inst}/teacher/${classId}/${homeworkId}/${randomUUID()}.${type.ext}`;
   const headers = {
     'Content-Type': body.mime,
@@ -1173,14 +1177,16 @@ export async function finishTeacherHomeworkMaterial(
     typeof body.key !== 'string' ||
     Object.keys(body).some((k) => k !== 'key') ||
     !body.key.startsWith(`homework-private/${inst}/teacher/${classId}/${homeworkId}/`) ||
-    !/\/[0-9a-f-]{36}\.(jpg|png|webp)$/.test(body.key)
+    !/\/[0-9a-f-]{36}\.(jpg|png|webp|heic|heif|mp3|m4a|webm|aac|wav|mp4|mov|3gp|pdf|doc|docx|xls|xlsx|csv)$/.test(
+      body.key,
+    )
   )
     throw httpError(400, 'Invalid material key');
   const head = await evidenceS3.send(
     new HeadObjectCommand({ Bucket: evidenceBucket(), Key: body.key }),
   );
   if (
-    !homeworkMediaAllowed(String(head.ContentType), Number(head.ContentLength)) ||
+    !teacherHomeworkMediaAllowed(String(head.ContentType), Number(head.ContentLength)) ||
     head.Metadata?.institution !== inst ||
     head.Metadata?.class !== classId ||
     head.Metadata?.homework !== homeworkId
@@ -1246,7 +1252,7 @@ export async function setTeacherHomeworkMaterials(
       throw httpError(403, 'Material not owned by this assignment');
     selected.push(r);
   }
-  if (!validateHomeworkMediaCounts(selected.map((x) => x.mime)))
+  if (!validateTeacherHomeworkMediaCounts(selected.map((x) => x.mime)))
     throw httpError(400, 'Invalid homework attachment selection');
   // Version-aware replacement prevents lost updates when multiple teachers edit concurrently.
   const key = { PK: pk(inst), SK: `ITEM#${homeworkId}` };

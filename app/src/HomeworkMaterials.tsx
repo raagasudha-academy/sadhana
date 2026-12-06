@@ -8,6 +8,9 @@ import {
   homeworkMimeForFile,
   homeworkMediaAccept,
   homeworkSelectionAllowed,
+  teacherHomeworkFileAllowed,
+  teacherHomeworkMediaAccept,
+  teacherHomeworkSelectionAllowed,
 } from './homeworkMediaPolicy';
 
 export { homeworkFileAllowed, homeworkSelectionAllowed };
@@ -20,7 +23,16 @@ export const homeworkMediaKind = (mime: string) =>
       ? 'Audio'
       : mime.startsWith('video/')
         ? 'Video'
-        : 'Previous attachment';
+        : mime === 'application/pdf'
+          ? 'PDF document'
+          : mime === 'application/msword' ||
+              mime === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+            ? 'Word document'
+            : mime === 'application/vnd.ms-excel' ||
+                mime === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+                mime === 'text/csv'
+              ? 'Spreadsheet'
+              : 'Attachment';
 export function HomeworkMediaPreview({
   mime,
   url,
@@ -41,8 +53,8 @@ export function HomeworkMediaPreview({
   if (mime.startsWith('video/'))
     return <video controls playsInline preload="metadata" aria-label={alt} src={url} />;
   return (
-    <a href={url} target="_blank" rel="noreferrer">
-      Previous attachment ({mime})
+    <a href={url} target="_blank" rel="noreferrer" aria-label={`Open ${homeworkMediaKind(mime)}`}>
+      Open {homeworkMediaKind(mime)}
     </a>
   );
 }
@@ -93,8 +105,8 @@ export function TeacherHomeworkMaterials({
       const mimes = [...records.map((r) => r.mime), ...pending.map((r) => r.mime)];
       const nextMimes = [...mimes, ...selectedFiles.map(homeworkMimeForFile)];
       if (
-        selectedFiles.some((file) => !homeworkFileAllowed(file)) ||
-        !homeworkSelectionAllowed(nextMimes)
+        selectedFiles.some((file) => !teacherHomeworkFileAllowed(file)) ||
+        !teacherHomeworkSelectionAllowed(nextMimes)
       )
         throw Error('Choose up to 4 attachments. Check that each file type and size is supported.');
       for (const file of selectedFiles) {
@@ -144,7 +156,10 @@ export function TeacherHomeworkMaterials({
   return (
     <div className="sadhana-homework-materials">
       <h4>Attachments</h4>
-      <p>Up to 4 attachments, including images, audio, or video. Available to enrolled learners.</p>
+      <p>
+        Up to 4 attachments: images, documents, spreadsheets, audio, or video. Available to enrolled
+        learners.
+      </p>
       {error && <p role="alert">{error}</p>}
       <ul>
         {records.map((r) => (
@@ -183,7 +198,7 @@ export function TeacherHomeworkMaterials({
             <input
               type="file"
               multiple
-              accept={homeworkMediaAccept}
+              accept={teacherHomeworkMediaAccept}
               aria-label="Add assignment attachments"
               disabled={busy || currentMaterialMimes.length >= 4}
               onChange={(e) => {

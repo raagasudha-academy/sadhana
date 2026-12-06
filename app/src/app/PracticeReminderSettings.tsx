@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { Fragment, useCallback, useEffect, useState } from 'react';
 import { BellRing, CalendarDays, Clock3, Eye, LoaderCircle, Save } from 'lucide-react';
 import type { ScheduleRecord } from '../api/sadhanaClient';
 import { WhatsAppIcon } from './WhatsAppIcon';
@@ -7,6 +7,8 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DEFAULT_MESSAGE =
   'A friendly practice reminder from your class. Take a little time to practise today, then log your practice in Sadhana.';
 const DEFAULT_ATTENDANCE_MESSAGE =
+  '⏰ *{academy} · {className}*\nYour class is {reminderLead}.\n*{date} · {timeRange} UK time*\nLocation: {location}\nSee you there!';
+const LEGACY_DEFAULT_ATTENDANCE_MESSAGE =
   'A reminder for your {className} class. Please check Sadhana for the latest details.';
 
 type ReminderDraft = {
@@ -49,10 +51,38 @@ function londonToday() {
 function formatSessionDate(date: string) {
   return new Intl.DateTimeFormat('en-GB', {
     timeZone: 'Europe/London',
+    weekday: 'long',
     day: 'numeric',
-    month: 'short',
+    month: 'long',
     year: 'numeric',
-  }).format(new Date(`${date}T12:00:00Z`));
+  })
+    .format(new Date(`${date}T12:00:00Z`))
+    .replace(',', '');
+}
+
+function formatSessionTimeRange(startTime?: string, endTime?: string) {
+  const formatTime = (time: string) => {
+    const [hour, minute] = time.split(':').map(Number);
+    return { time: `${hour % 12 || 12}:${String(minute).padStart(2, '0')}`, period: hour < 12 ? 'am' : 'pm' };
+  };
+  if (!startTime) return 'Time to be confirmed';
+  const start = formatTime(startTime);
+  if (!endTime) return `${start.time} ${start.period}`;
+  const end = formatTime(endTime);
+  return start.period === end.period
+    ? `${start.time}–${end.time} ${end.period}`
+    : `${start.time} ${start.period}–${end.time} ${end.period}`;
+}
+
+function renderWhatsAppPreview(message: string) {
+  return message.split(/(\*[^*]+\*)/g).map((part, index) => {
+    const isBold = part.startsWith('*') && part.endsWith('*') && part.length > 2;
+    return isBold ? (
+      <strong key={index}>{part.slice(1, -1)}</strong>
+    ) : (
+      <Fragment key={index}>{part}</Fragment>
+    );
+  });
 }
 
 export function PracticeReminderSettings({
@@ -104,7 +134,11 @@ export function PracticeReminderSettings({
             attendanceEnabled: record.attendanceEnabled !== false,
             attendanceLeadHours: record.attendanceLeadHours || 24,
             attendanceSendWhatsApp: record.attendanceSendWhatsApp === true,
-            attendanceMessage: record.attendanceMessage || DEFAULT_ATTENDANCE_MESSAGE,
+            attendanceMessage:
+              !record.attendanceMessage ||
+              record.attendanceMessage === LEGACY_DEFAULT_ATTENDANCE_MESSAGE
+                ? DEFAULT_ATTENDANCE_MESSAGE
+                : record.attendanceMessage,
             daysOfWeek: record.daysOfWeek,
             time: record.time,
             sendWhatsApp: record.sendWhatsApp,
@@ -238,7 +272,7 @@ export function PracticeReminderSettings({
               draft.attendanceEnabled ? `Attendance · ${draft.attendanceLeadHours}h` : '',
               draft.enabled ? `Practice · ${days || 'no days'} at ${draft.time}` : '',
             ].filter(Boolean);
-            const upcomingSessions = sessions
+            const nextActiveSession = sessions
               .filter(
                 (session) =>
                   session.classId === record.id &&
@@ -247,21 +281,50 @@ export function PracticeReminderSettings({
                   session.date >= londonToday(),
               )
               .sort((a, b) => String(a.date).localeCompare(String(b.date)))
-              .slice(0, 3);
-            const nextActiveSession = upcomingSessions.find(
-              (session) => session.status !== 'cancelled',
-            );
+              .find((session) => session.status !== 'cancelled');
             const sessionDate = nextActiveSession?.date
               ? formatSessionDate(nextActiveSession.date)
               : '';
             const sessionLocation = nextActiveSession?.location?.trim() || '';
-            const renderedAttendanceMessage = draft.attendanceMessage
+            const attendanceTemplate =
+              !draft.attendanceMessage ||
+              draft.attendanceMessage === LEGACY_DEFAULT_ATTENDANCE_MESSAGE
+                ? DEFAULT_ATTENDANCE_MESSAGE
+                : draft.attendanceMessage;
+            const attendanceLead =
+              draft.attendanceLeadHours === 24 ? 'tomorrow' : `in ${draft.attendanceLeadHours} hours`;
+            const replacedAttendanceTemplate = attendanceTemplate
               .replaceAll('{className}', nextActiveSession?.name || record.name)
-              .replaceAll('{date}', sessionDate || '[session date]')
-              .replaceAll('{time}', nextActiveSession?.startTime || '[session time]')
+              .replaceAll('{date}', sessionDate || 'Date to be confirmed')
+              .replaceAll(
+                '{timeRange}',
+                formatSessionTimeRange(nextActiveSession?.startTime, nextActiveSession?.endTime),
+              )
+              .replaceAll('{time}', nextActiveSession?.startTime || 'Time to be confirmed')
               .replaceAll('{endTime}', nextActiveSession?.endTime || '')
-              .replaceAll('{location}', sessionLocation || '[session location]')
-              .replaceAll('{academy}', record.institution === 'sruti' ? 'Śruti' : 'Raaga Sudha');
+              .replaceAll('{location}', sessionLocation)
+              .replaceAll('{reminderLead}', attendanceLead)
+              .replaceAll('{academy}', record.institution === 'sruti' ? 'Śruti' : 'Raaga Sudha')
+              .split('\n')
+              .filter((line) => line.trim() !== 'Location:')
+              .join('\n');
+            const hasDate = attendanceTemplate.includes('{date}');
+            const hasTime =
+              attendanceTemplate.includes('{timeRange}') || attendanceTemplate.includes('{time}');
+            const sessionDetails = [
+              !hasDate || !hasTime
+                ? `${sessionDate || 'Date to be confirmed'} · ${formatSessionTimeRange(nextActiveSession?.startTime, nextActiveSession?.endTime)} UK time`
+                : '',
+              sessionLocation && !attendanceTemplate.includes('{location}')
+                ? `Location: ${sessionLocation}`
+                : '',
+              !attendanceTemplate.includes('{reminderLead}')
+                ? `This class is in ${draft.attendanceLeadHours} hours.`
+                : '',
+            ].filter(Boolean);
+            const renderedAttendanceMessage = [replacedAttendanceTemplate, ...sessionDetails]
+              .filter(Boolean)
+              .join('\n');
             return (
               <article className="swara-practice-reminder" key={key}>
                 <div className="swara-practice-reminder__summary">
@@ -373,11 +436,30 @@ export function PracticeReminderSettings({
                                 />
                                 <small>
                                   Session date, time and location are added from each scheduled
-                                  session. You can use {'{className}'}, {'{date}'}, {'{time}'},{' '}
-                                  {'{endTime}'},{'{location}'} and {'{academy}'} in your message.
+                                  session. Use {'{className}'}, {'{date}'}, {'{timeRange}'},{' '}
+                                  {'{location}'}, {'{academy}'}, or {'{reminderLead}'} to include
+                                  current session details.
                                 </small>
                               </label>
                             )}
+                          </div>
+                          <div className="swara-practice-reminder__next-session">
+                            <CalendarDays size={17} aria-hidden="true" />
+                            <div>
+                              <strong>Next class used in the preview</strong>
+                              {nextActiveSession ? (
+                                <span>
+                                  {sessionDate} · {nextActiveSession.startTime}
+                                  {nextActiveSession.endTime
+                                    ? `–${nextActiveSession.endTime}`
+                                    : ''}{' '}
+                                  UK time
+                                  {sessionLocation ? ` · ${sessionLocation}` : ''}
+                                </span>
+                              ) : (
+                                <span>No upcoming class session is scheduled.</span>
+                              )}
+                            </div>
                           </div>
                         </section>
 
@@ -498,49 +580,19 @@ export function PracticeReminderSettings({
                           <Eye size={18} aria-hidden="true" />
                           <strong>Reminder preview</strong>
                         </div>
-                        {upcomingSessions.length > 0 && (
-                          <div className="swara-practice-reminder__session-list">
-                            <strong>Upcoming class sessions</strong>
-                            {upcomingSessions.map((session) => (
-                              <p key={session.id}>
-                                {session.date ? formatSessionDate(session.date) : 'Date not set'}
-                                {' · '}
-                                {session.startTime}–{session.endTime} UK time
-                                {session.location ? ` · ${session.location}` : ''}
-                                {session.status === 'cancelled' ? ' · Cancelled (no reminder)' : ''}
-                              </p>
-                            ))}
-                          </div>
-                        )}
                         <div className="swara-practice-reminder__preview-canvas">
                           {draft.attendanceEnabled && (
                             <div className="swara-practice-reminder__preview-item">
-                              <span>Attendance reminder</span>
+                              <span>WhatsApp message · next class</span>
                               <div className="swara-practice-reminder__preview-message">
-                                <strong>
-                                  {record.institution === 'sruti' ? 'Śruti' : 'Raaga Sudha'}
-                                </strong>
-                                <p>⏰ {renderedAttendanceMessage}</p>
-                                <p>
-                                  {nextActiveSession
-                                    ? `This preview uses the ${sessionDate} session. Its current time and venue are used when the reminder is sent.`
-                                    : 'The current session date, time and venue are filled in when the reminder is sent. Cancelled sessions are skipped.'}
+                                <p className="swara-practice-reminder__whatsapp-body">
+                                  {renderWhatsAppPreview(renderedAttendanceMessage)}
                                 </p>
-                                {nextActiveSession && (
-                                  <small>
-                                    Session details: {nextActiveSession.startTime}
-                                    {nextActiveSession.endTime
-                                      ? `–${nextActiveSession.endTime}`
-                                      : ''}{' '}
-                                    UK time
-                                    {sessionLocation ? ` · ${sessionLocation}` : ''}
-                                  </small>
-                                )}
-                                <span>
-                                  {draft.attendanceLeadHours}h before class · WhatsApp{' '}
-                                  {draft.attendanceSendWhatsApp ? 'on' : 'off'}
-                                </span>
                               </div>
+                              <small className="swara-practice-reminder__preview-meta">
+                                Sent {draft.attendanceLeadHours} hours before class · WhatsApp{' '}
+                                {draft.attendanceSendWhatsApp ? 'on' : 'off'}
+                              </small>
                             </div>
                           )}
                           {draft.enabled && (
