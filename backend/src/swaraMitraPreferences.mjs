@@ -1,5 +1,4 @@
 /** Cognito-protected teacher/admin controls for student WhatsApp delivery. */
-import { groupEligibleSwaraMitraRecipients } from './swaraMitraRecipientGroups.mjs';
 
 export async function swaraMitraPreferencesRoute(context, deps, access, env = process.env) {
   if (env.SADHANA_ENTITY_TABLE_SET !== 'final') return undefined;
@@ -193,16 +192,11 @@ export async function swaraMitraPreferencesRoute(context, deps, access, env = pr
         (record) => recipientStudentId === undefined || record.studentId === recipientStudentId,
       );
     const eligibleIds = eligibleRecipients.map((record) => record.studentId);
-    const recipientGroups =
-      recipientStudentId === undefined
-        ? groupEligibleSwaraMitraRecipients(eligibleRecipients)
-        : undefined;
     const result = await deps.outbox.enqueue({
       institution: inst,
       classId: requestedClassId,
       className: String(targetClass.name || targetClass.className || targetClass.title || 'Class'),
-      studentIds: recipientGroups ? [] : eligibleIds,
-      ...(recipientGroups ? { recipientGroups } : {}),
+      studentIds: eligibleIds,
       resourceId,
       title: title.trim(),
       message: message.trim(),
@@ -212,7 +206,7 @@ export async function swaraMitraPreferencesRoute(context, deps, access, env = pr
       status: 201,
       body: {
         queued: result.queued,
-        eligible: recipientGroups ? recipientGroups.length : eligibleIds.length,
+        eligible: eligibleIds.length,
         eligibleStudents: eligibleIds.length,
       },
     };
