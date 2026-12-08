@@ -271,12 +271,6 @@ export function createHandler(
               list: (filters) => fetchWebsiteRegistration(undefined, undefined, filters),
               get: (id) => fetchWebsiteRegistration(id),
               photo: (id, person) => fetchWebsiteRegistration(id, person),
-              parentStatus: async () => {
-                throw new Error('Parent status is not part of this read request.');
-              },
-              parentAction: async () => {
-                throw new Error('SwaraMitra cannot trigger parent account actions.');
-              },
               review: async () => {
                 throw new Error('SwaraMitra cannot review website registrations.');
               },
