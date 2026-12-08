@@ -247,6 +247,18 @@ export function createHandler(
             entityTable('people');
           },
           parse: (event: SadhanaHttpEvent) => readJSON(event.body ?? '{}'),
+          existingImport: async () => {
+            throw new Error('SwaraMitra cannot import website registrations.');
+          },
+          freshImport: async () => {
+            throw new Error('SwaraMitra cannot import website registrations.');
+          },
+          parentStatus: async () => {
+            throw new Error('Parent status is not part of this read request.');
+          },
+          parentAction: async () => {
+            throw new Error('SwaraMitra cannot trigger parent account actions.');
+          },
           registration: m10RegistrationCutoverRoutes,
           raaga: (registrationContext) =>
             finalRaagaIntakeRoute(registrationContext, {
@@ -255,13 +267,38 @@ export function createHandler(
                 entityTable('families');
                 entityTable('people');
               },
+              parse: (event: SadhanaHttpEvent) => readJSON(event.body ?? '{}'),
               list: (filters) => fetchWebsiteRegistration(undefined, undefined, filters),
+              get: (id) => fetchWebsiteRegistration(id),
+              photo: (id, person) => fetchWebsiteRegistration(id, person),
+              parentStatus: async () => {
+                throw new Error('Parent status is not part of this read request.');
+              },
+              parentAction: async () => {
+                throw new Error('SwaraMitra cannot trigger parent account actions.');
+              },
+              review: async () => {
+                throw new Error('SwaraMitra cannot review website registrations.');
+              },
+              preview: async () => {
+                throw new Error('SwaraMitra cannot preview website imports.');
+              },
+              execute: async () => {
+                throw new Error('SwaraMitra cannot import website registrations.');
+              },
+              sync: async () => {
+                throw new Error('SwaraMitra cannot sync website registrations.');
+              },
             }),
         },
         { admin: demandInstitution },
       );
       if (!result) return { status: 503, body: { error: 'Registration read unavailable.' } };
-      const body = result.body as { records?: unknown[]; registrations?: unknown[]; more?: boolean };
+      const body = result.body as {
+        records?: unknown[];
+        registrations?: unknown[];
+        more?: boolean;
+      };
       const records = body.records ?? body.registrations ?? [];
       return {
         status: result.status,
@@ -272,9 +309,7 @@ export function createHandler(
         },
       };
     }
-    if (
-      ['classes', 'schedule', 'events', 'families', 'teachers'].includes(parts[0] ?? '')
-    ) {
+    if (['classes', 'schedule', 'events', 'families', 'teachers'].includes(parts[0] ?? '')) {
       const result = await finalReadRoute(context, getFinalReads(), finalAccess);
       if (
         result &&
@@ -287,10 +322,11 @@ export function createHandler(
         const assigned = await getFinalReads().directory('classes', institution, claims);
         const ids = new Set(
           (assigned.records ?? [])
-            .filter((row: Record<string, any>) =>
-              row.teacherId === teacher.teacherId &&
-              row.lifecycleStatus !== 'archived' &&
-              row.archived !== true,
+            .filter(
+              (row: Record<string, any>) =>
+                row.teacherId === teacher.teacherId &&
+                row.lifecycleStatus !== 'archived' &&
+                row.archived !== true,
             )
             .map((row: Record<string, any>) => row.id)
             .filter((id: unknown): id is string => typeof id === 'string'),
@@ -302,9 +338,7 @@ export function createHandler(
           body: {
             ...data,
             records: rows.filter((row) =>
-              request.action === 'classes'
-                ? ids.has(row.id)
-                : ids.has(row.classId ?? row.id),
+              request.action === 'classes' ? ids.has(row.id) : ids.has(row.classId ?? row.id),
             ),
           },
         };
@@ -348,8 +382,8 @@ export function createHandler(
       finalLearningRoute({ ...context, parts: learningParts }, learningDependencies);
     if (request.action === 'homework' && !request.classId) {
       const classResult = await finalReadRoute(context, getFinalReads(), finalAccess);
-      const classRows = (classResult?.body as { records?: Array<{ id?: string }> } | undefined)
-        ?.records ?? [];
+      const classRows =
+        (classResult?.body as { records?: Array<{ id?: string }> } | undefined)?.records ?? [];
       const rows = await Promise.all(
         classRows
           .slice(0, 25)
@@ -371,8 +405,10 @@ export function createHandler(
     }
     if (request.action === 'homeworkSubmissions' && !request.homeworkId) {
       const classResult = await finalReadRoute(context, getFinalReads(), finalAccess);
-      const classRows = (classResult?.body as { records?: Array<{ id?: string }> } | undefined)
-        ?.records?.filter((row) => !request.classId || row.id === request.classId) ?? [];
+      const classRows =
+        (classResult?.body as { records?: Array<{ id?: string }> } | undefined)?.records?.filter(
+          (row) => !request.classId || row.id === request.classId,
+        ) ?? [];
       let moreAssignments = false;
       const work = await Promise.all(
         classRows
@@ -380,8 +416,9 @@ export function createHandler(
           .filter((row) => typeof row.id === 'string')
           .map(async (row) => {
             const assignments = await readLearning(['homework', row.id!]);
-            const homeworkRows = (assignments?.body as { records?: Array<{ id?: string }> } | undefined)
-              ?.records ?? [];
+            const homeworkRows =
+              (assignments?.body as { records?: Array<{ id?: string }> } | undefined)?.records ??
+              [];
             if (homeworkRows.length > 5) moreAssignments = true;
             const submissions = await Promise.all(
               homeworkRows
@@ -449,10 +486,7 @@ export function createHandler(
       }
       const publicAuthResponse = await emailLoginRoute(event);
       if (publicAuthResponse) return publicAuthResponse;
-      const swaraMitraWhatsapp = await swaraMitraWhatsappRoute(
-        event,
-        readOnlySwaraMitraStaffData,
-      );
+      const swaraMitraWhatsapp = await swaraMitraWhatsappRoute(event, readOnlySwaraMitraStaffData);
       if (swaraMitraWhatsapp) return swaraMitraWhatsapp;
       const swaraMitraOutboxResponse = await swaraMitraWhatsappOutboxRoute(event);
       if (swaraMitraOutboxResponse) return swaraMitraOutboxResponse;

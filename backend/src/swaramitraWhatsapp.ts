@@ -275,12 +275,17 @@ export async function swaraMitraWhatsappRoute(
       action === 'events' ||
       action === 'families' ||
       action === 'teachers'
-    ) staffRequest = { action };
+    )
+      staffRequest = { action };
     else if (
       action === 'homework' &&
       (staffRead.classId === undefined ||
         (typeof staffRead.classId === 'string' && /^[\w-]{4,150}$/.test(staffRead.classId)))
-    ) staffRequest = { action, ...(typeof staffRead.classId === 'string' ? { classId: staffRead.classId } : {}) };
+    )
+      staffRequest = {
+        action,
+        ...(typeof staffRead.classId === 'string' ? { classId: staffRead.classId } : {}),
+      };
     else if (
       action === 'homeworkSubmissions' &&
       ((staffRead.classId === undefined && staffRead.homeworkId === undefined) ||
@@ -288,11 +293,12 @@ export async function swaraMitraWhatsappRoute(
           /^[\w-]{4,150}$/.test(staffRead.classId) &&
           typeof staffRead.homeworkId === 'string' &&
           /^[\w-]{4,150}$/.test(staffRead.homeworkId)))
-    ) staffRequest = {
-      action,
-      ...(typeof staffRead.classId === 'string' ? { classId: staffRead.classId } : {}),
-      ...(typeof staffRead.homeworkId === 'string' ? { homeworkId: staffRead.homeworkId } : {}),
-    };
+    )
+      staffRequest = {
+        action,
+        ...(typeof staffRead.classId === 'string' ? { classId: staffRead.classId } : {}),
+        ...(typeof staffRead.homeworkId === 'string' ? { homeworkId: staffRead.homeworkId } : {}),
+      };
     else return json(400, { error: 'Invalid staff lookup.' });
   }
   if (
@@ -426,14 +432,12 @@ export async function swaraMitraWhatsappRoute(
     // Add that claim only after this handler has independently verified an
     // active teacher person record for this exact academy and Cognito subject.
     const scopedStaffGroups = institutionRoles.some(({ role }) => role === 'teacher')
-      ? [
-          ...cognitoGroups,
-          institution === 'raaga' ? 'raaga-viewer' : 'sruti-viewer',
-        ]
+      ? [...cognitoGroups, institution === 'raaga' ? 'raaga-viewer' : 'sruti-viewer']
       : cognitoGroups;
     const result = await staffReader(institution, subject, scopedStaffGroups, staffRequest);
     if (result.status === 403) return json(200, { status: 'staff_permission_denied' });
-    if (staffRequest.action === 'pendingWebsiteRegistrations') return json(result.status, result.body);
+    if (staffRequest.action === 'pendingWebsiteRegistrations')
+      return json(result.status, result.body);
     if (result.status < 200 || result.status >= 300)
       return json(200, { status: 'staff_read_unavailable' });
     return json(200, {
