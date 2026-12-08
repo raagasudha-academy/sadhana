@@ -1,0 +1,57 @@
+.phone-verification-gate {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 4vw, 3rem);
+  background: var(--app-background, #f5f7fb);
+  color: var(--text-primary, #23344c);
+}
+
+.phone-verification-gate-content {
+  width: min(100%, 48rem);
+  display: grid;
+  gap: 1.5rem;
+}
+
+.phone-verification-gate-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.phone-verification-gate-brand img,
+.phone-verification-gate-brand svg {
+  width: 2.5rem;
+  height: 2.5rem;
+}
+
+.phone-verification-gate h1 {
+  margin: 0 0 0.5rem;
+}
+
+.phone-verification-gate p {
+  max-width: 46rem;
+  line-height: 1.55;
+}
+
+.phone-verification-gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.phone-verification-gate-actions .secondary {
+  background: transparent;
+  color: inherit;
+  border: 1px solid currentColor;
+}
+
+.sadhana-phone-verification-only .sadhana-my-profile-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sadhana-phone-verification-only .sadhana-profile-wide {
+  grid-column: auto;
+}
