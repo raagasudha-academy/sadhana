@@ -18,6 +18,29 @@ import { entityTable } from './entityTables.mjs';
 import { swaraMitraOutbox } from './swaramitraOutbox.ts';
 import { json, type SadhanaHttpEvent } from './routes/http.ts';
 
+export type SwaraMitraStaffRead =
+  | { action: 'pendingWebsiteRegistrations' }
+  | {
+      action:
+        | 'classes'
+        | 'students'
+        | 'enrolments'
+        | 'attendance'
+        | 'schedule'
+        | 'events'
+        | 'families'
+        | 'teachers';
+    }
+  | { action: 'homework'; classId?: string }
+  | { action: 'homeworkSubmissions'; classId?: string; homeworkId?: string };
+
+type SwaraMitraStaffReader = (
+  institution: 'raaga' | 'sruti',
+  subject: string,
+  cognitoGroups: string[],
+  request: SwaraMitraStaffRead,
+) => Promise<{ status: number; body: unknown }>;
+
 const ssm = new SSMClient({});
 const cognito = new CognitoIdentityProviderClient({});
 const outboxDb = DynamoDBDocumentClient.from(
@@ -182,7 +205,10 @@ function cleanLearningResources(records: Array<Record<string, any>>) {
 }
 
 /** HMAC-protected WhatsApp identity resolution; never trusts a client-supplied Sadhana identity. */
-export async function swaraMitraWhatsappRoute(event: SadhanaHttpEvent) {
+export async function swaraMitraWhatsappRoute(
+  event: SadhanaHttpEvent,
+  staffReader?: SwaraMitraStaffReader,
+) {
   const parts = apiRouteParts(event);
   const method = event.requestContext?.http?.method ?? event.httpMethod;
   if (parts.join('/') !== 'integrations/swaramitra/whatsapp') return undefined;
@@ -231,8 +257,44 @@ export async function swaraMitraWhatsappRoute(event: SadhanaHttpEvent) {
       : {};
   const includeHomework = include.homework === true;
   const includeLearningResources = include.learningResources === true;
+  const staffRead = input.staffRead as Record<string, unknown> | undefined;
   if (!phone || (institution !== 'raaga' && institution !== 'sruti'))
     return json(400, { error: 'Valid phone and institution required.' });
+  let staffRequest: SwaraMitraStaffRead | undefined;
+  if (staffRead !== undefined) {
+    if (studentId !== undefined || !staffRead || typeof staffRead !== 'object')
+      return json(400, { error: 'Invalid staff lookup.' });
+    const action = staffRead.action;
+    if (
+      action === 'pendingWebsiteRegistrations' ||
+      action === 'classes' ||
+      action === 'students' ||
+      action === 'enrolments' ||
+      action === 'attendance' ||
+      action === 'schedule' ||
+      action === 'events' ||
+      action === 'families' ||
+      action === 'teachers'
+    ) staffRequest = { action };
+    else if (
+      action === 'homework' &&
+      (staffRead.classId === undefined ||
+        (typeof staffRead.classId === 'string' && /^[\w-]{4,150}$/.test(staffRead.classId)))
+    ) staffRequest = { action, ...(typeof staffRead.classId === 'string' ? { classId: staffRead.classId } : {}) };
+    else if (
+      action === 'homeworkSubmissions' &&
+      ((staffRead.classId === undefined && staffRead.homeworkId === undefined) ||
+        (typeof staffRead.classId === 'string' &&
+          /^[\w-]{4,150}$/.test(staffRead.classId) &&
+          typeof staffRead.homeworkId === 'string' &&
+          /^[\w-]{4,150}$/.test(staffRead.homeworkId)))
+    ) staffRequest = {
+      action,
+      ...(typeof staffRead.classId === 'string' ? { classId: staffRead.classId } : {}),
+      ...(typeof staffRead.homeworkId === 'string' ? { homeworkId: staffRead.homeworkId } : {}),
+    };
+    else return json(400, { error: 'Invalid staff lookup.' });
+  }
   if (
     studentId !== undefined &&
     (typeof studentId !== 'string' || !/^[\w-]{4,150}$/.test(studentId))
@@ -351,6 +413,36 @@ export async function swaraMitraWhatsappRoute(event: SadhanaHttpEvent) {
     relationship: record.relationship,
   }));
   const institutionRoles = uniqueStaffRoles.filter((item) => item.institution === institution);
+  if (staffRequest) {
+    const cognitoGroups = [...groups].filter((group): group is string => typeof group === 'string');
+    if (staffRequest.action === 'pendingWebsiteRegistrations') {
+      if (!institutionRoles.some(({ role }) => role === 'admin'))
+        return json(200, { status: 'staff_permission_denied' });
+    }
+    if (!institutionRoles.some(({ role }) => role === 'admin' || role === 'teacher'))
+      return json(200, { status: 'staff_permission_denied' });
+    if (!staffReader) return json(503, { error: 'Staff read service is unavailable.' });
+    // Existing read facades use viewer groups for academy-scoped staff reads.
+    // Add that claim only after this handler has independently verified an
+    // active teacher person record for this exact academy and Cognito subject.
+    const scopedStaffGroups = institutionRoles.some(({ role }) => role === 'teacher')
+      ? [
+          ...cognitoGroups,
+          institution === 'raaga' ? 'raaga-viewer' : 'sruti-viewer',
+        ]
+      : cognitoGroups;
+    const result = await staffReader(institution, subject, scopedStaffGroups, staffRequest);
+    if (result.status === 403) return json(200, { status: 'staff_permission_denied' });
+    if (staffRequest.action === 'pendingWebsiteRegistrations') return json(result.status, result.body);
+    if (result.status < 200 || result.status >= 300)
+      return json(200, { status: 'staff_read_unavailable' });
+    return json(200, {
+      status: 'staff_data',
+      action: staffRequest.action,
+      data: result.body as Record<string, unknown>,
+      staffRoles: institutionRoles.map(({ role }) => role),
+    });
+  }
   if (linkedStudentRecords.length === 0 && institutionRoles.length === 0)
     return json(200, { status: 'unlinked', learners: [] });
   if (learners.length === 0 && institutionRoles.length === 0)
