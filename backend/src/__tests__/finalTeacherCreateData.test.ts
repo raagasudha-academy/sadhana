@@ -106,7 +106,7 @@ test('links only one verified confirmed Cognito user and atomically reserves the
   const tx = commands.find((x) => x instanceof TransactWriteCommand).input.TransactItems;
   assert.equal(tx.length, 3);
   const guard = tx.find((x: any) => x.Put?.TableName.endsWith('-counters')).Put;
-  assert.match(guard.Item.counterId, /^COGNITO_SUB#[a-f0-9]{64}$/);
+  assert.match(guard.Item.counterId, /^COGNITO_SUB#[a-f0-9]{64}#teacher$/);
   assert.equal(guard.Item.personId, record.id);
 });
 test('rejects missing, ambiguous, disabled, or unconfirmed Cognito accounts before writing', async () => {
@@ -150,7 +150,7 @@ test('rejects missing, ambiguous, disabled, or unconfirmed Cognito accounts befo
   }
 });
 test('preexisting identity index rows or uniqueness guards block duplicate account links', async () => {
-  const f1 = fixture({ linked: [{ personId: 'OTHER' }] });
+  const f1 = fixture({ linked: [{ personId: 'OTHER', personTypes: ['teacher'] }] });
   await assert.rejects(
     f1.create(
       'raaga',
