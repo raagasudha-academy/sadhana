@@ -19,7 +19,7 @@ type Client = { send: (command: any) => Promise<any> };
 const subjectPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const safeId = (id: string) => /^TEACHER-[0-9a-f-]{36}$/i.test(id);
 const subjectGuardId = (sub: string) =>
-  `COGNITO_SUB#${createHash('sha256').update(sub).digest('hex')}`;
+  `COGNITO_SUB#${createHash('sha256').update(sub).digest('hex')}#teacher`;
 const attr = (attributes: any[], name: string) =>
   attributes?.find((row) => row.Name === name)?.Value || '';
 
@@ -105,7 +105,10 @@ export function makeFinalTeacherCreate(
           }),
         ),
       ]);
-      if (guardResult.Item || (linked.Items ?? []).length || linked.LastEvaluatedKey)
+      const alreadyLinkedTeacher = (linked.Items ?? []).some((person: any) =>
+        person.personTypes?.includes('teacher'),
+      );
+      if (guardResult.Item || alreadyLinkedTeacher || linked.LastEvaluatedKey)
         throw httpError(409, 'This Sadhana login is already linked to a person.');
     }
     const id = `TEACHER-${uuid()}`;

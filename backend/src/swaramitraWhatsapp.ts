@@ -3,6 +3,7 @@ import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, QueryCommand } from '@aws-sdk/lib-dynamodb';
 import {
   CognitoIdentityProviderClient,
+  AdminListGroupsForUserCommand,
   ListUsersCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
@@ -271,6 +272,8 @@ export async function swaraMitraWhatsappRoute(event: SadhanaHttpEvent) {
     verifiedUser?.Attributes?.find((value) => value.Name === name)?.Value;
   const subject = attribute('sub');
   if (!subject) return json(200, { status: 'unmatched', learners: [] });
+  const username = verifiedUser?.Username;
+  if (!username) return json(200, { status: 'unmatched', learners: [] });
   const contactName =
     attribute('name') ||
     [attribute('given_name'), attribute('family_name')].filter(Boolean).join(' ');
@@ -282,6 +285,43 @@ export async function swaraMitraWhatsappRoute(event: SadhanaHttpEvent) {
     linksForGuardian: baseReader.linksForGuardian,
     link: baseReader.link,
   };
+  const [groupsResult, identityRecords] = await Promise.all([
+    cognito.send(new AdminListGroupsForUserCommand({ UserPoolId: poolId, Username: username })),
+    reader.peopleForSubject(subject),
+  ]);
+  const staffRoles: Array<{ role: 'teacher' | 'admin'; institution: 'raaga' | 'sruti' }> = [];
+  const groups = new Set((groupsResult.Groups ?? []).map((group) => group.GroupName));
+  const adminGroups = {
+    raaga: ['raagasudha-admin', 'sadhana-super-admin', 'prod-super-admin'],
+    sruti: ['sruti-admin', 'sadhana-super-admin', 'prod-super-admin'],
+  } as const;
+  for (const academy of ['raaga', 'sruti'] as const) {
+    if (adminGroups[academy].some((group) => groups.has(group)))
+      staffRoles.push({ role: 'admin', institution: academy });
+  }
+  // Teacher links are canonical people records tied to the verified Cognito
+  // subject. Re-read each candidate from the base table before using its role.
+  const teacherIds = identityRecords
+    .filter((record) => record.personTypes?.includes('teacher'))
+    .map((record) => record.personId);
+  const teacherRecords = await Promise.all(teacherIds.map((id) => reader.person(id)));
+  for (const teacher of teacherRecords) {
+    const profile = teacher?.legacyPayload;
+    if (
+      teacher?.status !== 'active' ||
+      teacher.cognitoSub !== subject ||
+      !teacher.personTypes?.includes('teacher') ||
+      profile?.active !== true
+    )
+      continue;
+    for (const academy of ['raaga', 'sruti'] as const) {
+      if (teacher.institutionIds?.includes(academy) && profile.institutions?.includes(academy))
+        staffRoles.push({ role: 'teacher', institution: academy });
+    }
+  }
+  const uniqueStaffRoles = [
+    ...new Map(staffRoles.map((item) => [`${item.role}:${item.institution}`, item])).values(),
+  ];
   const linked = await finalLinkedStudents(institution, subject, reader);
   // A verified student can access their own record. A verified guardian can
   // access only children returned by finalLinkedStudents after its approved,
@@ -310,12 +350,21 @@ export async function swaraMitraWhatsappRoute(event: SadhanaHttpEvent) {
     name: record.name,
     relationship: record.relationship,
   }));
-  if (linkedStudentRecords.length === 0) return json(200, { status: 'unlinked', learners: [] });
-  if (learners.length === 0) return json(200, { status: 'permission_required', learners: [] });
+  const institutionRoles = uniqueStaffRoles.filter((item) => item.institution === institution);
+  if (linkedStudentRecords.length === 0 && institutionRoles.length === 0)
+    return json(200, { status: 'unlinked', learners: [] });
+  if (learners.length === 0 && institutionRoles.length === 0)
+    return json(200, { status: 'permission_required', learners: [] });
   if (studentId === undefined)
     return json(200, {
-      status: 'linked',
+      status: learners.length ? 'linked' : 'staff',
       learners,
+      roles: [
+        ...new Set([
+          ...institutionRoles.map(({ role }) => role),
+          ...learners.map(({ relationship }) => (relationship === 'self' ? 'student' : 'guardian')),
+        ]),
+      ],
       ...(contactName ? { contactName } : {}),
     });
 
