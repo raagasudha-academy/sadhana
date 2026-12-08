@@ -13,6 +13,10 @@ type Profile = {
   emailVerified: boolean;
   phone: string;
   phoneVerified: boolean;
+  hasGuardianProfile: boolean;
+  phoneSyncRequired: boolean;
+  phoneVerificationRequired: boolean;
+  registeredPhone: string;
   photoUrl?: string;
 };
 type FamilyStudent = {
@@ -30,6 +34,10 @@ const EMPTY: Profile = {
   emailVerified: false,
   phone: '',
   phoneVerified: false,
+  hasGuardianProfile: false,
+  phoneSyncRequired: false,
+  phoneVerificationRequired: false,
+  registeredPhone: '',
 };
 function FamilyStudentProfile({ cloud, child }: { cloud: CloudSession; child: FamilyStudent }) {
   const [details, setDetails] = useState<Awaited<
@@ -190,10 +198,12 @@ function FamilyStudentProfile({ cloud, child }: { cloud: CloudSession; child: Fa
 export default function SadhanaMyProfile({
   cloud,
   onPhotoChange,
+  onPhoneSyncResolved,
   familyStudents = [],
 }: {
   cloud: CloudSession;
   onPhotoChange?: (url: string) => void;
+  onPhoneSyncResolved?: () => void;
   familyStudents?: FamilyStudent[];
 }) {
   const [profile, setProfile] = useState<Profile>(EMPTY);
@@ -213,6 +223,7 @@ export default function SadhanaMyProfile({
         if (active) {
           setProfile(p);
           setForm({ name: p.name, givenName: p.givenName, familyName: p.familyName });
+          setPendingPhone(p.phone || p.registeredPhone || '');
           const photo = p.photoUrl || teacherPortraitFallbackUrl(p.name || cloud.staff.displayName);
           setPhotoUrl(photo);
           onPhotoChange?.(photo);
@@ -366,12 +377,35 @@ export default function SadhanaMyProfile({
                 e.preventDefault();
                 void run(async () => {
                   await cloud.verifyPhoneChange(code);
-                  const updated = await cloud.api.getMyProfile();
+                  let sync: Awaited<ReturnType<CloudSession['api']['syncMyVerifiedPhone']>>;
+                  try {
+                    sync = await cloud.api.syncMyVerifiedPhone();
+                  } catch (error) {
+                    const refreshed = await cloud.api.getMyProfile().catch(() => undefined);
+                    if (refreshed?.phoneVerified) {
+                      setProfile(refreshed);
+                      setPendingPhone(refreshed.phone || '');
+                      setCode('');
+                      setStep('edit');
+                      setNotice(
+                        'Your number is verified. The family contact update did not finish; retry the update below.',
+                      );
+                    }
+                    throw error;
+                  }
+                  const updated = sync.profile;
                   setProfile(updated);
+                  if (!updated.phoneSyncRequired) onPhoneSyncResolved?.();
                   setCode('');
                   setStep('edit');
-                  setPendingPhone('');
-                  setNotice('Phone number verified.');
+                  setPendingPhone(updated.phone || '');
+                  setNotice(
+                    !sync.eligible
+                      ? 'Phone verified. Your Sadhana family profile is not linked to this sign-in yet, so there are no family contact records to update.'
+                      : sync.updatedPeople
+                        ? `Phone verified and updated across ${sync.updatedFamilies} family record${sync.updatedFamilies === 1 ? '' : 's'} and ${sync.updatedPeople} contact record${sync.updatedPeople === 1 ? '' : 's'}.`
+                        : 'Phone verified. No linked Sadhana contact records needed updating.',
+                  );
                 });
               }}
             >
@@ -394,6 +428,33 @@ export default function SadhanaMyProfile({
                 </button>
               </div>
             </form>
+          )}
+          {profile.phoneVerified && profile.phoneSyncRequired && profile.hasGuardianProfile && (
+            <div className="sadhana-profile-phone-sync" role="status">
+              <p>
+                Your verified number is not yet reflected in all your Sadhana family contacts. Sync
+                it to parent forms and child contacts that use your number.
+              </p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const sync = await cloud.api.syncMyVerifiedPhone();
+                    setProfile(sync.profile);
+                    if (!sync.profile.phoneSyncRequired) onPhoneSyncResolved?.();
+                    setPendingPhone(sync.profile.phone || '');
+                    setNotice(
+                      sync.updatedPeople
+                        ? `Verified number synced across ${sync.updatedFamilies} family record${sync.updatedFamilies === 1 ? '' : 's'} and ${sync.updatedPeople} contact record${sync.updatedPeople === 1 ? '' : 's'}.`
+                        : 'Your verified number is already up to date.',
+                    );
+                  })
+                }
+              >
+                Update my Sadhana contact details
+              </button>
+            </div>
           )}
           <p className="sadhana-profile-hint">
             Changing your number does not change student access or guardian approval. Your existing

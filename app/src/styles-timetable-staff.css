@@ -304,6 +304,19 @@
   color: #a33526;
   background: #fff3ef;
 }
+.phone-sync-prompt {
+  color: #344a67;
+  background: #eef4ff;
+}
+.phone-sync-prompt button {
+  flex: 0 0 auto;
+  border: 1px solid #c9d6ec;
+  border-radius: 8px;
+  padding: 8px 12px;
+  background: #fff;
+  color: #244b80;
+  font-weight: 700;
+}
 .sync-notice button {
   border: none;
   background: transparent;

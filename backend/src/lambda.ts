@@ -15,7 +15,7 @@ import {
 } from './model.ts';
 import { verifiedTeacherInstitutions } from './teacherDirectory.ts';
 import { ownProfilePhoto, currentStaffDisplayName, uploadProfilePhoto } from './profilePhotos.ts';
-import { getOwnProfile, saveOwnProfile } from './selfProfile.ts';
+import { getOwnProfile, saveOwnProfile, syncOwnVerifiedPhone } from './selfProfile.ts';
 import type { Claims, InstitutionId, ResourceName, HttpError } from './model.ts';
 import { json, readJSON, readPhotoJSON } from './routes/http.ts';
 import type { SadhanaHttpEvent, JsonResponse } from './routes/http.ts';
@@ -717,6 +717,14 @@ export function createHandler(
         if (result) return json(result.status, result.body);
       }
       // Cognito/S3-only self-service remains available in final mode.
+      if (
+        parts.length === 3 &&
+        parts[0] === 'me' &&
+        parts[1] === 'profile' &&
+        parts[2] === 'phone-sync' &&
+        method === 'POST'
+      )
+        return json(200, await syncOwnVerifiedPhone(claims.sub));
       {
         const self = await finalCognitoSelfRoute(
           routeContext,

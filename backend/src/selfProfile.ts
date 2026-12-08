@@ -5,6 +5,7 @@ import {
   AdminUpdateUserAttributesCommand,
 } from '@aws-sdk/client-cognito-identity-provider';
 import { httpError } from './model.ts';
+import { verifiedPhoneState, syncVerifiedPhone } from './verifiedPhoneSync.ts';
 const client = new CognitoIdentityProviderClient({});
 const pool = () => {
   const id = process.env.SADHANA_COGNITO_USER_POOL_ID;
@@ -22,19 +23,58 @@ async function ownUser(sub: string) {
   if (users.length !== 1 || !users[0].Username) throw httpError(404, 'Account not found');
   return users[0];
 }
-export async function getOwnProfile(sub: string) {
-  const u = await ownUser(sub);
-  const a = (name: string) => u.Attributes?.find((x) => x.Name === name)?.Value || '';
+function attr(u: any, name: string) {
+  return u.Attributes?.find((x: any) => x.Name === name)?.Value || '';
+}
+async function profileFor(sub: string, u: any) {
+  const a = (name: string) => attr(u, name);
+  const phone = a('phone_number');
+  const email = a('email');
+  const phoneState =
+    a('email_verified') === 'true'
+      ? await verifiedPhoneState(
+          sub,
+          email.trim().toLowerCase(),
+          phone,
+          a('phone_number_verified') === 'true',
+        )
+      : {
+          hasGuardianProfile: false,
+          phoneSyncRequired: false,
+          phoneVerificationRequired: !phone || a('phone_number_verified') !== 'true',
+          registeredPhone: '',
+        };
   return {
     name: a('name'),
     givenName: a('given_name'),
     familyName: a('family_name'),
-    email: a('email'),
+    email,
     emailVerified: a('email_verified') === 'true',
-    phone: a('phone_number'),
+    phone,
     phoneVerified: a('phone_number_verified') === 'true',
+    ...phoneState,
     photoUrl: await ownProfilePhoto(sub),
   };
+}
+export async function getOwnProfile(sub: string) {
+  const u = await ownUser(sub);
+  return profileFor(sub, u);
+}
+export async function syncOwnVerifiedPhone(sub: string) {
+  const u = await ownUser(sub);
+  const email = attr(u, 'email').trim().toLowerCase();
+  const phone = attr(u, 'phone_number');
+  if (attr(u, 'email_verified') !== 'true')
+    throw httpError(403, 'Verify your sign-in email before updating family contact details.');
+  if (attr(u, 'phone_number_verified') !== 'true' || !/^\+[1-9]\d{7,14}$/.test(phone))
+    throw httpError(409, 'Verify your phone number by SMS before updating family contact details.');
+  const result = await syncVerifiedPhone(sub, email, phone);
+  console.info('Verified own phone synced to Sadhana contact records', {
+    subject: sub,
+    updatedFamilies: result.updatedFamilies,
+    updatedPeople: result.updatedPeople,
+  });
+  return { ...result, profile: await profileFor(sub, u) };
 }
 export function validateNameUpdate(value: any) {
   if (

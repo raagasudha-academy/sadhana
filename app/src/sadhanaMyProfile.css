@@ -341,3 +341,19 @@
     padding: 18px;
   }
 }
+.sadhana-profile-phone-sync {
+  display: grid;
+  gap: 12px;
+  margin: 16px 0;
+  padding: 14px 16px;
+  border: 1px solid #e8c779;
+  border-radius: 12px;
+  background: #fff9e9;
+  color: #59451d;
+}
+.sadhana-profile-phone-sync p {
+  margin: 0;
+}
+.sadhana-profile-phone-sync button {
+  justify-self: start;
+}

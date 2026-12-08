@@ -93,6 +93,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
   const [ownPhotoUrl, setOwnPhotoUrl] = useState(
     cloud?.staff.photoUrl || teacherPortraitFallbackUrl(cloud?.staff.displayName || ''),
   );
+  const [phoneSyncPrompt, setPhoneSyncPrompt] = useState(false);
   // Signed photo URLs are temporary; refresh the account's OWN portrait at bootstrap.
   // Never derive this avatar from the selected learner/child record.
   useEffect(() => {
@@ -103,7 +104,13 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     void cloud.api
       .getMyProfile()
       .then((profile) => {
-        if (active) setOwnPhotoUrl(profile.photoUrl || fallbackPhoto);
+        if (active) {
+          setOwnPhotoUrl(profile.photoUrl || fallbackPhoto);
+          setPhoneSyncPrompt(
+            (profile.hasGuardianProfile || cloud.staff.role === 'learner') &&
+              (profile.phoneVerificationRequired || profile.phoneSyncRequired),
+          );
+        }
       })
       .catch(() => {
         /* The existing avatar remains usable if profile read-back fails. */
@@ -111,7 +118,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     return () => {
       active = false;
     };
-  }, [cloud?.api, cloud?.staff.displayName, cloud?.staff.subject]);
+  }, [cloud?.api, cloud?.staff.displayName, cloud?.staff.role, cloud?.staff.subject]);
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
   const [syncError, setSyncError] = useState('');
@@ -1450,6 +1457,16 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
             </button>
           </div>
         )}
+        {cloud && phoneSyncPrompt && (
+          <div className="sync-notice phone-sync-prompt" role="status">
+            <span>
+              Please verify your phone number to keep your Sadhana contact details up to date.
+            </span>
+            <button type="button" onClick={() => goPage(studentMode ? 'My profile' : 'My Profile')}>
+              Verify phone
+            </button>
+          </div>
+        )}
         <main className="content">
           {!studentMode && !teacherMode && person.admin && adminTabPages && (
             <nav className="admin-page-tabs" role="tablist" aria-label={activeNavPage}>
@@ -1479,6 +1496,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                 <SadhanaMyProfile
                   cloud={cloud}
                   onPhotoChange={setOwnPhotoUrl}
+                  onPhoneSyncResolved={() => setPhoneSyncPrompt(false)}
                   familyStudents={familyChoices.filter((c) => c.kind === 'guardian')}
                 />
               ) : studentMode && cloud ? (
@@ -1571,7 +1589,11 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                       onSelect={chooseAcademyForPage}
                     />
                   ) : activePage === 'My Profile' && cloud ? (
-                    <SadhanaMyProfile cloud={cloud} onPhotoChange={setOwnPhotoUrl} />
+                    <SadhanaMyProfile
+                      cloud={cloud}
+                      onPhotoChange={setOwnPhotoUrl}
+                      onPhoneSyncResolved={() => setPhoneSyncPrompt(false)}
+                    />
                   ) : activePage === 'Fees' && person.admin && !teacherMode ? (
                     <FeesComingSoon />
                   ) : activePage === 'WhatsApp pairing' &&
