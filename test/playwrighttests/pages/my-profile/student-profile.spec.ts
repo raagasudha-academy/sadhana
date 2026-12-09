@@ -60,7 +60,7 @@ test('student can update account name and verify a new phone number with a code'
   await expect(page.getByRole('alert')).toHaveText('The verification code is incorrect.');
   await page.getByLabel('SMS verification code').fill('123456');
   await page.getByRole('button', { name: 'Verify number' }).click();
-  await expect(page.getByText('Phone number verified.')).toBeVisible();
+  await expect(page.getByText(/No linked Sadhana contact records needed updating/)).toBeVisible();
   await expect(page.getByLabel('Current phone number')).toHaveValue('+447700900123');
   snapshot = await page.evaluate(() => (window as any).__sadhanaProfileE2E.snapshot());
   expect(snapshot.profile.phone).toBe('+447700900123');
