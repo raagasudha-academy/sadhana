@@ -109,6 +109,12 @@
       "Effect": "Allow",
       "Action": ["ssm:GetParameter"],
       "Resource": "arn:aws:ssm:us-east-1:627821644317:parameter/sadhana/prod/google/middlesbrough-service-account"
+    },
+    {
+      "Sid": "ReadProductionSwaraMitraCredential",
+      "Effect": "Allow",
+      "Action": ["ssm:GetParameter"],
+      "Resource": "arn:aws:ssm:us-east-1:627821644317:parameter/sadhana/prod/swaramitra/service-hmac"
     }
   ]
 }
