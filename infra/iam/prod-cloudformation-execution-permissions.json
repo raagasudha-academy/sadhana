@@ -21,6 +21,27 @@
       ]
     },
     {
+      "Sid": "EnableTtlOnlyOnProductionSwaramitraOutbox",
+      "Effect": "Allow",
+      "Action": ["dynamodb:DescribeTimeToLive", "dynamodb:UpdateTimeToLive"],
+      "Resource": "arn:aws:dynamodb:us-east-1:627821644317:table/prod-sadhana-swaramitra-whatsapp-outbox"
+    },
+    {
+      "Sid": "ManageOnlyProductionPracticeReminderRule",
+      "Effect": "Allow",
+      "Action": [
+        "events:DeleteRule",
+        "events:DescribeRule",
+        "events:ListTagsForResource",
+        "events:PutRule",
+        "events:PutTargets",
+        "events:RemoveTargets",
+        "events:TagResource",
+        "events:UntagResource"
+      ],
+      "Resource": "arn:aws:events:us-east-1:627821644317:rule/prod-sadhana-app-SadhanaApiLambdaPracticeReminderSw-*"
+    },
+    {
       "Sid": "ProvisionOnlyProductionSadhanaBuckets",
       "Effect": "Allow",
       "Action": [
