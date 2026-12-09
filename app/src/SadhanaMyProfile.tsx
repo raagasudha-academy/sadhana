@@ -225,7 +225,7 @@ export default function SadhanaMyProfile({
         if (active) {
           setProfile(p);
           setForm({ name: p.name, givenName: p.givenName, familyName: p.familyName });
-          setPendingPhone(p.phone || p.registeredPhone || '');
+          setPendingPhone(phoneVerificationOnly ? p.phone || p.registeredPhone || '' : '');
           const photo = p.photoUrl || teacherPortraitFallbackUrl(p.name || cloud.staff.displayName);
           setPhotoUrl(photo);
           onPhotoChange?.(photo);
@@ -237,7 +237,7 @@ export default function SadhanaMyProfile({
     return () => {
       active = false;
     };
-  }, [cloud.api, cloud.staff.subject]);
+  }, [cloud.api, cloud.staff.subject, phoneVerificationOnly]);
   const run = async (task: () => Promise<void>) => {
     setBusy(true);
     setError('');
