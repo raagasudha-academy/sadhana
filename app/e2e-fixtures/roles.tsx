@@ -295,11 +295,11 @@ const apiHandlers: Record<string, (...args: any[]) => any> = {
   },
   getMyProfile: async () => ({ ...myProfile }),
   syncMyVerifiedPhone: async () => ({
-  updatedFamilies: 0,
-  updatedPeople: 0,
-  eligible: true,
-  profile: { ...myProfile },
-}),
+    updatedFamilies: 0,
+    updatedPeople: 0,
+    eligible: true,
+    profile: { ...myProfile },
+  }),
   updateMyProfile: async (data: { name: string; givenName: string; familyName: string }) => {
     Object.assign(myProfile, data);
     writes.push({ kind: 'account-profile', value: { ...data } });
