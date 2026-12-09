@@ -93,6 +93,21 @@ Object.defineProperty(window, '__sadhanaE2E', {
   },
 });
 const apiHandlers = {
+  async getMyProfile() {
+    return {
+      name: 'Test Administrator',
+      givenName: 'Test',
+      familyName: 'Administrator',
+      email: 'admin@example.test',
+      emailVerified: true,
+      phone: '',
+      phoneVerified: false,
+      hasGuardianProfile: false,
+      phoneSyncRequired: false,
+      phoneVerificationRequired: false,
+      registeredPhone: '',
+    };
+  },
   async listOperations(kind: string) {
     return {
       records: (tables[kind] || []).map((record) => {
