@@ -66,6 +66,10 @@ export function makeM10FinalLearnerProfiles(io) {
   async function authorised(inst, claims, studentId) {
     if (!instOk(inst) || !idOk(studentId)) fail(400, 'Invalid student or institution.');
     if (!idOk(claims?.sub)) fail(401, 'Authenticated account required.');
+    // Keep guardian reads aligned with the learner dashboard: a guardian may
+    // have one active academy profile and an approved, academy-scoped link to
+    // a learner in another academy. The fresh link check below remains the
+    // authority for access to that learner's data.
     const match = matchingCognitoActor(await io.identities(claims.sub), claims.sub, inst);
     if (!match || !idOk(match.personId)) fail(403, 'Verified academy identity required.');
     const actor = await io.person(match.personId);
