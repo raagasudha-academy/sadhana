@@ -280,6 +280,10 @@ const myProfile = {
   emailVerified: true,
   phone: '+447700900000',
   phoneVerified: true,
+  hasGuardianProfile: role === 'guardian',
+  phoneSyncRequired: false,
+  phoneVerificationRequired: false,
+  registeredPhone: '',
 };
 let pendingPhone = '';
 const apiHandlers: Record<string, (...args: any[]) => any> = {
@@ -290,6 +294,12 @@ const apiHandlers: Record<string, (...args: any[]) => any> = {
     return empty;
   },
   getMyProfile: async () => ({ ...myProfile }),
+  syncMyVerifiedPhone: async () => ({
+  updatedFamilies: 0,
+  updatedPeople: 0,
+  eligible: true,
+  profile: { ...myProfile },
+}),
   updateMyProfile: async (data: { name: string; givenName: string; familyName: string }) => {
     Object.assign(myProfile, data);
     writes.push({ kind: 'account-profile', value: { ...data } });
