@@ -354,6 +354,112 @@ export function createHandler(
         },
         finalAccess,
       );
+      if (result && request.action === 'students') {
+        const data = result.body as { records?: Array<Record<string, unknown>> };
+        const records = Array.isArray(data?.records) ? data.records : [];
+        return {
+          ...result,
+          // The WhatsApp assistant needs names and academy-specific roll
+          // numbers, not the full admin directory or internal person IDs.
+          body: {
+            records: records
+              .filter((row) => row.archived !== true && typeof row.name === 'string' && row.name)
+              .map((row) => ({
+                name: row.name,
+                ...(typeof row.rollNumber === 'string' && row.rollNumber
+                  ? { rollNumber: row.rollNumber }
+                  : {}),
+              })),
+          },
+        };
+      }
+      if (result && request.action === 'enrolments') {
+        const data = result.body as { records?: Array<Record<string, unknown>> };
+        const enrolments = (Array.isArray(data?.records) ? data.records : []).filter(
+          (row) => row.status === 'active' && row.archived !== true,
+        );
+        const classData = await getFinalReads().directory('classes', institution, claims);
+        const classNames = new Map<string, string>(
+          (classData.records ?? []).map((row: Record<string, any>) => [
+            row.id,
+            String(row.name ?? row.className ?? ''),
+          ]),
+        );
+        const classes = new Set(enrolments.map((row) => row.classId).filter(Boolean) as string[]);
+        const admin = permittedInstitutions(claims).includes(institution);
+        let students: Array<Record<string, any>>;
+        if (admin) {
+          const directory = (await getFinalReads().core('students', institution, claims)) as {
+            records: Array<Record<string, any>>;
+          };
+          students = directory.records;
+        } else {
+          students = await finalTeacherStudents()(institution, classes);
+        }
+        const studentsById = new Map<string, Record<string, any>>(
+          students.filter((row) => row.archived !== true).map((row) => [row.id, row]),
+        );
+        return {
+          ...result,
+          body: {
+            records: enrolments.flatMap((row) => {
+              const student = studentsById.get(String(row.studentId));
+              const className = classNames.get(String(row.classId));
+              if (!student || typeof student.name !== 'string' || !className) return [];
+              return [
+                {
+                  studentName: student.name,
+                  ...(typeof student.rollNumber === 'string' && student.rollNumber
+                    ? { rollNumber: student.rollNumber }
+                    : {}),
+                  className,
+                  ...(typeof row.startDate === 'string' ? { startDate: row.startDate } : {}),
+                  ...(typeof row.endDate === 'string' && row.endDate
+                    ? { endDate: row.endDate }
+                    : {}),
+                },
+              ];
+            }),
+          },
+        };
+      }
+      if (result && request.action === 'attendance') {
+        const data = result.body as { records?: Array<Record<string, unknown>> };
+        const records = Array.isArray(data?.records) ? data.records : [];
+        return {
+          ...result,
+          // Never pass opaque student/session IDs to the LLM. The canonical
+          // reader joins the student name within this academy first.
+          body: {
+            records: records
+              .filter(
+                (row) =>
+                  typeof row.studentName === 'string' &&
+                  row.studentName.trim() &&
+                  typeof row.status === 'string',
+              )
+              .map((row) => ({
+                studentName: row.studentName,
+                ...(typeof row.rollNumber === 'string' && row.rollNumber
+                  ? { rollNumber: row.rollNumber }
+                  : {}),
+                status: row.status,
+                ...(typeof row.className === 'string' && row.className
+                  ? { className: row.className }
+                  : {}),
+                ...(typeof row.sessionDate === 'string' && row.sessionDate
+                  ? { sessionDate: row.sessionDate }
+                  : {}),
+                ...(typeof row.sessionStartTime === 'string' && row.sessionStartTime
+                  ? { sessionStartTime: row.sessionStartTime }
+                  : {}),
+                ...(typeof row.sessionEndTime === 'string' && row.sessionEndTime
+                  ? { sessionEndTime: row.sessionEndTime }
+                  : {}),
+              })),
+          },
+        };
+      }
       return result ?? { status: 503, body: { error: 'Staff read unavailable.' } };
     }
     const learningDependencies = {

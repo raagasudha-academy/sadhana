@@ -39,15 +39,18 @@ export function projectM10Directory(entity, items, inst, people = []) {
         continue;
       const legacy = cleanLegacy(item.legacyPayload);
       if (legacy) {
+        // The legacy rollNumber is global to the old record and can belong to
+        // another academy. Only expose the roll assigned in this academy.
+        const { rollNumber: _legacyRollNumber, ...legacyFields } = legacy;
         const location =
           legacy.location ||
           legacy.preferredLocationId ||
           addressLocation(legacy.address, legacy.contactAddress);
         result.push({
-          ...legacy,
+          ...legacyFields,
           ...(location ? { location } : {}),
           version: item.version ?? legacy.version ?? 1,
-          rollNumber: item.studentProfile?.rollNumbers?.[inst] || legacy.rollNumber || '',
+          rollNumber: item.studentProfile?.rollNumbers?.[inst] || '',
         });
         continue;
       }
@@ -130,6 +133,7 @@ export function projectM10Directory(entity, items, inst, people = []) {
           institution: inst,
           studentId: item.studentId,
           classId: item.classId,
+          status: item.status ?? legacy.status ?? '',
           startDate: item.startDate,
           endDate: item.endDate || '',
           archived: item.status === 'archived',
@@ -149,6 +153,7 @@ export function projectM10Directory(entity, items, inst, people = []) {
         institution: inst,
         studentId: item.studentId,
         classId: item.classId,
+        status: item.status,
         startDate: item.startDate,
         endDate: item.endDate || '',
         archived: item.status === 'archived',
