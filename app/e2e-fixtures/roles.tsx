@@ -11,6 +11,7 @@ const isSuperAdmin = new URLSearchParams(location.search).get('superAdmin') === 
 const scenario = new URLSearchParams(location.search).get('scenario');
 const requestedScope = new URLSearchParams(location.search).get('scope');
 const detailScenario = scenario === 'detail-tabs';
+const phoneUnverifiedScenario = scenario === 'phone-unverified';
 const role = ['admin', 'teacher', 'student', 'guardian'].includes(requestedRole)
   ? requestedRole
   : 'admin';
@@ -278,11 +279,11 @@ const myProfile = {
   familyName: role === 'guardian' ? 'Guardian' : 'Student',
   email: `${role}@example.test`,
   emailVerified: true,
-  phone: '+447700900000',
-  phoneVerified: true,
+  phone: phoneUnverifiedScenario ? '' : '+447700900000',
+  phoneVerified: !phoneUnverifiedScenario,
   hasGuardianProfile: role === 'guardian',
   phoneSyncRequired: false,
-  phoneVerificationRequired: false,
+  phoneVerificationRequired: phoneUnverifiedScenario,
   registeredPhone: '',
 };
 let pendingPhone = '';
