@@ -1,9 +1,12 @@
 import {
   beginLearningResourceUpload,
   createLearningResource,
+  createLearningResourceFolder,
   deleteLearningResource,
   listLearningResourceClasses,
+  listLearningResourceFolders,
   listLearningResources,
+  updateLearningResourceFolder,
   updateLearningResource,
 } from '../learningResources.ts';
 import { httpError } from '../model.ts';
@@ -11,6 +14,7 @@ import { json, readJSON } from './http.ts';
 import type { RouteContext, JsonResponse } from './http.ts';
 
 const idPattern = /^RESOURCE-[0-9a-f-]{36}$/i;
+const folderIdPattern = /^FOLDER-[0-9a-f-]{36}$/i;
 export async function learningResourcesRoutes({
   event,
   parts,
@@ -21,6 +25,24 @@ export async function learningResourcesRoutes({
 }: RouteContext): Promise<JsonResponse | undefined> {
   if (parts[0] !== 'learning-resources') return undefined;
   if (inst !== 'raaga' && inst !== 'sruti') throw httpError(400, 'Select a valid academy.');
+  if (parts.length === 2 && parts[1] === 'folders') {
+    if (method === 'GET')
+      return json(200, await listLearningResourceFolders(inst, claims, query.studentId));
+    if (method === 'POST')
+      return json(
+        201,
+        await createLearningResourceFolder(inst, claims, readJSON(event.body || '')),
+      );
+    return json(405, { error: 'Unsupported resource folder action.' });
+  }
+  if (parts.length === 3 && parts[1] === 'folders' && folderIdPattern.test(parts[2])) {
+    if (method === 'PUT')
+      return json(
+        200,
+        await updateLearningResourceFolder(inst, claims, parts[2], readJSON(event.body || '')),
+      );
+    return json(405, { error: 'Unsupported resource folder action.' });
+  }
   if (parts.length === 2 && parts[1] === 'classes' && method === 'GET')
     return json(200, await listLearningResourceClasses(inst, claims, query.studentId));
   if (parts.length === 2 && parts[1] === 'uploads' && method === 'POST')

@@ -25,6 +25,7 @@ type Resource = {
   id: string;
   title: string;
   description: string;
+  folderId: string;
   folderName: string;
   category: Category;
   audience: Audience;
@@ -48,6 +49,20 @@ type Resource = {
   version: number;
   canManage: boolean;
 };
+type ResourceFolder = {
+  id: string;
+  name: string;
+  classIds: string[];
+  version: number;
+  resourceCount: number;
+  legacy?: boolean;
+};
+type FolderDraft = {
+  id?: string;
+  name: string;
+  classIds: string[];
+  expectedVersion?: number;
+};
 type JourneyStage = {
   programme: string;
   stage: string;
@@ -57,6 +72,7 @@ type JourneyStage = {
 type Draft = {
   title: string;
   description: string;
+  folderId: string;
   folderName: string;
   category: Category;
   audience: Audience;
@@ -76,6 +92,7 @@ type ClassOption = { classId: string; name: string };
 const blank: Draft = {
   title: '',
   description: '',
+  folderId: '',
   folderName: '',
   category: 'syllabus',
   audience: 'all',
@@ -128,14 +145,16 @@ export default function SyllabusLibrary({
   showHeading?: boolean;
 }) {
   const [records, setRecords] = useState<Resource[]>([]);
+  const [folders, setFolders] = useState<ResourceFolder[]>([]);
   const [journeyStages, setJourneyStages] = useState<JourneyStage[]>([]);
   const [classes, setClasses] = useState<ClassOption[]>([]);
   const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [expandedFolderName, setExpandedFolderName] = useState('Unfiled');
+  const [expandedFolderId, setExpandedFolderId] = useState('');
   const [form, setForm] = useState<Draft | null>(null);
+  const [folderForm, setFolderForm] = useState<FolderDraft | null>(null);
   const [whatsAppDraft, setWhatsAppDraft] = useState({ enabled: false, message: '' });
   const [file, setFile] = useState<File | null>(null);
   const [editing, setEditing] = useState<Resource | null>(null);
@@ -159,8 +178,13 @@ export default function SyllabusLibrary({
         cloud.api.listLearningResourceClasses(institution, studentId),
       ]);
       setRecords(
-        result.records.map((record) => ({ ...record, folderName: record.folderName || '' })),
+        result.records.map((record) => ({
+          ...record,
+          folderId: record.folderId || '',
+          folderName: record.folderName || '',
+        })),
       );
+      setFolders(result.folders || []);
       setJourneyStages(result.stages || []);
       setClasses(classResult.records);
     } catch (e) {
@@ -177,12 +201,25 @@ export default function SyllabusLibrary({
     () => new Map(classes.map((item) => [item.classId, item.name])),
     [classes],
   );
-  const openNew = () => {
+  const openNew = (folder?: ResourceFolder) => {
     setEditing(null);
     setFile(null);
     setWhatsAppDraft({ enabled: false, message: '' });
-    setForm({ ...blank, category: activeTab === 'syllabus' ? 'syllabus' : 'getting-started' });
+    setForm({
+      ...blank,
+      category: activeTab === 'syllabus' ? 'syllabus' : 'getting-started',
+      folderId: folder?.legacy ? '' : folder?.id || '',
+      folderName: folder?.legacy ? folder.name : '',
+      classIds: folder?.classIds || [],
+    });
   };
+  const openFolder = (folder: ResourceFolder) =>
+    setFolderForm({
+      id: folder.id,
+      name: folder.name,
+      classIds: folder.classIds,
+      expectedVersion: folder.version,
+    });
   const openEdit = (record: Resource) => {
     setActiveTab(record.category === 'syllabus' ? 'syllabus' : 'resources');
     setEditing(record);
@@ -191,11 +228,13 @@ export default function SyllabusLibrary({
     setForm({
       title: record.title,
       description: record.description,
+      folderId: record.folderId || '',
       folderName: record.folderName || '',
       category: record.category,
       audience: record.audience,
       url: record.hasFile ? '' : record.url,
-      classIds: record.classIds || [],
+      classIds:
+        folders.find((folder) => folder.id === record.folderId)?.classIds || record.classIds || [],
       programme: record.programme || '',
       stage: record.stage || '',
       levelNumber: record.levelNumber == null ? '' : String(record.levelNumber),
@@ -223,6 +262,7 @@ export default function SyllabusLibrary({
           fileSize: file.size,
           category: form.category,
           classIds: form.classIds,
+          folderId: form.folderId || undefined,
         });
         const response = await fetch(upload.uploadUrl, {
           method: 'PUT',
@@ -291,9 +331,7 @@ export default function SyllabusLibrary({
       setForm(null);
       setEditing(null);
       setFile(null);
-      setExpandedFolderName(
-        form.category === 'syllabus' ? 'Unfiled' : form.folderName.trim() || 'Unfiled',
-      );
+      if (form.folderId) setExpandedFolderId(form.folderId);
       await refresh();
       if (waFailures.length)
         setError(`Resource saved, but WhatsApp was not fully queued. ${waFailures.join('; ')}.`);
@@ -304,6 +342,29 @@ export default function SyllabusLibrary({
       else setNotice('Resource saved.');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Unable to save this resource.');
+    } finally {
+      setSaving(false);
+    }
+  };
+  const saveFolder = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!folderForm) return;
+    setSaving(true);
+    setError('');
+    try {
+      const data = { name: folderForm.name.trim(), classIds: folderForm.classIds };
+      const result = folderForm.id
+        ? await cloud.api.updateLearningResourceFolder(institution, folderForm.id, {
+            ...data,
+            expectedVersion: folderForm.expectedVersion || 0,
+          })
+        : await cloud.api.createLearningResourceFolder(institution, data);
+      setFolderForm(null);
+      await refresh();
+      setExpandedFolderId(result.folder.id);
+      setNotice(folderForm.id ? 'Folder updated.' : 'Folder created. Add resources inside it.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to save this folder.');
     } finally {
       setSaving(false);
     }
@@ -327,6 +388,7 @@ export default function SyllabusLibrary({
         audience: record.audience,
         url: record.hasFile ? '' : record.url,
         classIds: record.classIds || [],
+        folderId: record.folderId || undefined,
         folderName: record.folderName || '',
         programme: record.programme,
         stage: record.stage,
@@ -374,26 +436,18 @@ export default function SyllabusLibrary({
           a.title.localeCompare(b.title)
         : String(b.createdAt || '').localeCompare(String(a.createdAt || '')),
     );
-  const folderNames = Array.from(
-    new Set(visibleRecords.map((record) => record.folderName.trim()).filter(Boolean)),
-  ).sort((a, b) => a.localeCompare(b));
-  const visibleGroups: Array<{ id: string; label: string }> =
+  const visibleGroups: Array<{ id: string; label: string; folder?: ResourceFolder }> =
     activeTab === 'syllabus'
       ? groups.filter((group) => group.id === 'syllabus')
-      : [
-          ...folderNames.map((name) => ({ id: name, label: name })),
-          ...(visibleRecords.some((record) => !record.folderName.trim())
-            ? [{ id: 'Unfiled', label: 'Unfiled' }]
-            : []),
-        ];
+      : folders.map((folder) => ({ id: folder.id, label: folder.name, folder }));
   const canAdd = activeTab === 'syllabus' ? canEditSyllabus : canManageResources;
-  const toggleClass = (id: string) =>
-    setForm((current) =>
+  const toggleFolderClass = (id: string) =>
+    setFolderForm((current) =>
       current
         ? {
             ...current,
             classIds: current.classIds.includes(id)
-              ? current.classIds.filter((x) => x !== id)
+              ? current.classIds.filter((value) => value !== id)
               : [...current.classIds, id],
           }
         : current,
@@ -462,8 +516,14 @@ export default function SyllabusLibrary({
               </button>
             )}
             {canAdd && (
-              <button type="button" className="syllabus-primary" onClick={openNew}>
-                <Plus size={17} /> Add {activeTab === 'syllabus' ? 'syllabus' : 'resource'}
+              <button
+                type="button"
+                className="syllabus-primary"
+                onClick={() =>
+                  activeTab === 'syllabus' ? openNew() : setFolderForm({ name: '', classIds: [] })
+                }
+              >
+                <Plus size={17} /> Add {activeTab === 'syllabus' ? 'syllabus' : 'folder'}
               </button>
             )}
           </div>
@@ -488,13 +548,24 @@ export default function SyllabusLibrary({
               const items = visibleRecords.filter(
                 (record) =>
                   (activeTab === 'resources'
-                    ? (record.folderName.trim() || 'Unfiled') === group.id
+                    ? group.folder?.legacy
+                      ? !record.folderId &&
+                        (group.folder.name === 'Unfiled'
+                          ? !record.folderName.trim()
+                          : record.folderName.trim() === group.folder.name)
+                      : group.folder
+                        ? record.folderId === group.id
+                        : false
                     : record.category === group.id) &&
                   (admin ||
                     record.status === 'published' ||
                     (canManageResources && record.classIds?.length)),
               );
-              if (!items.length && !(group.id === 'syllabus' && !admin && journeyStages.length))
+              if (
+                !items.length &&
+                !group.folder &&
+                !(group.id === 'syllabus' && !admin && journeyStages.length)
+              )
                 return null;
               if (group.id === 'syllabus') {
                 const programmes = new Map<string, Resource[]>();
@@ -755,7 +826,13 @@ export default function SyllabusLibrary({
                 <details
                   className="syllabus-resource-folder"
                   key={group.id}
-                  open={group.id === expandedFolderName}
+                  open={group.id === expandedFolderId}
+                  onToggle={(event) => {
+                    const isOpen = event.currentTarget.open;
+                    setExpandedFolderId((current) =>
+                      isOpen ? group.id : current === group.id ? '' : current,
+                    );
+                  }}
                 >
                   <summary className="syllabus-resource-folder-summary">
                     <span className="syllabus-resource-folder-name">
@@ -766,6 +843,35 @@ export default function SyllabusLibrary({
                       {items.length} {items.length === 1 ? 'item' : 'items'}
                     </span>
                   </summary>
+                  {group.folder && (
+                    <div className="syllabus-folder-access">
+                      <span>
+                        Shared with{' '}
+                        {group.folder.classIds
+                          .map((id) => classNames.get(id) || 'Class')
+                          .join(', ')}
+                      </span>
+                      <div className="syllabus-folder-actions">
+                        {canManageResources && !group.folder.legacy && (
+                          <button type="button" onClick={() => openFolder(group.folder!)}>
+                            <Pencil size={15} /> Edit folder
+                          </button>
+                        )}
+                        {canManageResources && !group.folder.legacy && (
+                          <button
+                            type="button"
+                            className="syllabus-primary"
+                            onClick={() => openNew(group.folder)}
+                          >
+                            <Plus size={15} /> Add resource
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                  {!items.length && (
+                    <p className="syllabus-empty">No resources in this folder yet.</p>
+                  )}
                   <div className="syllabus-grid">
                     {items.map((record) => (
                       <article className="syllabus-card" key={record.id}>
@@ -791,9 +897,15 @@ export default function SyllabusLibrary({
                                   ? 'Families'
                                   : 'Students'}
                             </span>
-                            {record.classIds?.length > 0 && (
+                            {(
+                              folders.find((folder) => folder.id === record.folderId)?.classIds ||
+                              record.classIds
+                            )?.length > 0 && (
                               <span>
-                                {record.classIds
+                                {(
+                                  folders.find((folder) => folder.id === record.folderId)
+                                    ?.classIds || record.classIds
+                                )
                                   .map((id) => classNames.get(id) || 'Class')
                                   .join(', ')}
                               </span>
@@ -878,8 +990,16 @@ export default function SyllabusLibrary({
                       : 'Published materials will appear here.'}
                   </span>
                   {canAdd && (
-                    <button type="button" className="syllabus-primary" onClick={openNew}>
-                      <Plus size={16} /> Add {activeTab === 'syllabus' ? 'syllabus' : 'resource'}
+                    <button
+                      type="button"
+                      className="syllabus-primary"
+                      onClick={() =>
+                        activeTab === 'syllabus'
+                          ? openNew()
+                          : setFolderForm({ name: '', classIds: [] })
+                      }
+                    >
+                      <Plus size={16} /> Add {activeTab === 'syllabus' ? 'syllabus' : 'folder'}
                     </button>
                   )}
                 </div>
@@ -1046,25 +1166,17 @@ export default function SyllabusLibrary({
                   </label>
                 )}
                 {form.category !== 'syllabus' && (
-                  <label>
-                    Folder <span>Optional</span>
-                    <input
-                      maxLength={100}
-                      list="learning-resource-folder-options"
-                      placeholder="e.g. Mantra Pushpam"
-                      value={form.folderName}
-                      onChange={(event) => setForm({ ...form, folderName: event.target.value })}
-                    />
-                    <datalist id="learning-resource-folder-options">
-                      {folderNames.map((name) => (
-                        <option value={name} key={name} />
-                      ))}
-                    </datalist>
+                  <div className="syllabus-resource-folder-context">
+                    <Folder size={17} />
                     <span>
-                      Enter a new name or choose an existing folder. Set class access for each item
-                      below.
+                      <strong>
+                        {folders.find((folder) => folder.id === form.folderId)?.name ||
+                          form.folderName ||
+                          'Unfiled'}
+                      </strong>
+                      <small>Shared with this folder’s classes</small>
                     </span>
-                  </label>
+                  </div>
                 )}
                 {form.category !== 'syllabus' && (
                   <div className="syllabus-form-row">
@@ -1103,28 +1215,6 @@ export default function SyllabusLibrary({
                       </select>
                     </label>
                   </div>
-                )}
-                {form.category !== 'syllabus' && (
-                  <fieldset className="syllabus-class-picker">
-                    <legend>Share with classes</legend>
-                    <p>Select one or more classes.</p>
-                    {classes.length ? (
-                      <div>
-                        {classes.map((item) => (
-                          <label key={item.classId}>
-                            <input
-                              type="checkbox"
-                              checked={form.classIds.includes(item.classId)}
-                              onChange={() => toggleClass(item.classId)}
-                            />
-                            <span>{item.name}</span>
-                          </label>
-                        ))}
-                      </div>
-                    ) : (
-                      <span>No active classes are available.</span>
-                    )}
-                  </fieldset>
                 )}
                 <label>
                   Resource link <span>Optional when uploading a file</span>
@@ -1225,10 +1315,92 @@ export default function SyllabusLibrary({
                             !form.url.trim() &&
                             !file &&
                             !editing?.hasFile))) ||
-                      (form.category !== 'syllabus' && !form.classIds.length)
+                      (form.category !== 'syllabus' && !form.classIds.length) ||
+                      (form.category !== 'syllabus' && !editing && !form.folderId)
                     }
                   >
                     {saving ? 'Saving…' : editing ? 'Save changes' : 'Save content'}
+                  </button>
+                </footer>
+              </form>
+            </section>
+          </div>
+        )}
+        {folderForm && (
+          <div className="syllabus-modal-shade">
+            <section
+              className="syllabus-modal"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="syllabus-folder-form-title"
+            >
+              <header>
+                <div>
+                  <span>{folderForm.id ? 'RESOURCE FOLDER' : 'NEW FOLDER'}</span>
+                  <h2 id="syllabus-folder-form-title">
+                    {folderForm.id ? 'Edit folder' : 'Add folder'}
+                  </h2>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Close"
+                  onClick={() => setFolderForm(null)}
+                  disabled={saving}
+                >
+                  <X size={20} />
+                </button>
+              </header>
+              <form onSubmit={(event) => void saveFolder(event)}>
+                <label>
+                  Folder name
+                  <input
+                    required
+                    maxLength={100}
+                    placeholder="e.g. Mantra Pushpam"
+                    value={folderForm.name}
+                    onChange={(event) => setFolderForm({ ...folderForm, name: event.target.value })}
+                  />
+                </label>
+                <fieldset className="syllabus-class-picker">
+                  <legend>Share folder with classes</legend>
+                  <p>All resources inside inherit this class access.</p>
+                  {classes.length ? (
+                    <div>
+                      {classes.map((item) => (
+                        <label key={item.classId}>
+                          <input
+                            type="checkbox"
+                            checked={folderForm.classIds.includes(item.classId)}
+                            onChange={() => toggleFolderClass(item.classId)}
+                          />
+                          <span>{item.name}</span>
+                        </label>
+                      ))}
+                    </div>
+                  ) : (
+                    <span>No active classes are available.</span>
+                  )}
+                </fieldset>
+                {error && (
+                  <p className="syllabus-error" role="alert">
+                    {error}
+                  </p>
+                )}
+                <footer>
+                  <button
+                    type="button"
+                    className="syllabus-secondary"
+                    onClick={() => setFolderForm(null)}
+                    disabled={saving}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="syllabus-primary"
+                    disabled={saving || !folderForm.name.trim() || !folderForm.classIds.length}
+                  >
+                    {saving ? 'Saving…' : folderForm.id ? 'Save folder' : 'Create folder'}
                   </button>
                 </footer>
               </form>
