@@ -102,6 +102,31 @@ test('weekly recurrence reaches sessions when canonical and public class IDs dif
   assert.equal(projected?.date, '2026-11-11');
   assert.deepEqual(projected?.seriesRecurrence?.weekdays, [3]);
 });
+test('additional-session dates survive weekday rules through compatibility projection', () => {
+  const cls: any = base('CLASS-A', 'class');
+  cls.recurrence = { frequency: 'weekly', interval: 1, weekdays: [1] };
+  const extra: any = base('EXTRA-A', 'class-session');
+  extra.classId = 'CLASS-A';
+  extra.legacyPayload.classId = 'CLASS-A';
+  extra.legacyPayload.date = '2026-11-03';
+  extra.legacyPayload.endDate = '2026-11-03';
+  extra.legacyPayload.additionalSession = true;
+  const rule = {
+    institutionId: 'raaga',
+    recordType: 'series-change',
+    legacyPayload: {
+      institution: 'raaga',
+      classId: 'CLASS-A',
+      effectiveFrom: '2026-11-02',
+      changes: { weekday: '3', teacher: 'Teacher B' },
+    },
+  };
+  const result = assembleSchedule('raaga', [cls], [extra, rule]);
+  const projected = result.records.find((record) => record.id === 'EXTRA-A');
+  assert.equal(projected?.date, '2026-11-03');
+  assert.equal(projected?.endDate, '2026-11-03');
+  assert.equal(projected?.teacher, 'Teacher B');
+});
 test('legacy master without recurrence infers its weekly day from dated class sessions', () => {
   const cls: any = base('CLASS-PUBLIC', 'class');
   cls.classId = 'CLASS-CANONICAL';

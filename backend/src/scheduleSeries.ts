@@ -130,7 +130,12 @@ export function projectSeriesRecord(
     .filter((x) => x.institution === record.institution && x.classId === classId)
     .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
   if (!patches.length) return record;
-  const exceptions = new Set(record.sessionOverrideFields || []);
+  // Additional sessions have an explicitly selected date. Keep that date even
+  // when the class has a weekday rule; other class-level changes still apply.
+  const exceptions = new Set([
+    ...(record.sessionOverrideFields || []),
+    ...(record.additionalSession ? ['date'] : []),
+  ]);
   const applied = { ...record };
   let projectedDate = date;
   const activePatches: SeriesRule[] = [];
