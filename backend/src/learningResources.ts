@@ -32,6 +32,7 @@ type Category = 'syllabus' | 'getting-started' | 'practice' | 'policies';
 type ResourceInput = {
   title: string;
   description: string;
+  folderName?: string;
   category: Category;
   audience: 'students' | 'families' | 'all';
   url: string;
@@ -88,6 +89,7 @@ function validate(
   const allowed = [
     'title',
     'description',
+    'folderName',
     'category',
     'audience',
     'url',
@@ -112,6 +114,10 @@ function validate(
   const title = cleanText(input.title, 120),
     description =
       typeof input.description === 'string' ? input.description.trim().slice(0, 1200) : '';
+  const folderName =
+    input.folderName === undefined
+      ? cleanText(existing?.folderName, 100)
+      : cleanText(input.folderName, 100);
   const category = input.category as Category,
     audience = input.audience,
     status = input.status ?? (creating ? 'draft' : undefined);
@@ -194,6 +200,7 @@ function validate(
   return {
     title,
     description,
+    ...(category !== 'syllabus' ? { folderName } : {}),
     category,
     audience,
     url,
@@ -556,6 +563,7 @@ async function publicResource(r: any) {
     id: publicId(r),
     title: r.title,
     description: r.description,
+    folderName: r.folderName || '',
     category: r.category,
     audience: r.audience,
     url,

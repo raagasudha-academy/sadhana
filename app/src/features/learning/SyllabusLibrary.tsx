@@ -4,6 +4,7 @@ import {
   BookOpen,
   ExternalLink,
   FileText,
+  Folder,
   Pencil,
   Plus,
   RefreshCw,
@@ -24,6 +25,7 @@ type Resource = {
   id: string;
   title: string;
   description: string;
+  folderName: string;
   category: Category;
   audience: Audience;
   url: string;
@@ -55,6 +57,7 @@ type JourneyStage = {
 type Draft = {
   title: string;
   description: string;
+  folderName: string;
   category: Category;
   audience: Audience;
   url: string;
@@ -73,6 +76,7 @@ type ClassOption = { classId: string; name: string };
 const blank: Draft = {
   title: '',
   description: '',
+  folderName: '',
   category: 'syllabus',
   audience: 'all',
   url: '',
@@ -130,6 +134,7 @@ export default function SyllabusLibrary({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [expandedFolderName, setExpandedFolderName] = useState('Unfiled');
   const [form, setForm] = useState<Draft | null>(null);
   const [whatsAppDraft, setWhatsAppDraft] = useState({ enabled: false, message: '' });
   const [file, setFile] = useState<File | null>(null);
@@ -184,6 +189,7 @@ export default function SyllabusLibrary({
     setForm({
       title: record.title,
       description: record.description,
+      folderName: record.folderName || '',
       category: record.category,
       audience: record.audience,
       url: record.hasFile ? '' : record.url,
@@ -283,6 +289,7 @@ export default function SyllabusLibrary({
       setForm(null);
       setEditing(null);
       setFile(null);
+      setExpandedFolderName(form.category === 'syllabus' ? 'Unfiled' : form.folderName.trim() || 'Unfiled');
       await refresh();
       if (waFailures.length)
         setError(`Resource saved, but WhatsApp was not fully queued. ${waFailures.join('; ')}.`);
@@ -316,6 +323,7 @@ export default function SyllabusLibrary({
         audience: record.audience,
         url: record.hasFile ? '' : record.url,
         classIds: record.classIds || [],
+        folderName: record.folderName || '',
         programme: record.programme,
         stage: record.stage,
         levelNumber: record.levelNumber ?? undefined,
@@ -351,10 +359,6 @@ export default function SyllabusLibrary({
     }
   };
 
-  const visibleGroups =
-    activeTab === 'syllabus'
-      ? groups.filter((group) => group.id === 'syllabus')
-      : groups.filter((group) => group.id !== 'syllabus');
   const visibleRecords = records
     .filter((record) =>
       activeTab === 'syllabus' ? record.category === 'syllabus' : record.category !== 'syllabus',
@@ -366,6 +370,18 @@ export default function SyllabusLibrary({
           a.title.localeCompare(b.title)
         : String(b.createdAt || '').localeCompare(String(a.createdAt || '')),
     );
+  const folderNames = Array.from(
+    new Set(visibleRecords.map((record) => record.folderName.trim()).filter(Boolean)),
+  ).sort((a, b) => a.localeCompare(b));
+  const visibleGroups: Array<{ id: string; label: string }> =
+    activeTab === 'syllabus'
+      ? groups.filter((group) => group.id === 'syllabus')
+      : [
+          ...folderNames.map((name) => ({ id: name, label: name })),
+          ...(visibleRecords.some((record) => !record.folderName.trim())
+            ? [{ id: 'Unfiled', label: 'Unfiled' }]
+            : []),
+        ];
   const canAdd = activeTab === 'syllabus' ? canEditSyllabus : canManageResources;
   const toggleClass = (id: string) =>
     setForm((current) =>
@@ -467,7 +483,9 @@ export default function SyllabusLibrary({
             {visibleGroups.map((group) => {
               const items = visibleRecords.filter(
                 (record) =>
-                  record.category === group.id &&
+                  (activeTab === 'resources'
+                    ? (record.folderName.trim() || 'Unfiled') === group.id
+                    : record.category === group.id) &&
                   (admin ||
                     record.status === 'published' ||
                     (canManageResources && record.classIds?.length)),
@@ -730,11 +748,20 @@ export default function SyllabusLibrary({
                 );
               }
               return (
-                <section className="syllabus-group" key={group.id}>
-                  <h3>
-                    {group.label}
-                    <span className="syllabus-group-count">{items.length} items</span>
-                  </h3>
+                <details
+                  className="syllabus-resource-folder"
+                  key={group.id}
+                  open={group.id === expandedFolderName}
+                >
+                  <summary className="syllabus-resource-folder-summary">
+                    <span className="syllabus-resource-folder-name">
+                      <Folder size={18} aria-hidden="true" />
+                      <strong>{group.label}</strong>
+                    </span>
+                    <span className="syllabus-group-count">
+                      {items.length} {items.length === 1 ? 'item' : 'items'}
+                    </span>
+                  </summary>
                   <div className="syllabus-grid">
                     {items.map((record) => (
                       <article className="syllabus-card" key={record.id}>
@@ -750,6 +777,9 @@ export default function SyllabusLibrary({
                           </div>
                           {record.description && <p>{record.description}</p>}
                           <div className="syllabus-card-meta">
+                            <span>
+                              {groups.find((category) => category.id === record.category)?.label}
+                            </span>
                             <span>
                               {record.audience === 'all'
                                 ? 'Students & families'
@@ -821,7 +851,7 @@ export default function SyllabusLibrary({
                       </article>
                     ))}
                   </div>
-                </section>
+                </details>
               );
             })}
             {!visibleRecords.some(
@@ -1009,6 +1039,28 @@ export default function SyllabusLibrary({
                       value={form.description}
                       onChange={(event) => setForm({ ...form, description: event.target.value })}
                     />
+                  </label>
+                )}
+                {form.category !== 'syllabus' && (
+                  <label>
+                    Folder <span>Optional</span>
+                    <input
+                      maxLength={100}
+                      list="learning-resource-folder-options"
+                      placeholder="e.g. Mantra Pushpam"
+                      value={form.folderName}
+                      onChange={(event) =>
+                        setForm({ ...form, folderName: event.target.value })
+                      }
+                    />
+                    <datalist id="learning-resource-folder-options">
+                      {folderNames.map((name) => (
+                        <option value={name} key={name} />
+                      ))}
+                    </datalist>
+                    <span>
+                      Enter a new name or choose an existing folder. Set class access for each item below.
+                    </span>
                   </label>
                 )}
                 {form.category !== 'syllabus' && (

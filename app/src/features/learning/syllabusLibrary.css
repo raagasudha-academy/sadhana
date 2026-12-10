@@ -132,6 +132,48 @@
   font-size: 12px;
   font-weight: 700;
 }
+.syllabus-resource-folder {
+  display: grid;
+  gap: 14px;
+}
+.syllabus-resource-folder-summary {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 2px 10px;
+  border-bottom: 1px solid #dce5f0;
+  color: #30435e;
+  cursor: pointer;
+  list-style: none;
+}
+.syllabus-resource-folder-summary::-webkit-details-marker {
+  display: none;
+}
+.syllabus-resource-folder-summary::after {
+  content: '›';
+  order: 1;
+  color: #71829b;
+  font-size: 22px;
+  line-height: 1;
+  transform: rotate(90deg);
+  transition: transform 0.16s ease;
+}
+.syllabus-resource-folder:not([open]) .syllabus-resource-folder-summary::after {
+  transform: rotate(0);
+}
+.syllabus-resource-folder-name {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  color: #435c83;
+}
+.syllabus-resource-folder-name strong {
+  overflow-wrap: anywhere;
+  font-size: 16px;
+}
 .syllabus-programmes {
   display: grid;
   gap: 22px;
