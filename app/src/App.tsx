@@ -667,6 +667,40 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
   const unreadMessageCount = notifications
     .filter((n) => n.messageThread && !n.read && notificationInstitutions.includes(n.institution))
     .reduce((total, n) => total + Math.max(1, Number(n.unreadCount) || 0), 0);
+  const markNotificationsRead = async (items: any[]) => {
+    if (!cloud) return { succeeded: 0, failed: items.length };
+    const results = await Promise.allSettled(
+      items.map((notification) => {
+        if (notification.activityId)
+          return cloud.api.markLearnerNotificationRead(
+            notification.institution,
+            notification.id,
+            messageActingStudentId,
+          );
+        const thread = notification.messageThread;
+        if (thread)
+          return cloud.api.markMessageThreadRead(
+            notification.institution,
+            thread.threadId,
+            thread.peerId,
+            thread.classId,
+            thread.studentId,
+          );
+        return Promise.reject(new Error('Unsupported notification type.'));
+      }),
+    );
+    const readIds = new Set(
+      items
+        .filter((_, index) => results[index].status === 'fulfilled')
+        .map((notification) => notification.id),
+    );
+    setNotifications((previous) =>
+      previous.map((item) =>
+        readIds.has(item.id) ? { ...item, read: true, unreadCount: 0 } : item,
+      ),
+    );
+    return { succeeded: readIds.size, failed: items.length - readIds.size };
+  };
   const selectNotification = async (notification: any) => {
     if (notification.activityId && cloud) {
       try {
@@ -1850,6 +1884,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
           allowed={notificationInstitutions}
           filter={notifFilter}
           setFilter={setNotifFilter}
+          onMarkAllRead={markNotificationsRead}
           onClose={() => setNotifsOpen(false)}
         />
       )}

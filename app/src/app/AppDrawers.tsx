@@ -3,6 +3,7 @@ import {
   ArrowRight,
   BookOpen,
   CalendarDays,
+  CheckCheck,
   CircleAlert,
   Info,
   Music2,
@@ -1137,8 +1138,11 @@ export function NotificationDrawer({
   filter,
   setFilter,
   onSelect,
+  onMarkAllRead,
   onClose,
 }: any) {
+  const [markingAllRead, setMarkingAllRead] = useState(false);
+  const [markAllReadError, setMarkAllReadError] = useState('');
   const visible = notifications
     .filter((n) => allowed.includes(n.institution))
     .filter((n) => filter === 'all' || n.institution === filter);
@@ -1157,8 +1161,39 @@ export function NotificationDrawer({
         </div>
         <div className="notification-heading">
           <h2>Notifications</h2>
-          <span>{unread} unread</span>
+          <div className="notification-unread-actions">
+            <span>{unread} unread</span>
+            <button
+              className="notification-mark-all-read"
+              disabled={unread === 0 || markingAllRead}
+              onClick={async () => {
+                setMarkingAllRead(true);
+                setMarkAllReadError('');
+                try {
+                  const result = await onMarkAllRead(
+                    visible.filter((notification) => !notification.read),
+                  );
+                  if (result.failed > 0)
+                    setMarkAllReadError(
+                      `Marked ${result.succeeded} of ${result.succeeded + result.failed}. Try again for the rest.`,
+                    );
+                } catch {
+                  setMarkAllReadError('Could not mark notifications as read. Try again.');
+                } finally {
+                  setMarkingAllRead(false);
+                }
+              }}
+            >
+              <CheckCheck size={15} aria-hidden="true" />
+              {markingAllRead ? 'Marking…' : 'Mark all as read'}
+            </button>
+          </div>
         </div>
+        {markAllReadError && (
+          <p className="notification-mark-all-error" role="status">
+            {markAllReadError}
+          </p>
+        )}
         <div className="notification-filters">
           <button className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>
             All
