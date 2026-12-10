@@ -326,6 +326,7 @@ function publicFolder(
   version: number;
   resourceCount: number;
   legacy?: boolean;
+  status: 'active' | 'archived';
 } {
   return {
     id: String(
@@ -337,12 +338,48 @@ function publicFolder(
     updatedAt: folder.updatedAt,
     version: folder.version || 1,
     resourceCount,
+    status: folder.status === 'archived' ? 'archived' : 'active',
   };
 }
 function effectiveResourceClassIds(resource: any, folderById: Map<string, any>) {
   return (
     (resource.folderId && folderById.get(resource.folderId)?.classIds) || resource.classIds || []
   );
+}
+async function folderHasResources(inst: InstitutionId, id: string) {
+  let lastKey: Record<string, any> | undefined;
+  do {
+    const result = isFinal()
+      ? await canonical.send(
+          new QueryCommand({
+            TableName: canonicalTable('homework'),
+            IndexName: 'ClassHomeworkIndex',
+            KeyConditionExpression: 'classId=:classId',
+            ExpressionAttributeValues: { ':classId': `LIBRARY#${inst}` },
+            ExclusiveStartKey: lastKey,
+          }),
+        )
+      : await legacy.send(
+          new QueryCommand({
+            TableName: table(),
+            KeyConditionExpression: 'PK=:pk',
+            ExpressionAttributeValues: { ':pk': `OPS#${inst}#LEARNING-RESOURCES` },
+            ExclusiveStartKey: lastKey,
+            ConsistentRead: true,
+          }),
+        );
+    if (
+      (result.Items || []).some(
+        (item) =>
+          item.institutionId === inst &&
+          item.recordType === 'learning-resource' &&
+          item.folderId === id,
+      )
+    )
+      return true;
+    lastKey = result.LastEvaluatedKey;
+  } while (lastKey);
+  return false;
 }
 const validPersonId = (value: unknown): value is string =>
   typeof value === 'string' && /^[A-Za-z0-9_-]{4,150}$/.test(value);
@@ -750,7 +787,8 @@ export async function listLearningResourceFolders(
   const folderResults: Array<ReturnType<typeof publicFolder> & { legacy?: boolean }> = storedFolders
     .filter((folder) =>
       studentId
-        ? folder.classIds?.some((id: string) => allowed.has(id)) &&
+        ? folder.status !== 'archived' &&
+          folder.classIds?.some((id: string) => allowed.has(id)) &&
           visibleResources.some((resource) => resource.folderId === folder.id)
         : !!staff?.admin || folder.classIds?.some((id: string) => allowed.has(id)),
     )
@@ -780,6 +818,7 @@ export async function listLearningResourceFolders(
       version: 1,
       resourceCount: folder.count,
       legacy: true,
+      status: 'active',
     });
   const unfiled = visibleResources.filter(
     (resource) => !resource.folderId && !cleanText(resource.folderName, 100),
@@ -792,6 +831,7 @@ export async function listLearningResourceFolders(
       version: 1,
       resourceCount: unfiled.length,
       legacy: true,
+      status: 'active',
     });
   return { folders: folderResults.sort((a, b) => a.name.localeCompare(b.name)) };
 }
@@ -838,6 +878,7 @@ export async function createLearningResourceFolder(inst: InstitutionId, claims: 
         updatedAt: now,
         createdBy: claims.sub,
         version: 1,
+        status: 'active',
       }
     : {
         PK: `OPS#${inst}#LEARNING-RESOURCES`,
@@ -851,6 +892,7 @@ export async function createLearningResourceFolder(inst: InstitutionId, claims: 
         updatedAt: now,
         createdBy: claims.sub,
         version: 1,
+        status: 'active',
       };
   const audit = auditItem(
     inst,
@@ -1030,6 +1072,197 @@ export async function updateLearningResourceFolder(
     );
   return { folder: publicFolder(next) };
 }
+export async function setLearningResourceFolderArchived(
+  inst: InstitutionId,
+  claims: Claims,
+  id: string,
+  body: any,
+) {
+  const scope = await staffScope(inst, claims);
+  const current = await getFolder(inst, id);
+  if (
+    !current ||
+    current.recordType !== 'learning-resource-folder' ||
+    current.institutionId !== inst
+  )
+    throw httpError(404, 'Resource folder not found.');
+  if (!scope.admin) {
+    if (current.createdBy !== claims.sub)
+      throw httpError(403, 'Only the folder creator or an administrator can archive this folder.');
+    if (current.classIds?.some((classId: string) => !scope.classIds.includes(classId)))
+      throw httpError(403, 'You can only manage folders for your assigned classes.');
+  }
+  if (
+    !body ||
+    typeof body !== 'object' ||
+    Array.isArray(body) ||
+    Object.keys(body).some((key) => !['archived', 'expectedVersion'].includes(key)) ||
+    typeof body.archived !== 'boolean'
+  )
+    throw httpError(400, 'Choose whether to archive or restore this folder.');
+  if (!Number.isInteger(body.expectedVersion) || body.expectedVersion !== current.version)
+    throw httpError(409, 'Folder changed. Refresh and try again.');
+  const now = new Date().toISOString();
+  const next = {
+    ...current,
+    status: body.archived ? 'archived' : 'active',
+    updatedAt: now,
+    updatedBy: claims.sub,
+    version: current.version + 1,
+  };
+  const audit = auditItem(
+    inst,
+    claims,
+    body.archived ? 'LEARNING_RESOURCE_FOLDER_ARCHIVED' : 'LEARNING_RESOURCE_FOLDER_RESTORED',
+    id,
+    now,
+    'learning-resource-folder',
+  );
+  if (isFinal())
+    await canonical.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Put: {
+              TableName: canonicalTable('homework'),
+              Item: next,
+              ConditionExpression: 'recordType=:type AND institutionId=:inst AND #v=:v',
+              ExpressionAttributeNames: { '#v': 'version' },
+              ExpressionAttributeValues: {
+                ':type': 'learning-resource-folder',
+                ':inst': inst,
+                ':v': body.expectedVersion,
+              },
+            },
+          },
+          {
+            Put: {
+              TableName: canonicalTable('audit'),
+              Item: audit,
+              ConditionExpression: 'attribute_not_exists(auditId)',
+            },
+          },
+        ],
+      }),
+    );
+  else
+    await legacy.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Put: {
+              TableName: table(),
+              Item: next,
+              ConditionExpression: 'recordType=:type AND institutionId=:inst AND #v=:v',
+              ExpressionAttributeNames: { '#v': 'version' },
+              ExpressionAttributeValues: {
+                ':type': 'learning-resource-folder',
+                ':inst': inst,
+                ':v': body.expectedVersion,
+              },
+            },
+          },
+          {
+            Put: {
+              TableName: table(),
+              Item: audit,
+              ConditionExpression: 'attribute_not_exists(PK)',
+            },
+          },
+        ],
+      }),
+    );
+  return { folder: publicFolder(next) };
+}
+export async function deleteLearningResourceFolder(
+  inst: InstitutionId,
+  claims: Claims,
+  id: string,
+  expectedVersion: number,
+) {
+  const scope = await staffScope(inst, claims);
+  const current = await getFolder(inst, id);
+  if (
+    !current ||
+    current.recordType !== 'learning-resource-folder' ||
+    current.institutionId !== inst
+  )
+    throw httpError(404, 'Resource folder not found.');
+  if (!scope.admin) {
+    if (current.createdBy !== claims.sub)
+      throw httpError(403, 'Only the folder creator or an administrator can delete this folder.');
+    if (current.classIds?.some((classId: string) => !scope.classIds.includes(classId)))
+      throw httpError(403, 'You can only manage folders for your assigned classes.');
+  }
+  if (!Number.isInteger(expectedVersion) || expectedVersion !== current.version)
+    throw httpError(409, 'Folder changed. Refresh and try again.');
+  if (await folderHasResources(inst, id))
+    throw httpError(409, 'Delete or move the resources in this folder before deleting it.');
+  const now = new Date().toISOString();
+  const audit = auditItem(
+    inst,
+    claims,
+    'LEARNING_RESOURCE_FOLDER_DELETED',
+    id,
+    now,
+    'learning-resource-folder',
+  );
+  if (isFinal())
+    await canonical.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Delete: {
+              TableName: canonicalTable('homework'),
+              Key: { homeworkId: id },
+              ConditionExpression: 'recordType=:type AND institutionId=:inst AND #v=:v',
+              ExpressionAttributeNames: { '#v': 'version' },
+              ExpressionAttributeValues: {
+                ':type': 'learning-resource-folder',
+                ':inst': inst,
+                ':v': expectedVersion,
+              },
+            },
+          },
+          {
+            Put: {
+              TableName: canonicalTable('audit'),
+              Item: audit,
+              ConditionExpression: 'attribute_not_exists(auditId)',
+            },
+          },
+        ],
+      }),
+    );
+  else
+    await legacy.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Delete: {
+              TableName: table(),
+              Key: { PK: `OPS#${inst}#LEARNING-RESOURCES`, SK: `FOLDER#${id}` },
+              ConditionExpression: 'recordType=:type AND institutionId=:inst AND #v=:v',
+              ExpressionAttributeNames: { '#v': 'version' },
+              ExpressionAttributeValues: {
+                ':type': 'learning-resource-folder',
+                ':inst': inst,
+                ':v': expectedVersion,
+              },
+            },
+          },
+          {
+            Put: {
+              TableName: table(),
+              Item: audit,
+              ConditionExpression: 'attribute_not_exists(PK)',
+            },
+          },
+        ],
+      }),
+    );
+  return { deleted: true };
+}
 export async function beginLearningResourceUpload(inst: InstitutionId, claims: Claims, body: any) {
   const scope = await staffScope(inst, claims);
   if (
@@ -1084,6 +1317,8 @@ export async function beginLearningResourceUpload(inst: InstitutionId, claims: C
       folder.institutionId !== inst
     )
       throw httpError(404, 'Resource folder not found.');
+    if (folder.status === 'archived')
+      throw httpError(409, 'Restore this folder before uploading resources.');
     classIds = folder.classIds || [];
   }
   if (
@@ -1153,6 +1388,7 @@ export async function listLearningResources(
       r.institutionId === inst &&
       r.recordType === 'learning-resource' &&
       (!r.folderId || folderById.has(r.folderId)) &&
+      (!studentId || !r.folderId || folderById.get(r.folderId)?.status !== 'archived') &&
       (!r.folderId ||
         !folderById.has(r.folderId) ||
         (folderById.get(r.folderId)?.classIds || []).some((id: string) =>
@@ -1220,6 +1456,8 @@ export async function createLearningResource(inst: InstitutionId, claims: Claims
       folder.institutionId !== inst
     )
       throw httpError(404, 'Resource folder not found.');
+    if (folder.status === 'archived')
+      throw httpError(409, 'Restore this folder before adding resources.');
     await validateClassScope(inst, claims, folder.classIds || [], scope.admin);
   }
   const data = validate(

@@ -351,6 +351,7 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
           version: number;
           resourceCount: number;
           legacy?: boolean;
+          status: 'active' | 'archived';
         }>;
       }>('GET', '/learning-resources', {
         institution,
@@ -371,6 +372,7 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
           version: number;
           resourceCount: number;
           legacy?: boolean;
+          status: 'active' | 'archived';
         }>;
       }>('GET', '/learning-resources/folders', {
         institution,
@@ -394,6 +396,29 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         'PUT',
         `/learning-resources/folders/${encodeURIComponent(id)}`,
         { institution, body: data },
+      ),
+    setLearningResourceFolderArchived: (
+      institution: InstitutionId,
+      id: string,
+      data: { archived: boolean; expectedVersion: number },
+    ) =>
+      request<{ folder: { id: string; status: 'active' | 'archived'; version: number } }>(
+        'PATCH',
+        `/learning-resources/folders/${encodeURIComponent(id)}`,
+        { institution, body: data },
+      ),
+    deleteLearningResourceFolder: (
+      institution: InstitutionId,
+      id: string,
+      expectedVersion: number,
+    ) =>
+      request<{ deleted: boolean }>(
+        'DELETE',
+        `/learning-resources/folders/${encodeURIComponent(id)}`,
+        {
+          institution,
+          body: { expectedVersion },
+        },
       ),
     beginLearningResourceUpload: (
       institution: InstitutionId,

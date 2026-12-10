@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Archive,
+  ArchiveRestore,
   BookOpen,
   ExternalLink,
   FileText,
@@ -56,6 +57,7 @@ type ResourceFolder = {
   version: number;
   resourceCount: number;
   legacy?: boolean;
+  status: 'active' | 'archived';
 };
 type FolderDraft = {
   id?: string;
@@ -375,6 +377,33 @@ export default function SyllabusLibrary({
       setSaving(false);
     }
   };
+  const changeFolderArchive = async (folder: ResourceFolder) => {
+    setError('');
+    setNotice('');
+    try {
+      await cloud.api.setLearningResourceFolderArchived(institution, folder.id, {
+        archived: folder.status !== 'archived',
+        expectedVersion: folder.version,
+      });
+      await refresh();
+      setNotice(folder.status === 'archived' ? 'Folder restored.' : 'Folder archived.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to update this folder.');
+    }
+  };
+  const removeFolder = async (folder: ResourceFolder) => {
+    if (folder.resourceCount > 0) return;
+    if (!window.confirm(`Delete the empty folder “${folder.name}”?`)) return;
+    setError('');
+    setNotice('');
+    try {
+      await cloud.api.deleteLearningResourceFolder(institution, folder.id, folder.version);
+      await refresh();
+      setNotice('Folder deleted.');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Unable to delete this folder.');
+    }
+  };
   const changeStatus = async (record: Resource, status: Status) => {
     if (
       status === 'published' &&
@@ -445,7 +474,15 @@ export default function SyllabusLibrary({
   const visibleGroups: Array<{ id: string; label: string; folder?: ResourceFolder }> =
     activeTab === 'syllabus'
       ? groups.filter((group) => group.id === 'syllabus')
-      : folders.map((folder) => ({ id: folder.id, label: folder.name, folder }));
+      : folders
+          .filter((folder) => {
+            const isLegacyUnfiled =
+              folder.id.startsWith('LEGACYFOLDER-') &&
+              ['Unfiled', 'Other resources'].includes(folder.name);
+            if (!isLegacyUnfiled) return true;
+            return visibleRecords.some((record) => !record.folderId && !record.folderName.trim());
+          })
+          .map((folder) => ({ id: folder.id, label: folder.name, folder }));
   const canAdd = activeTab === 'syllabus' ? canEditSyllabus : canManageResources;
   const toggleFolderClass = (id: string) =>
     setFolderForm((current) =>
@@ -844,6 +881,9 @@ export default function SyllabusLibrary({
                     <span className="syllabus-resource-folder-name">
                       <Folder size={18} aria-hidden="true" />
                       <strong>{group.label}</strong>
+                      {group.folder?.status === 'archived' && (
+                        <small className="syllabus-folder-archived">Archived</small>
+                      )}
                     </span>
                     <span className="syllabus-group-count">
                       {items.length} {items.length === 1 ? 'item' : 'items'}
@@ -858,6 +898,45 @@ export default function SyllabusLibrary({
                           .join(', ')}
                       </span>
                       <div className="syllabus-folder-actions">
+                        {canManageResources && !group.folder.legacy && (
+                          <button
+                            type="button"
+                            className="syllabus-folder-icon-button"
+                            aria-label={
+                              group.folder.status === 'archived'
+                                ? 'Restore folder'
+                                : 'Archive folder'
+                            }
+                            title={
+                              group.folder.status === 'archived'
+                                ? 'Restore folder'
+                                : 'Archive folder'
+                            }
+                            onClick={() => void changeFolderArchive(group.folder!)}
+                          >
+                            {group.folder.status === 'archived' ? (
+                              <ArchiveRestore size={16} />
+                            ) : (
+                              <Archive size={16} />
+                            )}
+                          </button>
+                        )}
+                        {canManageResources && !group.folder.legacy && (
+                          <button
+                            type="button"
+                            className="syllabus-folder-icon-button is-delete"
+                            aria-label={`Delete folder ${group.folder.name}`}
+                            title={
+                              group.folder.resourceCount > 0
+                                ? 'Delete the resources in this folder first.'
+                                : 'Delete empty folder'
+                            }
+                            disabled={group.folder.resourceCount > 0}
+                            onClick={() => void removeFolder(group.folder!)}
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        )}
                         {canManageResources && !group.folder.legacy && (
                           <button type="button" onClick={() => openFolder(group.folder!)}>
                             <Pencil size={15} /> Edit folder

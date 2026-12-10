@@ -3,9 +3,11 @@ import {
   createLearningResource,
   createLearningResourceFolder,
   deleteLearningResource,
+  deleteLearningResourceFolder,
   listLearningResourceClasses,
   listLearningResourceFolders,
   listLearningResources,
+  setLearningResourceFolderArchived,
   updateLearningResourceFolder,
   updateLearningResource,
 } from '../learningResources.ts';
@@ -41,6 +43,18 @@ export async function learningResourcesRoutes({
         200,
         await updateLearningResourceFolder(inst, claims, parts[2], readJSON(event.body || '')),
       );
+    if (method === 'PATCH')
+      return json(
+        200,
+        await setLearningResourceFolderArchived(inst, claims, parts[2], readJSON(event.body || '')),
+      );
+    if (method === 'DELETE') {
+      const body = readJSON(event.body || '');
+      return json(
+        200,
+        await deleteLearningResourceFolder(inst, claims, parts[2], body.expectedVersion),
+      );
+    }
     return json(405, { error: 'Unsupported resource folder action.' });
   }
   if (parts.length === 2 && parts[1] === 'classes' && method === 'GET')
