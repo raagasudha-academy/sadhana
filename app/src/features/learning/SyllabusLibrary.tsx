@@ -184,7 +184,13 @@ export default function SyllabusLibrary({
           folderName: record.folderName || '',
         })),
       );
-      setFolders(result.folders || []);
+      setFolders(
+        (result.folders || []).map((folder) =>
+          folder.legacy && folder.name === 'Unfiled'
+            ? { ...folder, id: 'LEGACYFOLDER-Other', name: 'Other resources' }
+            : folder,
+        ),
+      );
       setJourneyStages(result.stages || []);
       setClasses(classResult.records);
     } catch (e) {

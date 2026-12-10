@@ -135,25 +135,34 @@
 .syllabus-resource-folder {
   display: grid;
   gap: 14px;
+  padding: 12px 16px 16px;
+  border: 1px solid #d5dfed;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 2px 7px rgb(34 57 87 / 4%);
 }
 .syllabus-resource-folder-summary {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   min-height: 48px;
   align-items: center;
-  justify-content: space-between;
   gap: 12px;
-  padding: 4px 2px 10px;
-  border-bottom: 1px solid #dce5f0;
+  padding: 4px 2px;
   color: #30435e;
   cursor: pointer;
   list-style: none;
+}
+.syllabus-resource-folder[open] > .syllabus-resource-folder-summary {
+  padding-bottom: 12px;
+  border-bottom: 1px solid #e5ebf3;
 }
 .syllabus-resource-folder-summary::-webkit-details-marker {
   display: none;
 }
 .syllabus-resource-folder-summary::after {
   content: '›';
-  order: 1;
+  grid-column: 3;
+  justify-self: end;
   color: #71829b;
   font-size: 22px;
   line-height: 1;
@@ -165,6 +174,7 @@
 }
 .syllabus-resource-folder-name {
   display: inline-flex;
+  grid-column: 1;
   min-width: 0;
   align-items: center;
   gap: 10px;
@@ -173,6 +183,11 @@
 .syllabus-resource-folder-name strong {
   overflow-wrap: anywhere;
   font-size: 16px;
+}
+.syllabus-resource-folder-summary > .syllabus-group-count {
+  grid-column: 2;
+  justify-self: center;
+  align-self: center;
 }
 .syllabus-folder-access {
   display: flex;
