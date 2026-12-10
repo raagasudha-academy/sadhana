@@ -293,6 +293,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
   const [classProfile, setClassProfile] = useState(null);
   const [profileTab, setProfileTab] = useState('Overview');
   const [session, setSession] = useState(null);
+  const [additionalSessionsRequest, setAdditionalSessionsRequest] = useState<any>(null);
   const [scheduleRevision, setScheduleRevision] = useState(0);
   const [studentFilter, setStudentFilter] = useState('All');
   const [studentQuery, setStudentQuery] = useState('');
@@ -1664,6 +1665,8 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                       weekOffset={weekOffset}
                       setWeekOffset={setWeekOffset}
                       onSession={setSession}
+                      additionalSessionsRequest={additionalSessionsRequest}
+                      onAdditionalSessionsRequestHandled={() => setAdditionalSessionsRequest(null)}
                       onClass={openClass}
                       allClasses={classes}
                       onCreateClass={() => setClassDialog({ record: null })}
@@ -1830,6 +1833,14 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
           }}
           onClose={() => setSession(null)}
           onClass={openClass}
+          onAddSessions={(selectedSession: any) => {
+            setSession(null);
+            setAdditionalSessionsRequest({
+              eventKind: 'additional',
+              classId: selectedSession.classId,
+              institution: selectedSession.institution,
+            });
+          }}
         />
       )}
       {notifsOpen && (

@@ -382,7 +382,49 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
       const timeOK = (v: unknown): v is string =>
         typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
       const unique = new Set<string>();
-      const template = master.legacyPayload ?? {};
+      // Migrated class rows may keep the schedule projection in calendarRecord
+      // instead of legacyPayload. Merge both projections with the root class
+      // fields so additional sessions inherit the same programme, teacher and
+      // delivery details shown in the calendar.
+      const template = {
+        ...master,
+        ...(master.calendarRecord ?? {}),
+        ...(master.legacyPayload ?? {}),
+      };
+      const teacherCandidates = [
+        template.teacherId,
+        ...(Array.isArray(master.teacherPersonIds) ? master.teacherPersonIds : []),
+      ].filter((id: unknown): id is string => typeof id === 'string' && id.length > 0);
+      const teacherId = teacherCandidates.find((id) => /^TEACHER-[0-9a-f-]{36}$/i.test(id));
+      let teacher = String(template.teacher || '').trim();
+      if (!teacher && teacherCandidates.length) {
+        const people = await scan('people');
+        const profile = people.find((person) =>
+          [
+            person.personId,
+            person.teacherId,
+            person.legacyPayload?.id,
+            person.legacyPayload?.teacherId,
+            person.staffProfile?.teacherId,
+          ].some((id) => typeof id === 'string' && teacherCandidates.includes(id)),
+        );
+        teacher = String(
+          profile?.displayName ||
+            profile?.legacyPayload?.displayName ||
+            profile?.name ||
+            profile?.legacyPayload?.name ||
+            '',
+        ).trim();
+      }
+      const mode =
+        String(template.mode || '').trim() ||
+        (String(template.location || '')
+          .trim()
+          .toLowerCase() === 'online'
+          ? 'Online'
+          : template.venueId || master.defaultVenueId
+            ? 'In person'
+            : '');
       const now = new Date().toISOString();
       const records: ScheduleRecord[] = body.sessions.map((entry: any) => {
         if (
@@ -408,11 +450,14 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
           classId: canonicalClassId,
           institution: inst,
           name: template.name ?? master.name ?? '',
-          programme: template.programme ?? '',
-          teacher: template.teacher ?? '',
-          ...(template.teacherId ? { teacherId: template.teacherId } : {}),
-          mode: template.mode ?? '',
-          location: template.location ?? '',
+          programme: template.programme ?? template.description ?? '',
+          teacher,
+          ...(teacherId ? { teacherId } : {}),
+          mode,
+          location: template.location || (mode === 'Online' ? 'Online' : ''),
+          ...(template.venueId || master.defaultVenueId
+            ? { venueId: template.venueId || master.defaultVenueId }
+            : {}),
           date: entry.date,
           endDate: entry.date,
           startTime: entry.startTime,
@@ -445,7 +490,6 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
           409,
           'An existing session already has the same date and time for this class. Refresh the calendar.',
         );
-      const teacherId = typeof template.teacherId === 'string' ? template.teacherId : undefined;
       const items = records.map((record) => {
         const item = toItem(record, undefined, teacherId);
         return {

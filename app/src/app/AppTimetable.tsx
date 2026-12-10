@@ -85,6 +85,8 @@ export function Timetable({
   classView,
   setClassView,
   onSession,
+  additionalSessionsRequest,
+  onAdditionalSessionsRequestHandled,
   cloud,
   revision,
   venues,
@@ -109,6 +111,11 @@ export function Timetable({
   >('calendar');
   const visibleSection = showSectionTabs ? calendarSection : initialSection;
   const [eventOpen, setEventOpen] = useState<any>(null);
+  useEffect(() => {
+    if (!additionalSessionsRequest) return;
+    setEventOpen(additionalSessionsRequest);
+    onAdditionalSessionsRequestHandled?.();
+  }, [additionalSessionsRequest, onAdditionalSessionsRequestHandled]);
   const [anchor, setAnchor] = useState(ukToday);
   const [records, setRecords] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);

@@ -8,6 +8,7 @@ import {
   Music2,
   X,
   Link2,
+  Plus,
 } from 'lucide-react';
 import { institutions } from '../institutions';
 import type { InstitutionId } from '../types';
@@ -175,6 +176,7 @@ export function SessionDrawer({
   onClass,
   cloud,
   onSaved,
+  onAddSessions,
   canEdit,
   canDelete,
   isTeacher = false,
@@ -652,6 +654,16 @@ export function SessionDrawer({
                   <option value="following">This and future sessions</option>
                 </select>
               </label>
+            )}
+            {session.recordType === 'class-session' && session.classId && onAddSessions && (
+              <button
+                type="button"
+                className="reg-secondary"
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 7, width: 'auto' }}
+                onClick={() => onAddSessions(session)}
+              >
+                <Plus size={16} /> Add more sessions
+              </button>
             )}
             {session.recordType === 'class-session' && scope === 'following' && (
               <fieldset className="sadhana-scope-picker">

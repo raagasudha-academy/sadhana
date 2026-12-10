@@ -61,12 +61,18 @@ export function ManagedEvents({
     cloud.api
       .listSchedule(selectedInstitution)
       .then((result: any) => {
-        if (live)
-          setAdditionalMasters(
-            (result.records || []).filter(
-              (r: any) => r.recordType === 'class' && r.lifecycleStatus !== 'archived',
-            ),
+        if (live) {
+          const masters = (result.records || []).filter(
+            (r: any) => r.recordType === 'class' && r.lifecycleStatus !== 'archived',
           );
+          setAdditionalMasters(masters);
+          if (openRequest.classId) {
+            const match = masters.find(
+              (r: any) => r.id === openRequest.classId || r.classId === openRequest.classId,
+            );
+            if (match) setAdditionalClassId(match.id);
+          }
+        }
       })
       .catch((e: Error) => {
         if (live) setError(e.message);
@@ -208,12 +214,12 @@ export function ManagedEvents({
     if (!openRequest) return;
     const entry = openRequest.record || null;
     setAdditionalReview(false);
-    setAdditionalClassId('');
+    setAdditionalClassId(openRequest.classId || '');
     setAdditionalRows([
       { date: ukToday().toISOString().slice(0, 10), startTime: '10:00', endTime: '11:00' },
     ]);
     setEditing(entry);
-    setInstitution(entry?.institution || '');
+    setInstitution(entry?.institution || openRequest.institution || '');
     setName(entry?.name || '');
     setProgramme(
       entry?.eventKind === 'event'
@@ -227,6 +233,7 @@ export function ManagedEvents({
     );
     setEventKind(
       entry?.eventKind ||
+        openRequest.eventKind ||
         (!entry
           ? isTeacher
             ? 'class'
