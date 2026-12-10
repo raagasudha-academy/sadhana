@@ -1408,6 +1408,14 @@ export function Timetable({
                   if (editingMaster) void saveMaster();
                 }}
               >
+                <div className="reg-warning" role="note">
+                  <CircleAlert size={16} />
+                  <span>
+                    Master class details are for reference. Changes to name, programme, mode or
+                    location here do not update dated calendar entries. Use the Calendar to edit
+                    individual sessions.
+                  </span>
+                </div>
                 {scheduleAttentionIssues(master, knownVenueIds).length > 0 && (
                   <div className="sadhana-record-issues" role="note">
                     <CircleAlert size={18} />
@@ -1686,9 +1694,8 @@ export function Timetable({
                   </div>
                 </div>
                 <p className="reg-footnote">
-                  If the existing name already matches a registered teacher, Save links its identity
-                  to this class baseline. Choose a different teacher plus an effective date to
-                  change future sessions. For an existing dated rule, open a session in that period.
+                  To change future teacher or time, choose a registered teacher and effective date.
+                  Edit an existing dated change from a session in the Calendar.
                 </p>
               </form>
             )}
