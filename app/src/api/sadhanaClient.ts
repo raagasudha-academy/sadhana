@@ -782,22 +782,24 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
       id: string,
       mime: string,
       size: number,
+      fileName: string,
     ) =>
       request<{ key: string; uploadUrl: string; headers: Record<string, string> }>(
         'POST',
         `/homework/${encodeURIComponent(classId)}/materials/${encodeURIComponent(id)}/start`,
-        { institution, body: { mime, size } },
+        { institution, body: { mime, size, fileName } },
       ),
     finishTeacherHomeworkMaterial: (
       institution: InstitutionId,
       classId: string,
       id: string,
       key: string,
+      fileName: string,
     ) =>
-      request<{ record: { id: string; mime: string; size: number } }>(
+      request<{ record: { id: string; mime: string; size: number; fileName?: string } }>(
         'POST',
         `/homework/${encodeURIComponent(classId)}/materials/${encodeURIComponent(id)}/finish`,
-        { institution, body: { key } },
+        { institution, body: { key, fileName } },
       ),
     setTeacherHomeworkMaterials: (
       institution: InstitutionId,
@@ -812,13 +814,17 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         { institution, body: { ids, expectedVersion } },
       ),
     teacherHomeworkMaterialLinks: (institution: InstitutionId, classId: string, id: string) =>
-      request<{ records: Array<{ id: string; mime: string; size: number; url: string }> }>(
+      request<{
+        records: Array<{ id: string; mime: string; size: number; fileName?: string; url: string }>;
+      }>(
         'GET',
         `/homework/${encodeURIComponent(classId)}/materials/${encodeURIComponent(id)}/links`,
         { institution },
       ),
     learnerHomeworkMaterialLinks: (institution: InstitutionId, studentId: string, id: string) =>
-      request<{ records: Array<{ id: string; mime: string; size: number; url: string }> }>(
+      request<{
+        records: Array<{ id: string; mime: string; size: number; fileName?: string; url: string }>;
+      }>(
         'GET',
         `/learner/${encodeURIComponent(studentId)}/homework/${encodeURIComponent(id)}/materials`,
         { institution },
