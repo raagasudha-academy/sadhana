@@ -35,6 +35,7 @@ const auditSafeFields = new Set([
   'name',
   'programme',
   'teacher',
+  'teacherId',
   'mode',
   'location',
   'date',
@@ -159,7 +160,7 @@ function target(record: ScheduleRecord, existing?: Record<string, any>) {
       timezone: 'Europe/London',
       classId: existing?.classId || record.classId || null,
       status: record.status || 'confirmed',
-      teacherPersonIds: existing?.teacherPersonIds ?? (record.teacherId ? [record.teacherId] : []),
+      teacherPersonIds: record.teacherId ? [record.teacherId] : (existing?.teacherPersonIds ?? []),
     });
     if (!record.allDay) {
       next.startAt = utcForWallTime(record.date!, record.startTime);
@@ -238,6 +239,36 @@ export function makeM95CalendarWriter(client: CalendarClient) {
       new GetCommand({ TableName: table(entity), Key: { [pk]: id }, ConsistentRead: true }),
     );
     return result.Item as Record<string, any> | undefined;
+  };
+  const verifyTeacherIdentity = async (
+    inst: 'raaga' | 'sruti',
+    teacherId: unknown,
+    teacherName: unknown,
+  ) => {
+    if (typeof teacherId !== 'string' || !teacherId || typeof teacherName !== 'string')
+      throw httpError(400, 'Choose a registered teacher for this session.');
+    const teacher = (
+      await client.send(
+        new GetCommand({
+          TableName: table('people'),
+          Key: { personId: teacherId },
+          ConsistentRead: true,
+        }),
+      )
+    ).Item;
+    if (
+      !teacher ||
+      teacher.status !== 'active' ||
+      !teacher.institutionIds?.includes(inst) ||
+      !teacher.personTypes?.includes('teacher')
+    )
+      throw httpError(400, 'Teacher is not active in this academy.');
+    const expected = teacherName.trim().toLocaleLowerCase();
+    const names = [teacher.displayName, ...(teacher.staffProfile?.aliases ?? [])].map(
+      (name: unknown) => String(name).trim().toLocaleLowerCase(),
+    );
+    if (!names.includes(expected))
+      throw httpError(400, 'Teacher name does not match the selected identity.');
   };
   const transact = async (
     entity: 'classes' | 'sessions',
@@ -618,8 +649,11 @@ export function makeM95CalendarWriter(client: CalendarClient) {
           throw httpError(400, 'Rename separately from other class changes.');
         return rename(inst as 'raaga' | 'sruti', stored, current, updated, String(claims.sub));
       }
-      if (updated.teacherId !== current.teacherId)
-        throw httpError(501, 'Teacher identity changes require M9 teacher verification.');
+      if (updated.teacherId !== current.teacherId) {
+        if (current.recordType !== 'class-session')
+          throw httpError(400, 'Edit the master class to change its registered teacher.');
+        await verifyTeacherIdentity(inst, updated.teacherId, updated.teacher);
+      }
       const now = new Date().toISOString();
       const next = { ...updated, version: current.version! + 1, updatedAt: now };
       if (current.recordType === 'class-session') {
