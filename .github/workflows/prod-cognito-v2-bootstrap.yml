@@ -63,6 +63,8 @@ jobs:
           groups="$(aws cognito-idp list-groups --user-pool-id "$pool_id" --region "$AWS_REGION" --query 'Groups[].GroupName' --output json)"
           echo "$groups"
           node -e 'const g=JSON.parse(process.argv[1]); const e=["prod-super-admin","raagasudha-admin","raagasudha-viewer","sruti-admin","sruti-viewer"]; if(e.some(x=>!g.includes(x)) || g.length!==e.length) process.exit(1)' "$groups"
+          sms="$(aws cognito-idp describe-user-pool --user-pool-id "$pool_id" --region "$AWS_REGION" --query 'UserPool.SmsConfiguration.EumsSms' --output json)"
+          node -e 'const s=JSON.parse(process.argv[1]); if(s.Region!=="us-east-1" || s.OriginationIdentity!=="arn:aws:sms-voice:us-east-1:627821644317:sender-id/SADHANA/GB" || s.CallerArn!=="arn:aws:iam::627821644317:role/sadhana-prod-cognito-eums-sms") process.exit(1)' "$sms"
           test -n "$client_id"
           echo "pool_id=$pool_id" >> "$GITHUB_OUTPUT"
           echo "client_id=$client_id" >> "$GITHUB_OUTPUT"

@@ -24,6 +24,10 @@ Parameters:
     Default: 'false'
     AllowedValues: ['true', 'false']
     Description: Create the new hosted-login domain only after the pool is verified.
+  EumsSmsExternalId:
+    Type: String
+    Default: f3edc0c2-6459-46c2-98a1-6a0a079b5d3e
+    Description: External ID shared by the Cognito SMS role trust policy and this user pool.
 
 Conditions:
   ProtectPool: !Equals [!Ref EnableDeletionProtection, 'true']
@@ -48,9 +52,11 @@ Resources:
         ReplyToEmailAddress: raagasudhaacademy.support@gmail.com
         ConfigurationSet: sadhana-email-tracking
       SmsConfiguration:
-        SnsCallerArn: arn:aws:iam::627821644317:role/service-role/CognitoIdpSNSServiceRole
-        ExternalId: 853ec55a-3e55-40e8-a31e-eeea0601339e
-        SnsRegion: us-east-1
+        EumsSms:
+          CallerArn: !GetAtt SadhanaProdCognitoEumsSmsRole.Arn
+          ExternalId: !Ref EumsSmsExternalId
+          OriginationIdentity: arn:aws:sms-voice:us-east-1:627821644317:sender-id/SADHANA/GB
+          Region: us-east-1
       AccountRecoverySetting:
         RecoveryMechanisms:
           - Name: verified_email
@@ -85,6 +91,37 @@ Resources:
         Application: Sadhana
         Environment: prod
         Generation: v2
+
+  SadhanaProdCognitoEumsSmsRole:
+    Type: AWS::IAM::Role
+    Properties:
+      RoleName: sadhana-prod-cognito-eums-sms
+      AssumeRolePolicyDocument:
+        Version: '2012-10-17'
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cognito-idp.amazonaws.com
+            Action: sts:AssumeRole
+            Condition:
+              StringEquals:
+                aws:SourceAccount: !Ref AWS::AccountId
+                sts:ExternalId: !Ref EumsSmsExternalId
+              ArnLike:
+                aws:SourceArn: !Sub 'arn:${AWS::Partition}:cognito-idp:${AWS::Region}:${AWS::AccountId}:userpool/*'
+      Policies:
+        - PolicyName: SendSmsFromRegisteredUkSenderId
+          PolicyDocument:
+            Version: '2012-10-17'
+            Statement:
+              - Effect: Allow
+                Action: sms-voice:SendTextMessage
+                Resource: arn:aws:sms-voice:us-east-1:627821644317:sender-id/SADHANA/GB
+      Tags:
+        - Key: Project
+          Value: Sadhana
+        - Key: Environment
+          Value: prod
 
   SadhanaProdUserPoolV2InvitationInvokePermission:
     Type: AWS::Lambda::Permission
