@@ -314,6 +314,8 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
           id: string;
           title: string;
           description: string;
+          folderId: string;
+          folderName: string;
           category: 'syllabus' | 'getting-started' | 'practice' | 'policies';
           audience: 'students' | 'families' | 'all';
           url: string;
@@ -342,6 +344,15 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
           levelNumber: number | null;
           published: boolean;
         }>;
+        folders: Array<{
+          id: string;
+          name: string;
+          classIds: string[];
+          version: number;
+          resourceCount: number;
+          legacy?: boolean;
+          status: 'active' | 'archived';
+        }>;
       }>('GET', '/learning-resources', {
         institution,
         params: studentId ? { studentId } : undefined,
@@ -352,6 +363,63 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         '/learning-resources/classes',
         { institution, params: studentId ? { studentId } : undefined },
       ),
+    listLearningResourceFolders: (institution: InstitutionId, studentId?: string) =>
+      request<{
+        folders: Array<{
+          id: string;
+          name: string;
+          classIds: string[];
+          version: number;
+          resourceCount: number;
+          legacy?: boolean;
+          status: 'active' | 'archived';
+        }>;
+      }>('GET', '/learning-resources/folders', {
+        institution,
+        params: studentId ? { studentId } : undefined,
+      }),
+    createLearningResourceFolder: (
+      institution: InstitutionId,
+      data: { name: string; classIds: string[] },
+    ) =>
+      request<{ folder: { id: string; name: string; classIds: string[]; version: number } }>(
+        'POST',
+        '/learning-resources/folders',
+        { institution, body: data },
+      ),
+    updateLearningResourceFolder: (
+      institution: InstitutionId,
+      id: string,
+      data: { name: string; classIds: string[]; expectedVersion: number },
+    ) =>
+      request<{ folder: { id: string; name: string; classIds: string[]; version: number } }>(
+        'PUT',
+        `/learning-resources/folders/${encodeURIComponent(id)}`,
+        { institution, body: data },
+      ),
+    setLearningResourceFolderArchived: (
+      institution: InstitutionId,
+      id: string,
+      data: { archived: boolean; expectedVersion: number },
+    ) =>
+      request<{ folder: { id: string; status: 'active' | 'archived'; version: number } }>(
+        'PATCH',
+        `/learning-resources/folders/${encodeURIComponent(id)}`,
+        { institution, body: data },
+      ),
+    deleteLearningResourceFolder: (
+      institution: InstitutionId,
+      id: string,
+      expectedVersion: number,
+    ) =>
+      request<{ deleted: boolean }>(
+        'DELETE',
+        `/learning-resources/folders/${encodeURIComponent(id)}`,
+        {
+          institution,
+          body: { expectedVersion },
+        },
+      ),
     beginLearningResourceUpload: (
       institution: InstitutionId,
       data: {
@@ -360,6 +428,7 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         fileSize: number;
         category: string;
         classIds: string[];
+        folderId?: string;
       },
     ) =>
       request<{
@@ -373,6 +442,8 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
       data: {
         title: string;
         description: string;
+        folderId?: string;
+        folderName?: string;
         category: 'syllabus' | 'getting-started' | 'practice' | 'policies';
         audience: 'students' | 'families' | 'all';
         url: string;
@@ -398,6 +469,8 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
       data: {
         title: string;
         description: string;
+        folderId?: string;
+        folderName?: string;
         category: 'syllabus' | 'getting-started' | 'practice' | 'policies';
         audience: 'students' | 'families' | 'all';
         url: string;
@@ -810,22 +883,24 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
       id: string,
       mime: string,
       size: number,
+      fileName: string,
     ) =>
       request<{ key: string; uploadUrl: string; headers: Record<string, string> }>(
         'POST',
         `/homework/${encodeURIComponent(classId)}/materials/${encodeURIComponent(id)}/start`,
-        { institution, body: { mime, size } },
+        { institution, body: { mime, size, fileName } },
       ),
     finishTeacherHomeworkMaterial: (
       institution: InstitutionId,
       classId: string,
       id: string,
       key: string,
+      fileName: string,
     ) =>
-      request<{ record: { id: string; mime: string; size: number } }>(
+      request<{ record: { id: string; mime: string; size: number; fileName?: string } }>(
         'POST',
         `/homework/${encodeURIComponent(classId)}/materials/${encodeURIComponent(id)}/finish`,
-        { institution, body: { key } },
+        { institution, body: { key, fileName } },
       ),
     setTeacherHomeworkMaterials: (
       institution: InstitutionId,
@@ -840,13 +915,17 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         { institution, body: { ids, expectedVersion } },
       ),
     teacherHomeworkMaterialLinks: (institution: InstitutionId, classId: string, id: string) =>
-      request<{ records: Array<{ id: string; mime: string; size: number; url: string }> }>(
+      request<{
+        records: Array<{ id: string; mime: string; size: number; fileName?: string; url: string }>;
+      }>(
         'GET',
         `/homework/${encodeURIComponent(classId)}/materials/${encodeURIComponent(id)}/links`,
         { institution },
       ),
     learnerHomeworkMaterialLinks: (institution: InstitutionId, studentId: string, id: string) =>
-      request<{ records: Array<{ id: string; mime: string; size: number; url: string }> }>(
+      request<{
+        records: Array<{ id: string; mime: string; size: number; fileName?: string; url: string }>;
+      }>(
         'GET',
         `/learner/${encodeURIComponent(studentId)}/homework/${encodeURIComponent(id)}/materials`,
         { institution },

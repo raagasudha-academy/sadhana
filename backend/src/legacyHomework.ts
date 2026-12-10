@@ -40,6 +40,18 @@ const teacherMaterialType = (mime: unknown, size: unknown) =>
   typeof mime === 'string' && teacherHomeworkMediaAllowed(mime, size);
 const teacherMaterialExt = (mime: string) =>
   teacherHomeworkMediaRules[mime as keyof typeof teacherHomeworkMediaRules]?.ext;
+const cleanHomeworkFileName = (value: string) =>
+  value
+    .split(/[\\/]/)
+    .pop()!
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .trim()
+    .slice(0, 180);
+const validHomeworkFileName = (value: unknown) =>
+  typeof value === 'string' &&
+  value.length > 0 &&
+  value.length <= 255 &&
+  !!cleanHomeworkFileName(value);
 const acceptableId = (v: unknown) => typeof v === 'string' && /^[-a-zA-Z0-9_]{4,150}$/.test(v);
 const isObject = (v: unknown): v is Record<string, any> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
@@ -123,7 +135,7 @@ export type M9MediaIO = {
     size: number,
     metadata: Record<string, string>,
   ) => Promise<string>;
-  signGet: (bucket: string, key: string) => Promise<string>;
+  signGet: (bucket: string, key: string, fileName?: string) => Promise<string>;
 };
 const mediaEnabled = () =>
   process.env.SADHANA_ENTITY_TABLE_SET === 'final'
@@ -151,8 +163,18 @@ const realMediaIO: M9MediaIO = {
         unhoistableHeaders: new Set(Object.keys(metadata).map((k) => `x-amz-meta-${k}`)),
       },
     ),
-  signGet: (bucket, key) =>
-    getSignedUrl(mediaS3, new GetObjectCommand({ Bucket: bucket, Key: key }), { expiresIn: 180 }),
+  signGet: (bucket, key, fileName) =>
+    getSignedUrl(
+      mediaS3,
+      new GetObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        ResponseContentDisposition: fileName
+          ? `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}`
+          : undefined,
+      }),
+      { expiresIn: 180 },
+    ),
 };
 export function makeM9Homework(db: HomeworkDB, mediaIO: M9MediaIO = realMediaIO) {
   const activity = makeLearnerActivityNotifications(db);
@@ -1555,7 +1577,8 @@ export function makeM9Homework(db: HomeworkDB, mediaIO: M9MediaIO = realMediaIO)
     if (!mediaEnabled()) throw httpError(503, 'Teacher homework materials disabled');
     if (
       !isObject(body) ||
-      !allowFields(body, ['mime', 'size']) ||
+      !allowFields(body, ['mime', 'size', 'fileName']) ||
+      (body.fileName !== undefined && !validHomeworkFileName(body.fileName)) ||
       !teacherMaterialType(body.mime, body.size)
     )
       throw httpError(400, 'Invalid material type or size');
@@ -1574,6 +1597,7 @@ export function makeM9Homework(db: HomeworkDB, mediaIO: M9MediaIO = realMediaIO)
       objectKey: key,
       mime: body.mime,
       size: body.size,
+      ...(body.fileName ? { fileName: cleanHomeworkFileName(body.fileName) } : {}),
       mediaStatus: 'pending',
       uploadedBy: claims.sub,
       createdAt: nowIso(),
@@ -1616,7 +1640,12 @@ export function makeM9Homework(db: HomeworkDB, mediaIO: M9MediaIO = realMediaIO)
     body: any,
   ) {
     if (!mediaEnabled()) throw httpError(503, 'Teacher homework materials disabled');
-    if (!isObject(body) || !allowFields(body, ['key']) || !teacherMaterialId(body.key))
+    if (
+      !isObject(body) ||
+      !allowFields(body, ['key', 'fileName']) ||
+      (body.fileName !== undefined && !validHomeworkFileName(body.fileName)) ||
+      !teacherMaterialId(body.key)
+    )
       throw httpError(400, 'Invalid material receipt');
     const { checks, h } = await teacherAssignment(inst, claims, classId, homeworkId);
     if (!isHomeworkOpenAt(h)) throw httpError(409, 'Assignment deadline passed');
@@ -1631,7 +1660,14 @@ export function makeM9Homework(db: HomeworkDB, mediaIO: M9MediaIO = realMediaIO)
     )
       throw httpError(403, 'Material receipt does not belong to this assignment');
     if (receipt.mediaStatus === 'ready')
-      return { record: { id: receipt.submissionId, mime: receipt.mime, size: receipt.size } };
+      return {
+        record: {
+          id: receipt.submissionId,
+          mime: receipt.mime,
+          size: receipt.size,
+          fileName: receipt.fileName,
+        },
+      };
     if (receipt.mediaStatus !== 'pending') throw httpError(409, 'Invalid material state');
     let head: any;
     try {
@@ -1679,7 +1715,14 @@ export function makeM9Homework(db: HomeworkDB, mediaIO: M9MediaIO = realMediaIO)
     } catch (e) {
       conflict(e);
     }
-    return { record: { id: receipt.submissionId, mime: receipt.mime, size: receipt.size } };
+    return {
+      record: {
+        id: receipt.submissionId,
+        mime: receipt.mime,
+        size: receipt.size,
+        fileName: receipt.fileName,
+      },
+    };
   }
   async function selectTeacherMaterials(
     inst: InstitutionId,
@@ -1796,7 +1839,7 @@ export function makeM9Homework(db: HomeworkDB, mediaIO: M9MediaIO = realMediaIO)
     if (!Array.isArray(ids) || ids.length > 5 || ids.some((id: unknown) => !teacherMaterialId(id)))
       throw httpError(409, 'Saved materials need reconciliation');
     const records = [];
-    for (const id of ids) {
+    for (const [index, id] of ids.entries()) {
       const r = await get('submissions', id);
       if (
         !r ||
@@ -1808,11 +1851,13 @@ export function makeM9Homework(db: HomeworkDB, mediaIO: M9MediaIO = realMediaIO)
         !teacherMaterialType(r.mime, r.size)
       )
         throw httpError(409, 'Saved material needs reconciliation');
+      const fileName = `Homework attachment ${index + 1}.${teacherMaterialExt(r.mime) || 'file'}`;
       records.push({
         id,
         mime: r.mime,
         size: r.size,
-        url: await mediaIO.signGet(materialBucket(), r.objectKey),
+        fileName,
+        url: await mediaIO.signGet(materialBucket(), r.objectKey, fileName),
       });
     }
     if (!validateTeacherHomeworkMediaCounts(records.map((record) => record.mime)))

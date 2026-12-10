@@ -86,17 +86,17 @@ async function scanAll(client: M95SeriesClient, table: string) {
   return items;
 }
 function asRule(item: Record<string, any>): SeriesRule | undefined {
-  if (item.recordType !== 'series-change') return;
-  const x = item.legacyPayload ?? item;
+  const x = item.calendarRecord ?? item.legacyPayload ?? item;
+  if ((item.recordType ?? x.recordType) !== 'series-change') return;
   if (
-    !['raaga', 'sruti'].includes(item.institutionId) ||
-    typeof item.classId !== 'string' ||
+    !['raaga', 'sruti'].includes(item.institutionId ?? x.institution) ||
+    typeof (item.classId ?? x.classId) !== 'string' ||
     typeof x.effectiveFrom !== 'string'
   )
     return;
   return {
-    institution: item.institutionId,
-    classId: item.classId,
+    institution: item.institutionId ?? x.institution,
+    classId: item.classId ?? x.classId,
     effectiveFrom: x.effectiveFrom,
     ...(x.effectiveUntil ? { effectiveUntil: x.effectiveUntil } : {}),
     changes: x.changes ?? {},
@@ -158,6 +158,7 @@ export function makeM95SeriesWriter(client: M95SeriesClient) {
     return {
       record,
       publicId,
+      classIds,
       master: {
         ...(payload as ScheduleRecord),
         id: publicId,
@@ -219,7 +220,7 @@ export function makeM95SeriesWriter(client: M95SeriesClient) {
   ) {
     enabled();
     if (!idPattern.test(classId)) throw httpError(400, 'Invalid class ID.');
-    const { record, master, publicId } = await resolveMaster(inst, classId);
+    const { record, master, publicId, classIds } = await resolveMaster(inst, classId);
     await assertCanChangeSeries(inst, record, master, claims);
     const parsed = parseSeriesChange(raw, { ...master, version: record.version }, todayLondon());
     await assertCanChangeSeries(inst, record, master, claims, parsed.changes);
@@ -276,15 +277,27 @@ export function makeM95SeriesWriter(client: M95SeriesClient) {
     };
     validateSeriesCandidate({ ...master, version: record.version }, existing, rule);
     const affected = rows
-      .filter(
-        (item) =>
-          item.recordType === 'class-session' &&
-          (item.classId === publicId ||
-            item.classId === record.classId ||
-            item.legacyPayload?.classId === publicId) &&
-          item.institutionId === inst,
-      )
-      .map((item) => item.legacyPayload as ScheduleRecord)
+      .filter((item) => {
+        const payload = item.calendarRecord ?? item.legacyPayload ?? item;
+        return (
+          (item.recordType ?? payload.recordType) === 'class-session' &&
+          [item.classId, payload.classId].some(
+            (value) => typeof value === 'string' && classIds.has(value),
+          ) &&
+          (item.institutionId ?? payload.institution) === inst
+        );
+      })
+      .map((item) => {
+        const payload = item.calendarRecord ?? item.legacyPayload ?? item;
+        return {
+          ...payload,
+          id: payload.id ?? item.sessionId,
+          classId: item.classId ?? payload.classId,
+          date: payload.date ?? item.localDate,
+          institution: payload.institution ?? item.institutionId,
+          recordType: payload.recordType ?? item.recordType,
+        } as ScheduleRecord;
+      })
       .map((x) => ({ ...x, classId: publicId }))
       .filter((x) => {
         if (!x?.date) return false;
@@ -378,6 +391,8 @@ export function makeM95SeriesWriter(client: M95SeriesClient) {
       const ruleWrite = x.replacedRule
         ? (() => {
             const old = x.replacedRule as Record<string, any>,
+              payload = old.calendarRecord ?? old.legacyPayload,
+              payloadName = old.calendarRecord ? '#calendar' : '#legacy',
               names: Record<string, string> = {
                 '#type': 'recordType',
                 '#class': 'classId',
@@ -392,6 +407,10 @@ export function makeM95SeriesWriter(client: M95SeriesClient) {
             if (old.effectiveFrom !== undefined) {
               names['#from'] = 'effectiveFrom';
               conditions.push('#from=:from');
+            } else if (payload?.effectiveFrom !== undefined) {
+              names[payloadName] = old.calendarRecord ? 'calendarRecord' : 'legacyPayload';
+              names['#from'] = 'effectiveFrom';
+              conditions.push(`${payloadName}.#from=:from`);
             } else {
               names['#legacy'] = 'legacyPayload';
               names['#from'] = 'effectiveFrom';
@@ -402,20 +421,20 @@ export function makeM95SeriesWriter(client: M95SeriesClient) {
               names['#updated'] = 'updatedAt';
               conditions.push('#updated=:oldUpdated');
               values[':oldUpdated'] = old.updatedAt;
-            } else if (old.legacyPayload?.updatedAt !== undefined) {
-              names['#legacy'] = 'legacyPayload';
+            } else if (payload?.updatedAt !== undefined) {
+              names[payloadName] = old.calendarRecord ? 'calendarRecord' : 'legacyPayload';
               names['#updated'] = 'updatedAt';
-              conditions.push('#legacy.#updated=:oldUpdated');
-              values[':oldUpdated'] = old.legacyPayload.updatedAt;
+              conditions.push(`${payloadName}.#updated=:oldUpdated`);
+              values[':oldUpdated'] = payload.updatedAt;
             } else if (old.changes !== undefined) {
               names['#changes'] = 'changes';
               conditions.push('#changes=:oldChanges');
               values[':oldChanges'] = old.changes;
-            } else if (old.legacyPayload?.changes !== undefined) {
-              names['#legacy'] = 'legacyPayload';
+            } else if (payload?.changes !== undefined) {
+              names[payloadName] = old.calendarRecord ? 'calendarRecord' : 'legacyPayload';
               names['#changes'] = 'changes';
-              conditions.push('#legacy.#changes=:oldChanges');
-              values[':oldChanges'] = old.legacyPayload.changes;
+              conditions.push(`${payloadName}.#changes=:oldChanges`);
+              values[':oldChanges'] = payload.changes;
             } else
               throw httpError(
                 409,
@@ -439,6 +458,27 @@ export function makeM95SeriesWriter(client: M95SeriesClient) {
             },
           };
       try {
+        const masterNames: Record<string, string> = {
+          '#v': 'version',
+          '#updated': 'updatedAt',
+          '#inst': 'institutionId',
+        };
+        const masterValues: Record<string, unknown> = {
+          ':old': x.record.version,
+          ':new': x.record.version + 1,
+          ':now': x.now,
+          ':inst': inst,
+        };
+        const masterSets = ['#v=:new', '#updated=:now'];
+        const projection = x.record.calendarRecord
+          ? '#calendar'
+          : x.record.legacyPayload
+            ? '#legacy'
+            : undefined;
+        if (projection) {
+          masterNames[projection] = projection === '#calendar' ? 'calendarRecord' : 'legacyPayload';
+          masterSets.push(`${projection}.#v=:new`, `${projection}.#updated=:now`);
+        }
         await client.send(
           new TransactWriteCommand({
             TransactItems: [
@@ -446,20 +486,10 @@ export function makeM95SeriesWriter(client: M95SeriesClient) {
                 Update: {
                   TableName: TABLE.classes,
                   Key: { classId: x.record.classId || classId },
-                  UpdateExpression: 'SET #v=:new,#updated=:now,#legacy.#v=:new',
+                  UpdateExpression: `SET ${masterSets.join(',')}`,
                   ConditionExpression: '#v=:old AND #inst=:inst',
-                  ExpressionAttributeNames: {
-                    '#v': 'version',
-                    '#updated': 'updatedAt',
-                    '#legacy': 'legacyPayload',
-                    '#inst': 'institutionId',
-                  },
-                  ExpressionAttributeValues: {
-                    ':old': x.record.version,
-                    ':new': x.record.version + 1,
-                    ':now': x.now,
-                    ':inst': inst,
-                  },
+                  ExpressionAttributeNames: masterNames,
+                  ExpressionAttributeValues: masterValues,
                 },
               },
               ruleWrite,

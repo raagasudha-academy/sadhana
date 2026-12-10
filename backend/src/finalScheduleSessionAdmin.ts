@@ -14,6 +14,8 @@ import { httpError } from './model.ts';
 import type { Claims, InstitutionId } from './model.ts';
 import { scheduleChanges, validateScheduleRecord } from './scheduleModel.ts';
 import type { ScheduleRecord } from './scheduleModel.ts';
+import { projectSeriesRecord } from './scheduleSeries.ts';
+import type { SeriesRule } from './scheduleSeries.ts';
 import { utcForWallTime } from './calendarWrite.ts';
 import { makeLearnerActivityNotifications } from './learnerActivityNotifications.ts';
 
@@ -64,6 +66,35 @@ function checkId(id: string) {
 function checkVersion(value: unknown) {
   if (!Number.isSafeInteger(value) || Number(value) < 1)
     throw httpError(400, 'Current expectedVersion required.');
+}
+function hasActiveNameOnlyTeacherRule(
+  master: ScheduleRecord,
+  rules: readonly SeriesRule[],
+  date: string,
+) {
+  let projectedDate = date;
+  let lastTeacherRule: SeriesRule | undefined;
+  const patches = rules
+    .filter((rule) => rule.institution === master.institution && rule.classId === master.id)
+    .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+  for (const rule of patches) {
+    if (
+      rule.effectiveFrom > projectedDate ||
+      (rule.effectiveUntil && projectedDate > rule.effectiveUntil)
+    )
+      continue;
+    if (rule.changes.teacher !== undefined) lastTeacherRule = rule;
+    if (rule.changes.weekday !== undefined && master.recurrence?.frequency === 'weekly') {
+      const target = Number(rule.changes.weekday);
+      if (Number.isInteger(target) && target >= 0 && target <= 6) {
+        const moved = new Date(`${projectedDate}T12:00:00Z`);
+        const daysUntilTarget = (target - moved.getUTCDay() + 7) % 7;
+        moved.setUTCDate(moved.getUTCDate() + daysUntilTarget);
+        projectedDate = moved.toISOString().slice(0, 10);
+      }
+    }
+  }
+  return !!lastTeacherRule && lastTeacherRule.changes.teacherId === undefined;
 }
 function audit(
   inst: InstitutionId,
@@ -374,6 +405,54 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
         throw httpError(409, 'This master class is not active.');
       if (!Array.isArray(body.sessions) || body.sessions.length < 1 || body.sessions.length > 20)
         throw httpError(400, 'Choose 1 to 20 additional sessions.');
+      const all = await scan('sessions');
+      const aliases = new Set(
+        [
+          master.classId,
+          master.id,
+          master.calendarRecord?.id,
+          master.calendarRecord?.classId,
+          master.legacyPayload?.id,
+          master.legacyPayload?.classId,
+        ].filter((value): value is string => typeof value === 'string' && value.length > 0),
+      );
+      const rules: SeriesRule[] = all.flatMap((item) => {
+        const raw = item.calendarRecord ?? item.legacyPayload ?? item;
+        if (
+          (item.recordType ?? raw.recordType) !== 'series-change' ||
+          (item.institutionId ?? raw.institution) !== inst ||
+          !aliases.has(String((item.classId ?? raw.classId) || '')) ||
+          typeof raw.effectiveFrom !== 'string' ||
+          !raw.changes ||
+          typeof raw.changes !== 'object'
+        )
+          return [];
+        return [
+          {
+            institution: inst,
+            classId: canonicalClassId,
+            effectiveFrom: raw.effectiveFrom,
+            ...(typeof raw.effectiveUntil === 'string'
+              ? { effectiveUntil: raw.effectiveUntil }
+              : {}),
+            changes: raw.changes,
+            updatedAt: String(raw.updatedAt || ''),
+            updatedBy: String(raw.updatedBy || ''),
+          },
+        ];
+      });
+      const masterRecord = {
+        ...master,
+        ...(master.legacyPayload || {}),
+        ...(master.calendarRecord || {}),
+        id: canonicalClassId,
+        recordType: 'class',
+        institution: inst,
+      } as ScheduleRecord;
+      delete masterRecord.classId;
+      delete masterRecord.date;
+      delete masterRecord.endDate;
+      delete masterRecord.allDay;
       const dateOK = (v: unknown): v is string =>
         typeof v === 'string' &&
         /^\d{4}-\d{2}-\d{2}$/.test(v) &&
@@ -382,7 +461,53 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
       const timeOK = (v: unknown): v is string =>
         typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
       const unique = new Set<string>();
-      const template = master.legacyPayload ?? {};
+      // The calendar reader prefers calendarRecord, but older rows can have
+      // useful fields only in legacyPayload or the entity projection. Resolve
+      // each field independently and skip blank values so one incomplete
+      // projection cannot erase details from another.
+      const projections = [master.calendarRecord, master.legacyPayload, master].filter(
+        (value): value is Record<string, any> =>
+          !!value && typeof value === 'object' && !Array.isArray(value),
+      );
+      const firstText = (...values: unknown[]) =>
+        values
+          .find((value): value is string => typeof value === 'string' && !!value.trim())
+          ?.trim() || '';
+      const projectedText = (field: string) => firstText(...projections.map((row) => row[field]));
+      const effectiveMaster = (date: string) => projectSeriesRecord(masterRecord, rules, date);
+      const teacherCandidates = [
+        ...projections.map((row) => row.teacherId),
+        ...(Array.isArray(master.teacherPersonIds) ? master.teacherPersonIds : []),
+      ].filter((id: unknown): id is string => typeof id === 'string' && id.length > 0);
+      const teacherId = teacherCandidates.find((id) => /^TEACHER-[0-9a-f-]{36}$/i.test(id));
+      let teacher = projectedText('teacher');
+      if (!teacher && teacherCandidates.length) {
+        const people = await scan('people');
+        const profile = people.find((person) =>
+          [
+            person.personId,
+            person.teacherId,
+            person.legacyPayload?.id,
+            person.legacyPayload?.teacherId,
+            person.staffProfile?.teacherId,
+          ].some((id) => typeof id === 'string' && teacherCandidates.includes(id)),
+        );
+        teacher = String(
+          profile?.displayName ||
+            profile?.legacyPayload?.displayName ||
+            profile?.name ||
+            profile?.legacyPayload?.name ||
+            '',
+        ).trim();
+      }
+      const location = projectedText('location');
+      const venueId = firstText(...projections.map((row) => row.venueId), master.defaultVenueId);
+      const mode =
+        projectedText('mode') ||
+        (location.toLowerCase() === 'online' ? 'Online' : venueId ? 'In person' : '');
+      const programme = projectedText('programme') || firstText(master.description);
+      const name = projectedText('name') || firstText(master.name);
+      const people = await scan('people');
       const now = new Date().toISOString();
       const records: ScheduleRecord[] = body.sessions.map((entry: any) => {
         if (
@@ -402,17 +527,49 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
         const key = `${entry.date}|${entry.startTime}|${entry.endTime}`;
         if (unique.has(key)) throw httpError(409, 'The proposed sessions contain a duplicate.');
         unique.add(key);
+        const current = effectiveMaster(entry.date);
+        const currentText = (field: string) =>
+          firstText((current as any)[field], ...projections.map((row) => row[field]));
+        const currentTeacherId =
+          (current as any).teacherId ||
+          (hasActiveNameOnlyTeacherRule(masterRecord, rules, entry.date) ? undefined : teacherId);
+        let currentTeacher = currentText('teacher');
+        if (!currentTeacher && currentTeacherId) {
+          const profile = people.find((person) =>
+            [
+              person.personId,
+              person.teacherId,
+              person.legacyPayload?.id,
+              person.legacyPayload?.teacherId,
+              person.staffProfile?.teacherId,
+            ].some((id) => typeof id === 'string' && id === currentTeacherId),
+          );
+          currentTeacher = String(
+            profile?.displayName ||
+              profile?.legacyPayload?.displayName ||
+              profile?.name ||
+              profile?.legacyPayload?.name ||
+              '',
+          ).trim();
+        }
+        const currentLocation = currentText('location');
+        const currentMode =
+          currentText('mode') ||
+          (currentLocation.toLowerCase() === 'online' ? 'Online' : venueId ? 'In person' : '');
         return validateScheduleRecord({
           id: `EVT-${randomUUID()}`,
           recordType: 'class-session',
           classId: canonicalClassId,
           institution: inst,
-          name: template.name ?? master.name ?? '',
-          programme: template.programme ?? '',
-          teacher: template.teacher ?? '',
-          ...(template.teacherId ? { teacherId: template.teacherId } : {}),
-          mode: template.mode ?? '',
-          location: template.location ?? '',
+          name: currentText('name') || name,
+          programme: currentText('programme') || programme,
+          teacher: currentTeacher || teacher,
+          ...(currentTeacherId ? { teacherId: currentTeacherId } : {}),
+          mode: currentMode || mode,
+          location: currentLocation || (currentMode === 'Online' ? 'Online' : location),
+          ...((current as any).venueId || venueId
+            ? { venueId: (current as any).venueId || venueId }
+            : {}),
           date: entry.date,
           endDate: entry.date,
           startTime: entry.startTime,
@@ -425,7 +582,6 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
           updatedAt: now,
         });
       });
-      const all = await scan('sessions');
       if (
         all.some(
           (session) =>
@@ -445,9 +601,8 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
           409,
           'An existing session already has the same date and time for this class. Refresh the calendar.',
         );
-      const teacherId = typeof template.teacherId === 'string' ? template.teacherId : undefined;
       const items = records.map((record) => {
-        const item = toItem(record, undefined, teacherId);
+        const item = toItem(record, undefined, record.teacherId);
         return {
           ...item,
           additionalSession: true,

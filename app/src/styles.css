@@ -2694,9 +2694,42 @@ a {
 .notification-heading h2 {
   font-size: 23px;
 }
-.notification-heading span {
+.notification-unread-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.notification-unread-actions > span {
   font-size: 11px;
   color: #8490a4;
+  white-space: nowrap;
+}
+.notification-mark-all-read {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 8px;
+  padding: 7px 9px;
+  background: transparent;
+  color: #4b638a;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.notification-mark-all-read:hover:not(:disabled) {
+  background: #eef1f8;
+}
+.notification-mark-all-read:disabled {
+  color: #a4adbb;
+  cursor: default;
+}
+.notification-mark-all-error {
+  margin: -12px 0 14px;
+  color: #9a4b43;
+  font-size: 11px;
 }
 .notification-filters {
   display: flex;

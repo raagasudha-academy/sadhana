@@ -131,6 +131,21 @@ test('weekday changes never move an occurrence before the effective date', () =>
   assert.equal(projectSeriesRecord(session('2026-11-27'), [wednesdayRule]).date, '2026-12-02');
 });
 
+test('weekday changes preserve explicitly scheduled additional-session dates', () => {
+  const extra = {
+    ...session('2026-11-03'),
+    additionalSession: true,
+  };
+  const weekdayAndTeacherRule = rule('2026-11-02', {
+    weekday: '3',
+    teacher: 'Teacher B',
+  });
+  const projected = projectSeriesRecord(extra, [weekdayAndTeacherRule]);
+  assert.equal(projected.date, '2026-11-03');
+  assert.equal(projected.endDate, '2026-11-03');
+  assert.equal(projected.teacher, 'Teacher B');
+});
+
 test('later weekday rules apply to the already shifted visible date', () => {
   const first = rule('2026-11-02', { weekday: '3' });
   const second = rule('2026-11-11', { weekday: '5' });

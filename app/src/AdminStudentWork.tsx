@@ -108,7 +108,7 @@ export default function AdminStudentWork({
   institution: InstitutionId;
   teacherMode?: boolean;
 }) {
-  const [kind, setKind] = useState<WorkKind>('practice');
+  const [kind, setKind] = useState<WorkKind>(teacherMode ? 'practice' : 'homework');
   const [classId, setClassId] = useState('');
   const [range, setRange] = useState('this-week');
   const [homeworkTitleFilter, setHomeworkTitleFilter] = useState('');

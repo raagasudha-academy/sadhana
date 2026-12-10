@@ -318,6 +318,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
   const [classProfile, setClassProfile] = useState(null);
   const [profileTab, setProfileTab] = useState('Overview');
   const [session, setSession] = useState(null);
+  const [additionalSessionsRequest, setAdditionalSessionsRequest] = useState<any>(null);
   const [scheduleRevision, setScheduleRevision] = useState(0);
   const [studentFilter, setStudentFilter] = useState('All');
   const [studentQuery, setStudentQuery] = useState('');
@@ -691,6 +692,40 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
   const unreadMessageCount = notifications
     .filter((n) => n.messageThread && !n.read && notificationInstitutions.includes(n.institution))
     .reduce((total, n) => total + Math.max(1, Number(n.unreadCount) || 0), 0);
+  const markNotificationsRead = async (items: any[]) => {
+    if (!cloud) return { succeeded: 0, failed: items.length };
+    const results = await Promise.allSettled(
+      items.map((notification) => {
+        if (notification.activityId)
+          return cloud.api.markLearnerNotificationRead(
+            notification.institution,
+            notification.id,
+            messageActingStudentId,
+          );
+        const thread = notification.messageThread;
+        if (thread)
+          return cloud.api.markMessageThreadRead(
+            notification.institution,
+            thread.threadId,
+            thread.peerId,
+            thread.classId,
+            thread.studentId,
+          );
+        return Promise.reject(new Error('Unsupported notification type.'));
+      }),
+    );
+    const readIds = new Set(
+      items
+        .filter((_, index) => results[index].status === 'fulfilled')
+        .map((notification) => notification.id),
+    );
+    setNotifications((previous) =>
+      previous.map((item) =>
+        readIds.has(item.id) ? { ...item, read: true, unreadCount: 0 } : item,
+      ),
+    );
+    return { succeeded: readIds.size, failed: items.length - readIds.size };
+  };
   const selectNotification = async (notification: any) => {
     if (notification.activityId && cloud) {
       try {
@@ -1772,6 +1807,8 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                       weekOffset={weekOffset}
                       setWeekOffset={setWeekOffset}
                       onSession={setSession}
+                      additionalSessionsRequest={additionalSessionsRequest}
+                      onAdditionalSessionsRequestHandled={() => setAdditionalSessionsRequest(null)}
                       onClass={openClass}
                       allClasses={classes}
                       onCreateClass={() => setClassDialog({ record: null })}
@@ -1938,6 +1975,14 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
           }}
           onClose={() => setSession(null)}
           onClass={openClass}
+          onAddSessions={(selectedSession: any) => {
+            setSession(null);
+            setAdditionalSessionsRequest({
+              eventKind: 'additional',
+              classId: selectedSession.classId,
+              institution: selectedSession.institution,
+            });
+          }}
         />
       )}
       {notifsOpen && (
@@ -1947,6 +1992,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
           allowed={notificationInstitutions}
           filter={notifFilter}
           setFilter={setNotifFilter}
+          onMarkAllRead={markNotificationsRead}
           onClose={() => setNotifsOpen(false)}
         />
       )}

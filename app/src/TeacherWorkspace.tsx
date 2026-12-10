@@ -81,7 +81,7 @@ export default function TeacherWorkspace({
   });
   const [homeworkFiles, setHomeworkFiles] = useState<File[]>([]);
   const [existingMaterials, setExistingMaterials] = useState<
-    Array<{ id: string; mime: string; size: number; url: string }>
+    Array<{ id: string; mime: string; size: number; fileName?: string; url: string }>
   >([]);
   const [removedMaterialIds, setRemovedMaterialIds] = useState<string[]>([]);
   const [editingHomework, setEditingHomework] = useState<{ id: string; version: number } | null>(
@@ -234,6 +234,7 @@ export default function TeacherWorkspace({
             id,
             mime,
             file.size,
+            file.name,
           );
           const response = await fetch(signed.uploadUrl, {
             method: 'PUT',
@@ -246,6 +247,7 @@ export default function TeacherWorkspace({
             effectiveClass,
             id,
             signed.key,
+            file.name,
           );
           ids.push(saved.record.id);
         }
@@ -884,6 +886,7 @@ export default function TeacherWorkspace({
                               mime={m.mime}
                               url={m.url}
                               alt={`Existing homework ${homeworkMediaKind(m.mime).toLowerCase()}`}
+                              fileName={m.fileName}
                             />
                             <button
                               type="button"

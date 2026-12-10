@@ -1115,6 +1115,20 @@ async function teacherAssignment(
   return record;
 }
 const materialSK = (homeworkId: string) => `MATERIALS#${homeworkId}`;
+const cleanHomeworkFileName = (value: string) =>
+  value
+    .split(/[\\/]/)
+    .pop()!
+    .replace(/[\u0000-\u001f\u007f]/g, '')
+    .trim()
+    .slice(0, 180);
+const validHomeworkFileName = (value: unknown) =>
+  typeof value === 'string' &&
+  value.length > 0 &&
+  value.length <= 255 &&
+  !!cleanHomeworkFileName(value);
+const homeworkContentDisposition = (fileName?: string) =>
+  fileName ? `attachment; filename*=UTF-8''${encodeURIComponent(fileName)}` : undefined;
 export async function beginTeacherHomeworkMaterial(
   raw: string,
   claims: Claims,
@@ -1127,7 +1141,8 @@ export async function beginTeacherHomeworkMaterial(
   if (!isHomeworkOpenAt(assignment)) throw httpError(409, 'Assignment deadline has passed');
   if (
     !body ||
-    Object.keys(body).some((k) => !['mime', 'size'].includes(k)) ||
+    Object.keys(body).some((k) => !['mime', 'size', 'fileName'].includes(k)) ||
+    (body.fileName !== undefined && !validHomeworkFileName(body.fileName)) ||
     !teacherHomeworkMediaAllowed(body.mime, body.size)
   )
     throw httpError(400, 'Invalid material type or size');
@@ -1175,7 +1190,8 @@ export async function finishTeacherHomeworkMaterial(
   if (
     !body ||
     typeof body.key !== 'string' ||
-    Object.keys(body).some((k) => k !== 'key') ||
+    Object.keys(body).some((k) => !['key', 'fileName'].includes(k)) ||
+    (body.fileName !== undefined && !validHomeworkFileName(body.fileName)) ||
     !body.key.startsWith(`homework-private/${inst}/teacher/${classId}/${homeworkId}/`) ||
     !/\/[0-9a-f-]{36}\.(jpg|png|webp|heic|heif|mp3|m4a|webm|aac|wav|mp4|mov|3gp|pdf|doc|docx|xls|xlsx|csv)$/.test(
       body.key,
@@ -1198,6 +1214,7 @@ export async function finishTeacherHomeworkMaterial(
       key: body.key,
       mime: head.ContentType,
       size: head.ContentLength,
+      ...(body.fileName ? { fileName: cleanHomeworkFileName(body.fileName) } : {}),
       createdAt: new Date().toISOString(),
       uploadedBy: claims.sub,
     };
@@ -1215,7 +1232,7 @@ export async function finishTeacherHomeworkMaterial(
       ConditionExpression: 'attribute_not_exists(PK)',
     }),
   );
-  return { record: { id, mime: record.mime, size: record.size } };
+  return { record: { id, mime: record.mime, size: record.size, fileName: record.fileName } };
 }
 export async function setTeacherHomeworkMaterials(
   raw: string,
@@ -1283,7 +1300,7 @@ async function materialLinks(inst: InstitutionId, assignment: any) {
   const ids: Array<string> = assignment.materialIds || [];
   return {
     records: await Promise.all(
-      ids.map(async (id) => {
+      ids.map(async (id, index) => {
         const r = (
           await db.send(
             new GetCommand({
@@ -1299,13 +1316,22 @@ async function materialLinks(inst: InstitutionId, assignment: any) {
           r.classId !== assignment.classId
         )
           throw httpError(403, 'Material access denied');
+        const extension =
+          teacherHomeworkMediaRules[r.mime as keyof typeof teacherHomeworkMediaRules]?.ext ||
+          'file';
+        const fileName = `Homework attachment ${index + 1}.${extension}`;
         return {
           id,
           mime: r.mime,
           size: r.size,
+          fileName,
           url: await getSignedUrl(
             evidenceS3,
-            new GetObjectCommand({ Bucket: evidenceBucket(), Key: r.key }),
+            new GetObjectCommand({
+              Bucket: evidenceBucket(),
+              Key: r.key,
+              ResponseContentDisposition: homeworkContentDisposition(fileName),
+            }),
             { expiresIn: 180 },
           ),
         };
