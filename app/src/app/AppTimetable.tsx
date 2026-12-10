@@ -1408,13 +1408,12 @@ export function Timetable({
                   if (editingMaster) void saveMaster();
                 }}
               >
-                <div className="reg-info" role="note">
+                <div className="reg-warning" role="note">
                   <CircleAlert size={16} />
                   <span>
                     Master class details are for reference. Changes to name, programme, mode or
                     location here do not update dated calendar entries. Use the Calendar to edit
-                    individual sessions; teacher and time changes below apply to future sessions
-                    from the effective date.
+                    individual sessions.
                   </span>
                 </div>
                 {scheduleAttentionIssues(master, knownVenueIds).length > 0 && (
