@@ -252,7 +252,15 @@ export function ManagedEvents({
     cloud.api
       .listTeachers(directoryInstitution)
       .then((r: any) => {
-        if (active) setTeachers(r.records.filter((t: any) => t.active));
+        if (active)
+          setTeachers(
+            r.records.filter(
+              (t: any) =>
+                t.active &&
+                Array.isArray(t.institutions) &&
+                t.institutions.includes(directoryInstitution),
+            ),
+          );
       })
       .catch((e: Error) => {
         if (active) setError(e.message);
@@ -734,6 +742,10 @@ export function ManagedEvents({
               </label>
               {selectedMaster && (
                 <div className="sadhana-additional-context">
+                  <div>
+                    <small>Programme</small>
+                    <strong>{selectedMaster.programme || 'Programme'}</strong>
+                  </div>
                   <div>
                     <small>Teacher</small>
                     <strong>{selectedMaster.teacher || 'Registered teacher'}</strong>

@@ -227,7 +227,14 @@ export function SessionDrawer({
     ])
       .then(([directory, assignment]) => {
         if (active) {
-          setTeachers(directory.records.filter((t: any) => t.active));
+          setTeachers(
+            directory.records.filter(
+              (t: any) =>
+                t.active &&
+                Array.isArray(t.institutions) &&
+                t.institutions.includes(session.institution),
+            ),
+          );
           setLinks(assignment.rows);
         }
       })

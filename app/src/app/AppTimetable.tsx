@@ -48,10 +48,29 @@ const masterNoticeLabels: Record<string, string> = {
   location: 'Venue',
   startTime: 'Start time',
   endTime: 'End time',
+  weekday: 'Weekday',
 };
+
+const masterFieldLabels: Record<string, string> = {
+  name: 'Name',
+  programme: 'Programme',
+  teacher: 'Teacher',
+  mode: 'Mode',
+  location: 'Location',
+  startTime: 'Start time',
+  endTime: 'End time',
+  weekday: 'Weekly class day',
+};
+const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+function weekdayName(value: unknown) {
+  const day = Number(value);
+  return Number.isInteger(day) && day >= 0 && day < weekdayNames.length ? weekdayNames[day] : '';
+}
 
 function masterNoticeValue(field: string, value: unknown) {
   const text = String(value || '');
+  if (field === 'weekday') return weekdayName(value) || 'not set';
   if (!text) return 'not set';
   if ((field === 'startTime' || field === 'endTime') && /^\d{2}:\d{2}$/.test(text))
     return displayTime(text);
@@ -60,9 +79,7 @@ function masterNoticeValue(field: string, value: unknown) {
 
 function masterNoticeMessage(master: any, form: Record<string, unknown>, effectiveFrom: string) {
   const changed = Object.keys(masterNoticeLabels).filter((field) => form[field] !== master[field]);
-  const seriesChanged = changed.some((field) =>
-    ['teacher', 'startTime', 'endTime'].includes(field),
-  );
+  const seriesChanged = changed.length > 0;
   const details = changed.map(
     (field) =>
       `${masterNoticeLabels[field]} changed from ${masterNoticeValue(field, master[field])} to ${masterNoticeValue(field, form[field])}`,
@@ -212,13 +229,14 @@ export function Timetable({
     }
   };
   const [masterForm, setMasterForm] = useState<any>({});
+  const [physicalLocation, setPhysicalLocation] = useState('');
   const [seriesFrom, setSeriesFrom] = useState('');
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState('');
   const [masterReview, setMasterReview] = useState(false);
   const [masterWhatsAppDraft, setMasterWhatsAppDraft] = useState({ enabled: false, message: '' });
   const [registeredTeachers, setRegisteredTeachers] = useState<
-    Array<{ id: string; displayName: string; active: boolean }>
+    Array<{ id: string; displayName: string; active: boolean; institutions: string[] }>
   >([]);
   useEffect(() => {
     if (!master || !cloud || isTeacher) {
@@ -229,7 +247,15 @@ export function Timetable({
     cloud.api
       .listTeachers(master.institution)
       .then((result) => {
-        if (alive) setRegisteredTeachers(result.records.filter((t) => t.active));
+        if (alive)
+          setRegisteredTeachers(
+            result.records.filter(
+              (t) =>
+                t.active &&
+                Array.isArray(t.institutions) &&
+                t.institutions.includes(master.institution),
+            ),
+          );
       })
       .catch(() => {
         if (alive) setRegisteredTeachers([]);
@@ -564,16 +590,49 @@ export function Timetable({
     setMasterDeleteError('');
     setMasterReview(false);
     setMasterWhatsAppDraft({ enabled: false, message: '' });
-    setMaster(r);
+    const classIds = new Set(
+      [r.id, r.classId, r.legacyPayload?.id, r.legacyPayload?.classId].filter(Boolean),
+    );
+    const inferredRecurrence = inferWeeklyWeekday(
+      records
+        .filter(
+          (item: any) =>
+            item.recordType === 'class-session' &&
+            [item.classId, item.legacyPayload?.classId, item.calendarRecord?.classId].some(
+              (id) => typeof id === 'string' && classIds.has(id),
+            ),
+        )
+        .map((item: any) => item.date ?? item.legacyPayload?.date ?? item.calendarRecord?.date),
+    );
+    const weekday =
+      r.recurrence?.frequency === 'weekly' && r.recurrence.weekdays?.length
+        ? Number(r.recurrence.weekdays[0])
+        : inferredRecurrence?.weekdays[0];
+    const editableMaster = {
+      ...r,
+      ...(r.recurrence || inferredRecurrence
+        ? { recurrence: r.recurrence || inferredRecurrence }
+        : {}),
+      weekday: weekday === undefined ? '' : String(weekday),
+    };
+    setMaster(editableMaster);
+    setPhysicalLocation(
+      typeof editableMaster.location === 'string' &&
+        editableMaster.location.trim().toLocaleLowerCase() !== 'online'
+        ? editableMaster.location
+        : '',
+    );
     setMasterForm({
-      name: r.name,
-      teacher: r.teacher,
-      teacherId: r.teacherId || '',
-      programme: r.programme,
-      mode: r.mode,
-      location: r.location,
-      startTime: r.startTime,
-      endTime: r.endTime,
+      name: editableMaster.name,
+      teacher: editableMaster.teacher,
+      teacherId: editableMaster.teacherId || '',
+      programme: editableMaster.programme,
+      mode: editableMaster.mode,
+      location:
+        editableMaster.mode?.toLocaleLowerCase() === 'online' ? 'Online' : editableMaster.location,
+      startTime: editableMaster.startTime,
+      endTime: editableMaster.endTime,
+      weekday: editableMaster.weekday,
     });
     setSeriesFrom(
       new Intl.DateTimeFormat('en-CA', {
@@ -651,16 +710,7 @@ export function Timetable({
       const changed = Object.fromEntries(
         Object.entries(masterForm).filter(([k, v]) => k !== 'teacherId' && v !== master[k]),
       );
-      const seriesChanges = Object.fromEntries(
-        Object.entries(changed).filter(([k]) => ['teacher', 'startTime', 'endTime'].includes(k)),
-      );
-      const otherChanges = Object.fromEntries(
-        Object.entries(changed).filter(([k]) => !['teacher', 'startTime', 'endTime'].includes(k)),
-      );
-      if (Object.keys(seriesChanges).length && Object.keys(otherChanges).length)
-        throw new Error(
-          'Save name/programme/location changes separately from teacher/time series changes.',
-        );
+      const seriesChanges = { ...changed };
       if (Object.keys(seriesChanges).length) {
         if (seriesChanges.teacher) {
           if (!registry || registry.displayName !== masterForm.teacher)
@@ -674,8 +724,6 @@ export function Timetable({
           seriesFrom,
           master.version,
         );
-      } else if (Object.keys(otherChanges).length) {
-        await cloud.api.updateSchedule(master.institution, master.id, otherChanges, master.version);
       } else if (
         !master.teacherId &&
         master.teacher &&
@@ -1415,14 +1463,6 @@ export function Timetable({
                   if (editingMaster) void saveMaster();
                 }}
               >
-                <div className="reg-warning" role="note">
-                  <CircleAlert size={16} />
-                  <span>
-                    Master class details are for reference. Changes to name, programme, mode or
-                    location here do not update dated calendar entries. Use the Calendar to edit
-                    individual sessions.
-                  </span>
-                </div>
                 {scheduleAttentionIssues(master, knownVenueIds).length > 0 && (
                   <div className="sadhana-record-issues" role="note">
                     <CircleAlert size={18} />
@@ -1449,12 +1489,11 @@ export function Timetable({
                     'location',
                     'startTime',
                     'endTime',
+                    ...(master.recurrence?.frequency === 'weekly' ? ['weekday' as const] : []),
                   ] as const
                 ).map((k) => (
                   <label key={k} className="sadhana-edit-field">
-                    <span>
-                      {k === 'startTime' ? 'Start time' : k === 'endTime' ? 'End time' : k}
-                    </span>
+                    <span>{masterFieldLabels[k] || k}</span>
                     {k === 'teacher' && !isTeacher && editingMaster ? (
                       <select
                         aria-label="Assigned registered teacher"
@@ -1481,14 +1520,96 @@ export function Timetable({
                           </option>
                         ))}
                       </select>
-                    ) : (
-                      <input
-                        readOnly={!editingMaster || isTeacher}
-                        type={k === 'startTime' || k === 'endTime' ? 'time' : 'text'}
-                        maxLength={k === 'location' ? 300 : 120}
-                        value={masterForm[k] || ''}
+                    ) : k === 'programme' && !isTeacher && editingMaster ? (
+                      <select
+                        aria-label="Programme"
+                        value={masterForm.programme || ''}
                         onChange={(e) => {
                           setMasterReview(false);
+                          setMasterForm((v: any) => ({ ...v, programme: e.target.value }));
+                        }}
+                      >
+                        {[
+                          ...new Set([
+                            masterForm.programme,
+                            ...records
+                              .filter((record: any) => record.institution === master.institution)
+                              .map((record: any) => record.programme)
+                              .filter((value: any) => typeof value === 'string' && value.trim()),
+                          ]),
+                        ]
+                          .filter(Boolean)
+                          .map((programme: any) => (
+                            <option key={programme} value={programme}>
+                              {programme}
+                            </option>
+                          ))}
+                      </select>
+                    ) : k === 'mode' && !isTeacher && editingMaster ? (
+                      <select
+                        aria-label="Delivery mode"
+                        value={masterForm.mode || ''}
+                        onChange={(e) => {
+                          const mode = e.target.value;
+                          setMasterReview(false);
+                          setMasterForm((v: any) => ({
+                            ...v,
+                            mode,
+                            location:
+                              mode.toLocaleLowerCase() === 'online'
+                                ? 'Online'
+                                : v.location?.toLocaleLowerCase() === 'online'
+                                  ? physicalLocation
+                                  : v.location,
+                          }));
+                        }}
+                      >
+                        {['In person', 'Online'].map((mode) => (
+                          <option key={mode} value={mode}>
+                            {mode}
+                          </option>
+                        ))}
+                      </select>
+                    ) : k === 'weekday' && !isTeacher && editingMaster ? (
+                      <select
+                        aria-label="Weekly class day"
+                        value={masterForm.weekday || ''}
+                        onChange={(e) => {
+                          setMasterReview(false);
+                          setMasterForm((v: any) => ({ ...v, weekday: e.target.value }));
+                        }}
+                      >
+                        {[
+                          'Sunday',
+                          'Monday',
+                          'Tuesday',
+                          'Wednesday',
+                          'Thursday',
+                          'Friday',
+                          'Saturday',
+                        ].map((day, index) => (
+                          <option key={day} value={String(index)}>
+                            {day}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        readOnly={
+                          !editingMaster ||
+                          isTeacher ||
+                          (k === 'location' && masterForm.mode?.toLocaleLowerCase() === 'online')
+                        }
+                        type={k === 'startTime' || k === 'endTime' ? 'time' : 'text'}
+                        maxLength={k === 'location' ? 300 : 120}
+                        value={
+                          k === 'weekday' && !editingMaster
+                            ? weekdayName(masterForm[k])
+                            : masterForm[k] || ''
+                        }
+                        onChange={(e) => {
+                          setMasterReview(false);
+                          if (k === 'location') setPhysicalLocation(e.target.value);
                           setMasterForm((v: any) => ({ ...v, [k]: e.target.value }));
                         }}
                       />
@@ -1496,7 +1617,7 @@ export function Timetable({
                   </label>
                 ))}
                 <label className="sadhana-edit-field">
-                  <span>Teacher/time changes effective from (UK date)</span>
+                  <span>Effective from</span>
                   <input
                     type="date"
                     value={seriesFrom}
@@ -1507,11 +1628,6 @@ export function Timetable({
                     readOnly={!editingMaster || isTeacher}
                   />
                 </label>
-                <p className="reg-footnote">
-                  Teacher and time changes apply from this date to every future session in this
-                  class, including online sessions created later. Name, programme and location
-                  changes must be saved separately.
-                </p>
                 {!isTeacher &&
                   editingMaster &&
                   (master.institution === 'raaga' || master.institution === 'sruti') && (
@@ -1700,10 +1816,6 @@ export function Timetable({
                     )}
                   </div>
                 </div>
-                <p className="reg-footnote">
-                  To change future teacher or time, choose a registered teacher and effective date.
-                  Edit an existing dated change from a session in the Calendar.
-                </p>
               </form>
             )}
           </section>
