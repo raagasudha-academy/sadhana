@@ -158,6 +158,7 @@ export function makeM95SeriesWriter(client: M95SeriesClient) {
     return {
       record,
       publicId,
+      classIds,
       master: {
         ...(payload as ScheduleRecord),
         id: publicId,
@@ -219,7 +220,7 @@ export function makeM95SeriesWriter(client: M95SeriesClient) {
   ) {
     enabled();
     if (!idPattern.test(classId)) throw httpError(400, 'Invalid class ID.');
-    const { record, master, publicId } = await resolveMaster(inst, classId);
+    const { record, master, publicId, classIds } = await resolveMaster(inst, classId);
     await assertCanChangeSeries(inst, record, master, claims);
     const parsed = parseSeriesChange(raw, { ...master, version: record.version }, todayLondon());
     await assertCanChangeSeries(inst, record, master, claims, parsed.changes);
@@ -281,7 +282,7 @@ export function makeM95SeriesWriter(client: M95SeriesClient) {
         return (
           (item.recordType ?? payload.recordType) === 'class-session' &&
           [item.classId, payload.classId].some(
-            (value) => value === publicId || value === record.classId,
+            (value) => typeof value === 'string' && classIds.has(value),
           ) &&
           (item.institutionId ?? payload.institution) === inst
         );
