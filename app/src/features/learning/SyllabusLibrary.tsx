@@ -902,6 +902,17 @@ export default function SyllabusLibrary({
                           <button
                             type="button"
                             className="syllabus-folder-icon-button"
+                            aria-label="Edit folder"
+                            title="Edit folder"
+                            onClick={() => openFolder(group.folder!)}
+                          >
+                            <Pencil size={16} />
+                          </button>
+                        )}
+                        {canManageResources && !group.folder.legacy && (
+                          <button
+                            type="button"
+                            className="syllabus-folder-icon-button"
                             aria-label={
                               group.folder.status === 'archived'
                                 ? 'Restore folder'
@@ -935,11 +946,6 @@ export default function SyllabusLibrary({
                             onClick={() => void removeFolder(group.folder!)}
                           >
                             <Trash2 size={16} />
-                          </button>
-                        )}
-                        {canManageResources && !group.folder.legacy && (
-                          <button type="button" onClick={() => openFolder(group.folder!)}>
-                            <Pencil size={15} /> Edit folder
                           </button>
                         )}
                         {canManageResources && !group.folder.legacy && (
