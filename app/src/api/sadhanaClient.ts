@@ -314,6 +314,8 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
           id: string;
           title: string;
           description: string;
+          folderId: string;
+          folderName: string;
           category: 'syllabus' | 'getting-started' | 'practice' | 'policies';
           audience: 'students' | 'families' | 'all';
           url: string;
@@ -342,6 +344,15 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
           levelNumber: number | null;
           published: boolean;
         }>;
+        folders: Array<{
+          id: string;
+          name: string;
+          classIds: string[];
+          version: number;
+          resourceCount: number;
+          legacy?: boolean;
+          status: 'active' | 'archived';
+        }>;
       }>('GET', '/learning-resources', {
         institution,
         params: studentId ? { studentId } : undefined,
@@ -352,6 +363,63 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         '/learning-resources/classes',
         { institution, params: studentId ? { studentId } : undefined },
       ),
+    listLearningResourceFolders: (institution: InstitutionId, studentId?: string) =>
+      request<{
+        folders: Array<{
+          id: string;
+          name: string;
+          classIds: string[];
+          version: number;
+          resourceCount: number;
+          legacy?: boolean;
+          status: 'active' | 'archived';
+        }>;
+      }>('GET', '/learning-resources/folders', {
+        institution,
+        params: studentId ? { studentId } : undefined,
+      }),
+    createLearningResourceFolder: (
+      institution: InstitutionId,
+      data: { name: string; classIds: string[] },
+    ) =>
+      request<{ folder: { id: string; name: string; classIds: string[]; version: number } }>(
+        'POST',
+        '/learning-resources/folders',
+        { institution, body: data },
+      ),
+    updateLearningResourceFolder: (
+      institution: InstitutionId,
+      id: string,
+      data: { name: string; classIds: string[]; expectedVersion: number },
+    ) =>
+      request<{ folder: { id: string; name: string; classIds: string[]; version: number } }>(
+        'PUT',
+        `/learning-resources/folders/${encodeURIComponent(id)}`,
+        { institution, body: data },
+      ),
+    setLearningResourceFolderArchived: (
+      institution: InstitutionId,
+      id: string,
+      data: { archived: boolean; expectedVersion: number },
+    ) =>
+      request<{ folder: { id: string; status: 'active' | 'archived'; version: number } }>(
+        'PATCH',
+        `/learning-resources/folders/${encodeURIComponent(id)}`,
+        { institution, body: data },
+      ),
+    deleteLearningResourceFolder: (
+      institution: InstitutionId,
+      id: string,
+      expectedVersion: number,
+    ) =>
+      request<{ deleted: boolean }>(
+        'DELETE',
+        `/learning-resources/folders/${encodeURIComponent(id)}`,
+        {
+          institution,
+          body: { expectedVersion },
+        },
+      ),
     beginLearningResourceUpload: (
       institution: InstitutionId,
       data: {
@@ -360,6 +428,7 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         fileSize: number;
         category: string;
         classIds: string[];
+        folderId?: string;
       },
     ) =>
       request<{
@@ -373,6 +442,8 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
       data: {
         title: string;
         description: string;
+        folderId?: string;
+        folderName?: string;
         category: 'syllabus' | 'getting-started' | 'practice' | 'policies';
         audience: 'students' | 'families' | 'all';
         url: string;
@@ -398,6 +469,8 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
       data: {
         title: string;
         description: string;
+        folderId?: string;
+        folderName?: string;
         category: 'syllabus' | 'getting-started' | 'practice' | 'policies';
         audience: 'students' | 'families' | 'all';
         url: string;
