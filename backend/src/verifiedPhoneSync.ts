@@ -133,7 +133,12 @@ export function makeVerifiedPhoneSync(db: Db) {
     if (!people.length) return { updatedFamilies: 0, updatedPeople: 0, eligible: false };
     const familyPlans = new Map<
       string,
-      { family: Row; guardian: Row; institution: string; students: Row[] }
+      {
+        family: Row;
+        guardian: Row;
+        institutions: Set<string>;
+        students: Map<string, { person: Row; institution: string }>;
+      }
     >();
     const standalone = new Map<string, Row>();
     for (const person of people) {
@@ -163,7 +168,14 @@ export function makeVerifiedPhoneSync(db: Db) {
         const links = await Promise.all(
           indexedLinks.map((x) => get('family-links', 'linkId', String(x.linkId || ''))),
         );
-        const students = new Map<string, Row>();
+        const planKey = `${family.familyId}#${person.personId}`;
+        const plan = familyPlans.get(planKey) ?? {
+          family,
+          guardian: person,
+          institutions: new Set<string>(),
+          students: new Map<string, { person: Row; institution: string }>(),
+        };
+        for (const institution of scopedInstitutions) plan.institutions.add(institution);
         for (const link of links) {
           if (
             !link ||
@@ -186,53 +198,54 @@ export function makeVerifiedPhoneSync(db: Db) {
             prefs?.phoneSource === 'guardian' &&
             (!prefs.guardianPersonId || prefs.guardianPersonId === person.personId)
           )
-            students.set(student.personId, student);
+            plan.students.set(student.personId, {
+              person: student,
+              institution: link.institutionId,
+            });
         }
-        for (const institution of scopedInstitutions) {
-          const planKey = `${family.familyId}#${institution}`;
-          familyPlans.set(planKey, {
-            family,
-            guardian: person,
-            institution,
-            students: [...students.values()],
-          });
-        }
+        familyPlans.set(planKey, plan);
       } else {
         standalone.set(person.personId, person);
       }
     }
 
     const plans = [...familyPlans.values()];
+    const phoneGuards = new Map<string, { newGuard?: Row; oldGuard?: Row; oldGuardId: string }>();
     for (const plan of plans) {
-      const guardId = `FAMILY_PHONE#${plan.institution}#${phone}`;
-      const existing = await get('counters', 'counterId', guardId);
-      if (
-        existing &&
-        (existing.familyId !== plan.family.familyId || existing.personId !== plan.guardian.personId)
-      )
-        throw httpError(
-          409,
-          'This verified phone number is already assigned to another family in the academy. Contact the academy team.',
-        );
-      const writes = plan.students.filter((s) => s.phone !== phone).length + 4;
-      if (writes > 25)
-        throw httpError(
-          413,
-          'This family has too many linked contact records for a safe update. Contact the academy team.',
-        );
+      const oldPhone = String(plan.family.phone || plan.guardian.phone || '');
+      for (const institution of plan.institutions) {
+        const guardId = `FAMILY_PHONE#${institution}#${phone}`;
+        const newGuard = await get('counters', 'counterId', guardId);
+        if (
+          newGuard &&
+          (newGuard.familyId !== plan.family.familyId ||
+            newGuard.personId !== plan.guardian.personId)
+        )
+          throw httpError(
+            409,
+            'This verified phone number is already assigned to another family in the academy. Contact the academy team.',
+          );
+        const oldGuardId =
+          oldPhone && oldPhone !== phone ? `FAMILY_PHONE#${institution}#${oldPhone}` : '';
+        const oldGuard = oldGuardId ? await get('counters', 'counterId', oldGuardId) : undefined;
+        phoneGuards.set(`${plan.family.familyId}#${institution}`, {
+          newGuard,
+          oldGuard,
+          oldGuardId,
+        });
+      }
     }
 
     let updatedFamilies = 0;
     let updatedPeople = 0;
     for (const plan of plans) {
-      const changedStudents = plan.students.filter((s) => s.phone !== phone);
-      const familyChanged = plan.family.phone !== phone || plan.guardian.phone !== phone;
-      const guardId = `FAMILY_PHONE#${plan.institution}#${phone}`;
-      const newGuard = await get('counters', 'counterId', guardId);
-      const oldPhone = String(plan.family.phone || plan.guardian.phone || '');
-      const oldGuardId =
-        oldPhone && oldPhone !== phone ? `FAMILY_PHONE#${plan.institution}#${oldPhone}` : '';
-      const oldGuard = oldGuardId ? await get('counters', 'counterId', oldGuardId) : undefined;
+      const changedStudents = [...plan.students.values()].filter(
+        ({ person }) => person.phone !== phone,
+      );
+      const familyPhoneChanged = plan.family.phone !== phone;
+      const legacyPhoneChanged =
+        Boolean(plan.family.legacyPayload) && plan.family.legacyPayload.phone !== phone;
+      const guardianPhoneChanged = plan.guardian.phone !== phone;
       const actions: Row[] = [];
       const now = iso();
       const putIfCurrent = (
@@ -269,7 +282,8 @@ export function makeVerifiedPhoneSync(db: Db) {
         version: (Number.isSafeInteger(plan.guardian.version) ? plan.guardian.version : 0) + 1,
         updatedAt: now,
       };
-      if (familyChanged) {
+      let guardChanged = false;
+      if (familyPhoneChanged || legacyPhoneChanged) {
         putIfCurrent(
           'families',
           'familyId',
@@ -285,6 +299,8 @@ export function makeVerifiedPhoneSync(db: Db) {
             ':email': plan.family.email,
           },
         );
+      }
+      if (guardianPhoneChanged) {
         putIfCurrent(
           'people',
           'personId',
@@ -302,7 +318,7 @@ export function makeVerifiedPhoneSync(db: Db) {
           },
         );
       }
-      for (const student of changedStudents) {
+      for (const { person: student, institution } of changedStudents) {
         actions.push({
           Put: {
             TableName: table('people'),
@@ -319,70 +335,90 @@ export function makeVerifiedPhoneSync(db: Db) {
               ':zero': 0,
               ':family': plan.family.familyId,
               ':active': 'active',
-              ':institution': plan.institution,
+              ':institution': institution,
               ':student': 'student',
               ':source': 'guardian',
             },
           },
         });
       }
-      if (!newGuard)
-        actions.push({
-          Put: {
-            TableName: table('counters'),
-            Item: {
-              counterId: guardId,
-              institutionId: plan.institution,
-              familyId: plan.family.familyId,
-              personId: plan.guardian.personId,
-              sequenceType: 'FAMILY_PHONE_GUARD',
-              createdAt: now,
+      for (const institution of plan.institutions) {
+        const guard = phoneGuards.get(`${plan.family.familyId}#${institution}`)!;
+        if (!guard.newGuard)
+          actions.push({
+            Put: {
+              TableName: table('counters'),
+              Item: {
+                counterId: `FAMILY_PHONE#${institution}#${phone}`,
+                institutionId: institution,
+                familyId: plan.family.familyId,
+                personId: plan.guardian.personId,
+                sequenceType: 'FAMILY_PHONE_GUARD',
+                createdAt: now,
+              },
+              ConditionExpression: 'attribute_not_exists(counterId)',
             },
-            ConditionExpression: 'attribute_not_exists(counterId)',
-          },
-        });
-      if (
-        oldGuard &&
-        oldGuard.familyId === plan.family.familyId &&
-        oldGuard.personId === plan.guardian.personId
-      )
-        actions.push({
-          Delete: {
-            TableName: table('counters'),
-            Key: { counterId: oldGuardId },
-            ConditionExpression: 'familyId=:family AND personId=:person',
-            ExpressionAttributeValues: {
-              ':family': plan.family.familyId,
-              ':person': plan.guardian.personId,
+          });
+        if (!guard.newGuard) guardChanged = true;
+        if (
+          guard.oldGuard &&
+          guard.oldGuard.familyId === plan.family.familyId &&
+          guard.oldGuard.personId === plan.guardian.personId
+        )
+          actions.push({
+            Delete: {
+              TableName: table('counters'),
+              Key: { counterId: guard.oldGuardId },
+              ConditionExpression: 'familyId=:family AND personId=:person',
+              ExpressionAttributeValues: {
+                ':family': plan.family.familyId,
+                ':person': plan.guardian.personId,
+              },
             },
-          },
-        });
+          });
+        if (
+          guard.oldGuard &&
+          guard.oldGuard.familyId === plan.family.familyId &&
+          guard.oldGuard.personId === plan.guardian.personId
+        )
+          guardChanged = true;
+      }
       if (!actions.length) continue;
-      if (actions.length >= 25)
+      const hasChanges =
+        familyPhoneChanged ||
+        legacyPhoneChanged ||
+        guardianPhoneChanged ||
+        changedStudents.length > 0 ||
+        guardChanged;
+      if (!hasChanges) continue;
+      const auditInstitutions = [...plan.institutions];
+      if (actions.length + auditInstitutions.length > 25)
         throw httpError(
           413,
           'This family has too many linked contact records for a safe update. Contact the academy team.',
         );
-      actions.push({
-        Put: {
-          TableName: table('audit'),
-          Item: {
-            auditId: `aud_${randomUUID()}`,
-            institutionId: plan.institution,
-            actorCognitoSub: sub,
-            action: 'GUARDIAN_PHONE_VERIFIED_AND_SYNCED',
-            resourceType: 'family',
-            resourceId: plan.family.familyId,
-            result: 'success',
-            timestamp: now,
-            schemaVersion: 1,
+      for (const institutionId of auditInstitutions)
+        actions.push({
+          Put: {
+            TableName: table('audit'),
+            Item: {
+              auditId: `aud_${randomUUID()}`,
+              institutionId,
+              actorCognitoSub: sub,
+              action: 'GUARDIAN_PHONE_VERIFIED_AND_SYNCED',
+              resourceType: 'family',
+              resourceId: plan.family.familyId,
+              result: 'success',
+              timestamp: now,
+              schemaVersion: 1,
+            },
+            ConditionExpression: 'attribute_not_exists(auditId)',
           },
-          ConditionExpression: 'attribute_not_exists(auditId)',
-        },
-      });
+        });
       await db.send(new TransactWriteCommand({ TransactItems: actions }));
-      if (familyChanged || newGuard || oldGuard) updatedFamilies += 1;
-      updatedPeople += (familyChanged ? 1 : 0) + changedStudents.length;
+      if (familyPhoneChanged || legacyPhoneChanged || guardianPhoneChanged || guardChanged)
+        updatedFamilies += 1;
+      updatedPeople += (guardianPhoneChanged ? 1 : 0) + changedStudents.length;
     }
 
     for (const person of standalone.values()) {

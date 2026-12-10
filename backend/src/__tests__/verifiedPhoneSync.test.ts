@@ -70,23 +70,30 @@ const links = [
   },
 ];
 
-function fixture(occupied = false) {
+function fixture(occupied = false, memberships = ['sruti']) {
   const transactions: any[] = [];
+  const testGuardian = { ...guardian, institutionIds: memberships };
+  const testFamily = { ...family, institutionIds: memberships };
+  const testInheritedStudent = { ...inheritedStudent, institutionIds: memberships };
+  const testOwnPhoneStudent = { ...ownPhoneStudent, institutionIds: memberships };
+  const testLinks = memberships.flatMap((institutionId) =>
+    links.map((link) => ({ ...link, linkId: `${link.linkId}_${institutionId}`, institutionId })),
+  );
   const db = {
     async send(command: any) {
       if (command instanceof QueryCommand) {
         if (command.input.IndexName === 'CognitoIdentityIndex')
           return { Items: [{ personId: guardian.personId }] };
-        if (command.input.IndexName === 'FamilyMembersIndex') return { Items: links };
+        if (command.input.IndexName === 'FamilyMembersIndex') return { Items: testLinks };
       }
       if (command instanceof GetCommand) {
         const key = command.input.Key;
-        if (key.personId === guardian.personId) return { Item: guardian };
-        if (key.personId === inheritedStudent.personId) return { Item: inheritedStudent };
-        if (key.personId === ownPhoneStudent.personId) return { Item: ownPhoneStudent };
-        if (key.familyId === family.familyId) return { Item: family };
-        if (links.some((l) => key.linkId === l.linkId))
-          return { Item: links.find((l) => key.linkId === l.linkId) };
+        if (key.personId === guardian.personId) return { Item: testGuardian };
+        if (key.personId === inheritedStudent.personId) return { Item: testInheritedStudent };
+        if (key.personId === ownPhoneStudent.personId) return { Item: testOwnPhoneStudent };
+        if (key.familyId === family.familyId) return { Item: testFamily };
+        if (testLinks.some((l) => key.linkId === l.linkId))
+          return { Item: testLinks.find((l) => key.linkId === l.linkId) };
         if (key.counterId === `FAMILY_PHONE#sruti#${phone}` && occupied)
           return { Item: { familyId: 'fam_other', personId: 'per_other' } };
         return {};
@@ -150,6 +157,32 @@ test('verified sync updates guardian, family, and inherited child but preserves 
   assert.equal(families[0].Put.Item.phone, phone);
   assert.ok(writes.some((x) => x.Put?.Item.sequenceType === 'FAMILY_PHONE_GUARD'));
   assert.ok(writes.some((x) => x.Put?.Item.action === 'GUARDIAN_PHONE_VERIFIED_AND_SYNCED'));
+});
+
+test('verified sync updates a family shared across both academies only once', async () => {
+  const { service, transactions } = fixture(false, ['raaga', 'sruti']);
+  const result = await service.sync(sub, email, phone);
+  assert.deepEqual(result, { updatedFamilies: 1, updatedPeople: 2, eligible: true });
+  assert.equal(transactions.length, 1);
+  const writes = transactions.flat();
+  const people = writes.filter((x) => x.Put?.TableName.endsWith('-people'));
+  const families = writes.filter((x) => x.Put?.TableName.endsWith('-families'));
+  assert.equal(people.length, 2);
+  assert.equal(families.length, 1);
+  assert.deepEqual(
+    writes
+      .filter((x) => x.Put?.Item.sequenceType === 'FAMILY_PHONE_GUARD')
+      .map((x) => x.Put.Item.institutionId)
+      .sort(),
+    ['raaga', 'sruti'],
+  );
+  assert.deepEqual(
+    writes
+      .filter((x) => x.Put?.Item.action === 'GUARDIAN_PHONE_VERIFIED_AND_SYNCED')
+      .map((x) => x.Put.Item.institutionId)
+      .sort(),
+    ['raaga', 'sruti'],
+  );
 });
 
 test('phone sync refuses an academy phone already guarded by another family before writing', async () => {
