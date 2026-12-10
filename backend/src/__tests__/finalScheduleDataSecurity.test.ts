@@ -281,6 +281,36 @@ test('additional sessions accept canonical classes whose class type is present i
     assert.equal(session.additionalSession, true);
     assert.equal(audit.resourceId, master.classId);
   }));
+test('additional sessions preserve a name-only teacher rule without restoring the master identity', async () =>
+  withFinal(async () => {
+    const nameOnlyTeacherRule = {
+      sessionId: 'series-rule-1',
+      recordType: 'series-change',
+      institutionId: 'sruti',
+      classId: master.classId,
+      effectiveFrom: '2027-01-01',
+      changes: { teacher: 'Unlinked Teacher' },
+      updatedAt: '2026-12-10T00:00:00.000Z',
+      updatedBy: 'admin-sub',
+    };
+    const x = make({ sessions: [nameOnlyTeacherRule] });
+    await x.service.createAdditionalSessions(
+      'sruti',
+      {
+        classId: master.classId,
+        sessions: [{ date: '2027-02-14', startTime: '18:00', endTime: '19:00' }],
+      },
+      claims,
+      true,
+    );
+    const items = x.actions[0].flatMap((action: any) =>
+      action.Put?.Item ? [action.Put.Item] : [],
+    );
+    const session = items.find((item: any) => item.sessionId);
+    assert.equal(session.legacyPayload.teacher, 'Unlinked Teacher');
+    assert.deepEqual(session.teacherPersonIds, []);
+    assert.equal(session.legacyPayload.teacherId, undefined);
+  }));
 test('only the assigned teacher can create additional sessions and the transaction rechecks assignment', async () =>
   withFinal(async () => {
     const body = {

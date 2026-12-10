@@ -67,6 +67,35 @@ function checkVersion(value: unknown) {
   if (!Number.isSafeInteger(value) || Number(value) < 1)
     throw httpError(400, 'Current expectedVersion required.');
 }
+function hasActiveNameOnlyTeacherRule(
+  master: ScheduleRecord,
+  rules: readonly SeriesRule[],
+  date: string,
+) {
+  let projectedDate = date;
+  let lastTeacherRule: SeriesRule | undefined;
+  const patches = rules
+    .filter((rule) => rule.institution === master.institution && rule.classId === master.id)
+    .sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
+  for (const rule of patches) {
+    if (
+      rule.effectiveFrom > projectedDate ||
+      (rule.effectiveUntil && projectedDate > rule.effectiveUntil)
+    )
+      continue;
+    if (rule.changes.teacher !== undefined) lastTeacherRule = rule;
+    if (rule.changes.weekday !== undefined && master.recurrence?.frequency === 'weekly') {
+      const target = Number(rule.changes.weekday);
+      if (Number.isInteger(target) && target >= 0 && target <= 6) {
+        const moved = new Date(`${projectedDate}T12:00:00Z`);
+        const daysUntilTarget = (target - moved.getUTCDay() + 7) % 7;
+        moved.setUTCDate(moved.getUTCDate() + daysUntilTarget);
+        projectedDate = moved.toISOString().slice(0, 10);
+      }
+    }
+  }
+  return !!lastTeacherRule && lastTeacherRule.changes.teacherId === undefined;
+}
 function audit(
   inst: InstitutionId,
   action: string,
@@ -501,7 +530,9 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
         const current = effectiveMaster(entry.date);
         const currentText = (field: string) =>
           firstText((current as any)[field], ...projections.map((row) => row[field]));
-        const currentTeacherId = (current as any).teacherId || teacherId;
+        const currentTeacherId =
+          (current as any).teacherId ||
+          (hasActiveNameOnlyTeacherRule(masterRecord, rules, entry.date) ? undefined : teacherId);
         let currentTeacher = currentText('teacher');
         if (!currentTeacher && currentTeacherId) {
           const profile = people.find((person) =>
