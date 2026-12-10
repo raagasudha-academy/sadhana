@@ -3,6 +3,53 @@ import { Check, ChevronDown, X } from 'lucide-react';
 import { institutions } from '../institutions';
 import { ukToday } from './appShared';
 
+function nextAdditionalSessionDate(master: any, schedule: any[]) {
+  const classIds = new Set([master.id, master.classId].filter(Boolean).map(String));
+  const lastDate = schedule
+    .filter(
+      (record) =>
+        record.recordType === 'class-session' &&
+        classIds.has(String(record.classId)) &&
+        record.status !== 'cancelled' &&
+        /^\d{4}-\d{2}-\d{2}$/.test(record.date || ''),
+    )
+    .map((record) => String(record.date))
+    .sort()
+    .at(-1);
+  if (!lastDate) return ukToday().toISOString().slice(0, 10);
+
+  const date = new Date(`${lastDate}T12:00:00Z`);
+  const recurrence = master.recurrence || {};
+  if (recurrence.frequency === 'daily') {
+    date.setUTCDate(date.getUTCDate() + Math.max(1, Number(recurrence.interval) || 1));
+  } else if (recurrence.frequency === 'monthly') {
+    const day = date.getUTCDate();
+    const interval = Math.max(1, Number(recurrence.interval) || 1);
+    date.setUTCDate(1);
+    date.setUTCMonth(date.getUTCMonth() + interval);
+    const lastDay = new Date(
+      Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0),
+    ).getUTCDate();
+    date.setUTCDate(Math.min(day, lastDay));
+  } else {
+    const weekdays = Array.isArray(recurrence.weekdays)
+      ? recurrence.weekdays.map(Number).filter((day: number) => day >= 0 && day <= 6)
+      : [date.getUTCDay()];
+    const interval =
+      recurrence.frequency === 'weekly' ? Math.max(1, Number(recurrence.interval) || 1) : 1;
+    for (let offset = 1; offset <= interval * 7; offset++) {
+      const candidate = new Date(date);
+      candidate.setUTCDate(candidate.getUTCDate() + offset);
+      if (weekdays.includes(candidate.getUTCDay()) && (interval === 1 || offset >= interval * 7)) {
+        candidate.setUTCHours(12, 0, 0, 0);
+        return candidate.toISOString().slice(0, 10);
+      }
+    }
+    date.setUTCDate(date.getUTCDate() + interval * 7);
+  }
+  return date.toISOString().slice(0, 10);
+}
+
 export function ManagedEvents({
   cloud,
   workspace,
@@ -49,6 +96,7 @@ export function ManagedEvents({
   const [busy, setBusy] = useState(false);
   const [venueRows, setVenueRows] = useState<any[]>([]);
   const [additionalMasters, setAdditionalMasters] = useState<any[]>([]);
+  const [additionalSchedule, setAdditionalSchedule] = useState<any[]>([]);
   const [additionalClassId, setAdditionalClassId] = useState('');
   const [additionalReview, setAdditionalReview] = useState(false);
   const [additionalRepeatCount, setAdditionalRepeatCount] = useState(3);
@@ -61,12 +109,29 @@ export function ManagedEvents({
     cloud.api
       .listSchedule(selectedInstitution)
       .then((result: any) => {
-        if (live)
-          setAdditionalMasters(
-            (result.records || []).filter(
-              (r: any) => r.recordType === 'class' && r.lifecycleStatus !== 'archived',
-            ),
+        if (live) {
+          const schedule = result.records || [];
+          setAdditionalSchedule(schedule);
+          const masters = schedule.filter(
+            (r: any) => r.recordType === 'class' && r.lifecycleStatus !== 'archived',
           );
+          setAdditionalMasters(masters);
+          if (openRequest.classId) {
+            const match = masters.find(
+              (r: any) => r.id === openRequest.classId || r.classId === openRequest.classId,
+            );
+            if (match) {
+              setAdditionalClassId(match.id);
+              setAdditionalRows([
+                {
+                  date: nextAdditionalSessionDate(match, schedule),
+                  startTime: match.startTime || '10:00',
+                  endTime: match.endTime || '11:00',
+                },
+              ]);
+            }
+          }
+        }
       })
       .catch((e: Error) => {
         if (live) setError(e.message);
@@ -187,7 +252,15 @@ export function ManagedEvents({
     cloud.api
       .listTeachers(directoryInstitution)
       .then((r: any) => {
-        if (active) setTeachers(r.records.filter((t: any) => t.active));
+        if (active)
+          setTeachers(
+            r.records.filter(
+              (t: any) =>
+                t.active &&
+                Array.isArray(t.institutions) &&
+                t.institutions.includes(directoryInstitution),
+            ),
+          );
       })
       .catch((e: Error) => {
         if (active) setError(e.message);
@@ -208,12 +281,12 @@ export function ManagedEvents({
     if (!openRequest) return;
     const entry = openRequest.record || null;
     setAdditionalReview(false);
-    setAdditionalClassId('');
+    setAdditionalClassId(openRequest.classId || '');
     setAdditionalRows([
       { date: ukToday().toISOString().slice(0, 10), startTime: '10:00', endTime: '11:00' },
     ]);
     setEditing(entry);
-    setInstitution(entry?.institution || '');
+    setInstitution(entry?.institution || openRequest.institution || '');
     setName(entry?.name || '');
     setProgramme(
       entry?.eventKind === 'event'
@@ -227,6 +300,7 @@ export function ManagedEvents({
     );
     setEventKind(
       entry?.eventKind ||
+        openRequest.eventKind ||
         (!entry
           ? isTeacher
             ? 'class'
@@ -642,8 +716,19 @@ export function ManagedEvents({
                   required
                   value={additionalClassId}
                   onChange={(e) => {
-                    setAdditionalClassId(e.target.value);
+                    const classId = e.target.value;
+                    setAdditionalClassId(classId);
                     setAdditionalReview(false);
+                    const selected = selectableMasters.find((r: any) => r.id === classId);
+                    if (selected) {
+                      setAdditionalRows([
+                        {
+                          date: nextAdditionalSessionDate(selected, additionalSchedule),
+                          startTime: selected.startTime || '10:00',
+                          endTime: selected.endTime || '11:00',
+                        },
+                      ]);
+                    }
                     setError('');
                   }}
                 >
@@ -657,6 +742,10 @@ export function ManagedEvents({
               </label>
               {selectedMaster && (
                 <div className="sadhana-additional-context">
+                  <div>
+                    <small>Programme</small>
+                    <strong>{selectedMaster.programme || 'Programme'}</strong>
+                  </div>
                   <div>
                     <small>Teacher</small>
                     <strong>{selectedMaster.teacher || 'Registered teacher'}</strong>
