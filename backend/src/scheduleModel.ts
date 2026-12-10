@@ -32,6 +32,8 @@ export interface ScheduleRecord {
   seriesRecurrence?: ScheduleRecurrence;
   venueId?: string;
   sessionOverrideFields?: string[];
+  /** Extra dates are explicitly scheduled and must not move with weekday rules. */
+  additionalSession?: boolean;
   timezone: 'Europe/London';
   importKey?: string;
   teacherResponse?: 'attending';
