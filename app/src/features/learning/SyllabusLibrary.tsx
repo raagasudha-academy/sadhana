@@ -289,7 +289,9 @@ export default function SyllabusLibrary({
       setForm(null);
       setEditing(null);
       setFile(null);
-      setExpandedFolderName(form.category === 'syllabus' ? 'Unfiled' : form.folderName.trim() || 'Unfiled');
+      setExpandedFolderName(
+        form.category === 'syllabus' ? 'Unfiled' : form.folderName.trim() || 'Unfiled',
+      );
       await refresh();
       if (waFailures.length)
         setError(`Resource saved, but WhatsApp was not fully queued. ${waFailures.join('; ')}.`);
@@ -1049,9 +1051,7 @@ export default function SyllabusLibrary({
                       list="learning-resource-folder-options"
                       placeholder="e.g. Mantra Pushpam"
                       value={form.folderName}
-                      onChange={(event) =>
-                        setForm({ ...form, folderName: event.target.value })
-                      }
+                      onChange={(event) => setForm({ ...form, folderName: event.target.value })}
                     />
                     <datalist id="learning-resource-folder-options">
                       {folderNames.map((name) => (
@@ -1059,7 +1059,8 @@ export default function SyllabusLibrary({
                       ))}
                     </datalist>
                     <span>
-                      Enter a new name or choose an existing folder. Set class access for each item below.
+                      Enter a new name or choose an existing folder. Set class access for each item
+                      below.
                     </span>
                   </label>
                 )}
