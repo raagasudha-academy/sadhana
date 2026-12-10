@@ -550,7 +550,7 @@ export default function SyllabusLibrary({
                   (activeTab === 'resources'
                     ? group.folder?.legacy
                       ? !record.folderId &&
-                        (group.folder.name === 'Unfiled'
+                        (group.folder.id === 'LEGACYFOLDER-Other'
                           ? !record.folderName.trim()
                           : record.folderName.trim() === group.folder.name)
                       : group.folder
@@ -1172,7 +1172,7 @@ export default function SyllabusLibrary({
                       <strong>
                         {folders.find((folder) => folder.id === form.folderId)?.name ||
                           form.folderName ||
-                          'Unfiled'}
+                          'Other resources'}
                       </strong>
                       <small>Shared with this folder’s classes</small>
                     </span>

@@ -786,8 +786,8 @@ export async function listLearningResourceFolders(
   );
   if (unfiled.length)
     folderResults.push({
-      id: 'LEGACYFOLDER-Unfiled',
-      name: 'Unfiled',
+      id: 'LEGACYFOLDER-Other',
+      name: 'Other resources',
       classIds: [...new Set(unfiled.flatMap((resource) => resource.classIds || []))],
       version: 1,
       resourceCount: unfiled.length,
