@@ -160,9 +160,7 @@ function target(record: ScheduleRecord, existing?: Record<string, any>) {
       timezone: 'Europe/London',
       classId: existing?.classId || record.classId || null,
       status: record.status || 'confirmed',
-      teacherPersonIds: record.teacherId
-        ? [record.teacherId]
-        : (existing?.teacherPersonIds ?? []),
+      teacherPersonIds: record.teacherId ? [record.teacherId] : (existing?.teacherPersonIds ?? []),
     });
     if (!record.allDay) {
       next.startAt = utcForWallTime(record.date!, record.startTime);
