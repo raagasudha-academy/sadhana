@@ -158,7 +158,9 @@ export default function SyllabusLibrary({
         cloud.api.listLearningResources(institution, studentId),
         cloud.api.listLearningResourceClasses(institution, studentId),
       ]);
-      setRecords(result.records);
+      setRecords(
+        result.records.map((record) => ({ ...record, folderName: record.folderName || '' })),
+      );
       setJourneyStages(result.stages || []);
       setClasses(classResult.records);
     } catch (e) {

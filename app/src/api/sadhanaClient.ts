@@ -314,6 +314,7 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
           id: string;
           title: string;
           description: string;
+          folderName: string;
           category: 'syllabus' | 'getting-started' | 'practice' | 'policies';
           audience: 'students' | 'families' | 'all';
           url: string;
@@ -373,6 +374,7 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
       data: {
         title: string;
         description: string;
+        folderName?: string;
         category: 'syllabus' | 'getting-started' | 'practice' | 'policies';
         audience: 'students' | 'families' | 'all';
         url: string;
@@ -398,6 +400,7 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
       data: {
         title: string;
         description: string;
+        folderName?: string;
         category: 'syllabus' | 'getting-started' | 'practice' | 'policies';
         audience: 'students' | 'families' | 'all';
         url: string;
