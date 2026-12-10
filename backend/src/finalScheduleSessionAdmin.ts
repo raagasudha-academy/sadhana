@@ -382,21 +382,25 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
       const timeOK = (v: unknown): v is string =>
         typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v);
       const unique = new Set<string>();
-      // Migrated class rows may keep the schedule projection in calendarRecord
-      // instead of legacyPayload. Merge both projections with the root class
-      // fields so additional sessions inherit the same programme, teacher and
-      // delivery details shown in the calendar.
-      const template = {
-        ...master,
-        ...(master.calendarRecord ?? {}),
-        ...(master.legacyPayload ?? {}),
-      };
+      // The calendar reader prefers calendarRecord, but older rows can have
+      // useful fields only in legacyPayload or the entity projection. Resolve
+      // each field independently and skip blank values so one incomplete
+      // projection cannot erase details from another.
+      const projections = [master.calendarRecord, master.legacyPayload, master].filter(
+        (value): value is Record<string, any> =>
+          !!value && typeof value === 'object' && !Array.isArray(value),
+      );
+      const firstText = (...values: unknown[]) =>
+        values
+          .find((value): value is string => typeof value === 'string' && !!value.trim())
+          ?.trim() || '';
+      const projectedText = (field: string) => firstText(...projections.map((row) => row[field]));
       const teacherCandidates = [
-        template.teacherId,
+        ...projections.map((row) => row.teacherId),
         ...(Array.isArray(master.teacherPersonIds) ? master.teacherPersonIds : []),
       ].filter((id: unknown): id is string => typeof id === 'string' && id.length > 0);
       const teacherId = teacherCandidates.find((id) => /^TEACHER-[0-9a-f-]{36}$/i.test(id));
-      let teacher = String(template.teacher || '').trim();
+      let teacher = projectedText('teacher');
       if (!teacher && teacherCandidates.length) {
         const people = await scan('people');
         const profile = people.find((person) =>
@@ -416,15 +420,13 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
             '',
         ).trim();
       }
+      const location = projectedText('location');
+      const venueId = firstText(...projections.map((row) => row.venueId), master.defaultVenueId);
       const mode =
-        String(template.mode || '').trim() ||
-        (String(template.location || '')
-          .trim()
-          .toLowerCase() === 'online'
-          ? 'Online'
-          : template.venueId || master.defaultVenueId
-            ? 'In person'
-            : '');
+        projectedText('mode') ||
+        (location.toLowerCase() === 'online' ? 'Online' : venueId ? 'In person' : '');
+      const programme = projectedText('programme') || firstText(master.description);
+      const name = projectedText('name') || firstText(master.name);
       const now = new Date().toISOString();
       const records: ScheduleRecord[] = body.sessions.map((entry: any) => {
         if (
@@ -449,15 +451,13 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
           recordType: 'class-session',
           classId: canonicalClassId,
           institution: inst,
-          name: template.name ?? master.name ?? '',
-          programme: template.programme ?? template.description ?? '',
+          name,
+          programme,
           teacher,
           ...(teacherId ? { teacherId } : {}),
           mode,
-          location: template.location || (mode === 'Online' ? 'Online' : ''),
-          ...(template.venueId || master.defaultVenueId
-            ? { venueId: template.venueId || master.defaultVenueId }
-            : {}),
+          location: location || (mode === 'Online' ? 'Online' : ''),
+          ...(venueId ? { venueId } : {}),
           date: entry.date,
           endDate: entry.date,
           startTime: entry.startTime,
