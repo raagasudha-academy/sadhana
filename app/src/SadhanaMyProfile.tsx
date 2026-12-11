@@ -32,14 +32,17 @@ type FamilyStudentGroup = {
 };
 const academyName = (institution: InstitutionId) =>
   institution === 'raaga' ? 'Raagasudha' : 'Śruti Vedam';
+const familyStudentKey = (student: FamilyStudent) => `${student.institution}:${student.id}`;
 function groupFamilyStudents(
   students: FamilyStudent[],
   displayNames: Record<string, string>,
 ): FamilyStudentGroup[] {
-  const uniqueStudents = [...new Map(students.map((student) => [student.id, student])).values()];
+  const uniqueStudents = [
+    ...new Map(students.map((student) => [familyStudentKey(student), student])).values(),
+  ];
   const byName = new Map<string, FamilyStudent[]>();
   for (const student of uniqueStudents) {
-    const displayName = displayNames[student.id]?.trim() || student.name;
+    const displayName = displayNames[familyStudentKey(student)]?.trim() || student.name;
     const normalizedName = displayName
       .trim()
       .normalize('NFKC')
@@ -56,11 +59,14 @@ function groupFamilyStudents(
       new Set(group.map((student) => student.institution)).size === group.length;
     if (firstStudent && group.length > 1 && hasOneStudentPerAcademy) {
       return [
-        { name: displayNames[firstStudent.id]?.trim() || firstStudent.name, students: group },
+        {
+          name: displayNames[familyStudentKey(firstStudent)]?.trim() || firstStudent.name,
+          students: group,
+        },
       ];
     }
     return group.map((student) => ({
-      name: displayNames[student.id]?.trim() || student.name,
+      name: displayNames[familyStudentKey(student)]?.trim() || student.name,
       students: [student],
     }));
   });
@@ -274,7 +280,7 @@ function FamilyStudentGroupProfile({
       </div>
       <ul className="sadhana-family-academy-rolls" aria-label="Academy roll numbers">
         {group.students.map((student) => (
-          <li key={student.id}>
+          <li key={familyStudentKey(student)}>
             <span>{academyName(student.institution)}</span>
             {student.rollNumber && <strong>{student.rollNumber}</strong>}
           </li>
@@ -282,7 +288,7 @@ function FamilyStudentGroupProfile({
       </ul>
       <div className="sadhana-family-academy-editors">
         {group.students.map((student) => (
-          <details key={student.id}>
+          <details key={familyStudentKey(student)}>
             <summary>
               Edit {academyName(student.institution)} profile
               {student.rollNumber ? ` · ${student.rollNumber}` : ''}
@@ -317,7 +323,7 @@ export default function SadhanaMyProfile({
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState('');
-  const familyStudentKey = familyStudents
+  const familyStudentsKey = familyStudents
     .map((student) => `${student.institution}:${student.id}:${student.name}`)
     .join('|');
   useEffect(() => {
@@ -326,9 +332,12 @@ export default function SadhanaMyProfile({
       familyStudents.map(async (student) => {
         try {
           const extras = await cloud.api.learnerExtras(student.institution, student.id);
-          return [student.id, extras.profile.preferredName?.trim() || extras.student.name] as const;
+          return [
+            familyStudentKey(student),
+            extras.profile.preferredName?.trim() || extras.student.name,
+          ] as const;
         } catch {
-          return [student.id, student.name] as const;
+          return [familyStudentKey(student), student.name] as const;
         }
       }),
     ).then((entries) => {
@@ -337,7 +346,7 @@ export default function SadhanaMyProfile({
     return () => {
       active = false;
     };
-  }, [cloud.api, familyStudentKey]);
+  }, [cloud.api, familyStudentsKey]);
   useEffect(() => {
     let active = true;
     cloud.api
@@ -613,7 +622,7 @@ export default function SadhanaMyProfile({
           <div className="sadhana-family-profile-grid">
             {groupFamilyStudents(familyStudents, familyDisplayNames).map((group) => (
               <FamilyStudentGroupProfile
-                key={group.students.map((student) => student.id).join(':')}
+                key={group.students.map(familyStudentKey).join(':')}
                 cloud={cloud}
                 group={group}
               />
