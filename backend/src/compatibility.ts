@@ -8,6 +8,7 @@ import { projectSeriesRecord } from './scheduleSeries.ts';
 import type { SeriesRule } from './scheduleSeries.ts';
 import type { ScheduleInstitution, ScheduleRecord } from './scheduleModel.ts';
 import { inferWeeklyRecurrence } from './weeklyRecurrenceInference.ts';
+import { classTimeZone, classTimeZoneForName, indiaClassTimeDefaults } from './classTimeZones.ts';
 
 export type CompatibleEntity = 'classes' | 'sessions' | 'events' | 'venues' | 'people';
 export type CompatibleItem = {
@@ -105,6 +106,8 @@ export function assembleSchedule(
       return {
         record: {
           ...record,
+          ...indiaClassTimeDefaults(record.name),
+          timezone: classTimeZone(record),
           ...((existingRecurrence ?? inferredRecurrence)
             ? { recurrence: existingRecurrence ?? inferredRecurrence }
             : {}),
@@ -116,7 +119,10 @@ export function assembleSchedule(
     records: regular.map(({ item, record }) => {
       if (record.recordType === 'class') {
         const master = classMasters.find(({ ids }) => ids.has(record.id));
-        return projectSeriesRecord(master?.record ?? record, rules);
+        return projectSeriesRecord(
+          master?.record ?? { ...record, timezone: classTimeZone(record) },
+          rules,
+        );
       }
       if (record.recordType !== 'class-session') return projectSeriesRecord(record, rules);
       const master = classMasters.find(({ ids }) =>
@@ -127,9 +133,20 @@ export function assembleSchedule(
       const occurrenceRecurrence = master
         ? projectSeriesRecord(master.record, rules, record.date).recurrence
         : undefined;
+      const indiaDefaults = master ? indiaClassTimeDefaults(master.record.name) : undefined;
+      const overrides = new Set(record.sessionOverrideFields || []);
       return projectSeriesRecord(
         {
           ...record,
+          ...(indiaDefaults
+            ? {
+                ...(!overrides.has('startTime') ? { startTime: indiaDefaults.startTime } : {}),
+                ...(!overrides.has('endTime') ? { endTime: indiaDefaults.endTime } : {}),
+              }
+            : {}),
+          timezone: master
+            ? classTimeZone(master.record)
+            : classTimeZoneForName(record.name),
           ...(master ? { classId: master.record.id } : {}),
           ...(occurrenceRecurrence ? { seriesRecurrence: occurrenceRecurrence } : {}),
         },

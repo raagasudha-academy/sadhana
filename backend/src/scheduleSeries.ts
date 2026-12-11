@@ -5,11 +5,13 @@
 import { httpError, isoDate } from './model.ts';
 import { validateScheduleRecord } from './scheduleModel.ts';
 import type { ScheduleInstitution, ScheduleRecord } from './scheduleModel.ts';
+import { classTimeZone, classTimeZoneForName } from './classTimeZones.ts';
 export const SERIES_FIELDS = [
   'teacher',
   'teacherId',
   'startTime',
   'endTime',
+  'timezone',
   'name',
   'programme',
   'mode',
@@ -87,6 +89,14 @@ export function parseSeriesChange(
   if ('name' in changes && !changes.name) throw httpError(400, 'Class name cannot be blank.');
   if ('programme' in changes && !changes.programme)
     throw httpError(400, 'Programme cannot be blank.');
+  if ('timezone' in changes && !['Europe/London', 'Asia/Kolkata'].includes(changes.timezone || ''))
+    throw httpError(400, 'Choose a supported class timezone.');
+  if (
+    'timezone' in changes &&
+    classTimeZoneForName(master.name) === 'Asia/Kolkata' &&
+    changes.timezone !== 'Asia/Kolkata'
+  )
+    throw httpError(400, 'This class uses India time.');
   if ('mode' in changes && !changes.mode) throw httpError(400, 'Delivery cannot be blank.');
   if (
     'status' in changes &&
@@ -184,6 +194,7 @@ export function projectSeriesRecord(
     if (isMaster || !exceptions.has('teacher')) delete applied.teacherId;
   }
   if (!isMaster && exceptions.has('teacher') && !record.teacherId) delete applied.teacherId;
+  applied.timezone = classTimeZone(applied);
   return validateScheduleRecord(applied);
 }
 /** Validate at every transition: beginning and the day after a bounded rule ends.

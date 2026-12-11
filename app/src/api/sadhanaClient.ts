@@ -29,7 +29,7 @@ export interface ScheduleRecord {
   classId?: string;
   sessionOverrideFields?: string[];
   teacherResponse?: 'attending';
-  timezone: 'Europe/London';
+  timezone: 'Europe/London' | 'Asia/Kolkata';
   version?: number;
   affectsClasses?: boolean;
   lifecycleStatus?: 'active' | 'paused' | 'archived';

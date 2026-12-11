@@ -39,6 +39,7 @@ import { PracticeReminderSettings } from './PracticeReminderSettings';
 import { CommsPage } from './AppRecords';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { SwaraMitraAudience } from './SwaraMitraAudience';
+import { classTimeZone, classTimeZoneLabel, ukCalendarTime } from '../classTimeZones';
 
 const masterNoticeLabels: Record<string, string> = {
   name: 'Class name',
@@ -49,6 +50,7 @@ const masterNoticeLabels: Record<string, string> = {
   startTime: 'Start time',
   endTime: 'End time',
   weekday: 'Weekday',
+  timezone: 'Time zone',
 };
 
 const masterFieldLabels: Record<string, string> = {
@@ -60,6 +62,7 @@ const masterFieldLabels: Record<string, string> = {
   startTime: 'Start time',
   endTime: 'End time',
   weekday: 'Weekly class day',
+  timezone: 'Class time zone',
 };
 const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
@@ -499,7 +502,15 @@ export function Timetable({
                 candidate.date ?? candidate.legacyPayload?.date ?? candidate.calendarRecord?.date,
             ),
         );
-    return dates.map((day) => ({
+    const timeZone = classTimeZone(record);
+    return dates.map((day) => {
+      const calendarStart = record.allDay
+        ? { dateISO: day, time: '00:00' }
+        : ukCalendarTime(day, record.startTime, timeZone);
+      const calendarEnd = record.allDay
+        ? { dateISO: day, time: '00:00' }
+        : ukCalendarTime(day, record.endTime, timeZone);
+      return ({
       venueId: record.venueId,
       venueAddress: linkedVenue?.address || record.location || '',
       id: record.id + '-' + day,
@@ -512,10 +523,12 @@ export function Timetable({
       name: record.name,
       programme: record.programme,
       institution: record.institution,
-      dateISO: day,
-      date: new Date(`${day}T12:00:00Z`),
-      time: record.allDay ? '00:00' : record.startTime,
-      endTime: record.endTime,
+      dateISO: calendarStart.dateISO,
+      date: new Date(`${calendarStart.dateISO}T12:00:00Z`),
+      time: calendarStart.time,
+      endTime: calendarEnd.time,
+      classTimeZone: timeZone,
+      classTimeZoneLabel: classTimeZoneLabel(timeZone, day),
       duration: record.allDay
         ? 0
         : Number(record.endTime?.slice(0, 2)) * 60 +
@@ -536,7 +549,8 @@ export function Timetable({
       sadhana: true,
       original: record,
       attentionItems,
-    }));
+      });
+    });
   };
   const openCalendarItem = (s: any) =>
     s.original?.managedEvent ? setEventOpen({ record: s.original }) : onSession(s);
@@ -622,6 +636,7 @@ export function Timetable({
         ? editableMaster.location
         : '',
     );
+    const indiaTimeClass = classTimeZone(editableMaster) === 'Asia/Kolkata';
     setMasterForm({
       name: editableMaster.name,
       teacher: editableMaster.teacher,
@@ -630,8 +645,9 @@ export function Timetable({
       mode: editableMaster.mode,
       location:
         editableMaster.mode?.toLocaleLowerCase() === 'online' ? 'Online' : editableMaster.location,
-      startTime: editableMaster.startTime,
-      endTime: editableMaster.endTime,
+      startTime: indiaTimeClass ? '16:00' : editableMaster.startTime,
+      endTime: indiaTimeClass ? '17:00' : editableMaster.endTime,
+      timezone: indiaTimeClass ? 'Asia/Kolkata' : 'Europe/London',
       weekday: editableMaster.weekday,
     });
     setSeriesFrom(
@@ -711,6 +727,11 @@ export function Timetable({
         Object.entries(masterForm).filter(([k, v]) => k !== 'teacherId' && v !== master[k]),
       );
       const seriesChanges = { ...changed };
+      if (classTimeZone(master) === 'Asia/Kolkata') {
+        seriesChanges.timezone = 'Asia/Kolkata';
+        seriesChanges.startTime = masterForm.startTime;
+        seriesChanges.endTime = masterForm.endTime;
+      }
       if (Object.keys(seriesChanges).length) {
         if (seriesChanges.teacher) {
           if (!registry || registry.displayName !== masterForm.teacher)
@@ -1285,7 +1306,8 @@ export function Timetable({
                     </span>
                     <strong>{c.name}</strong>
                     <small>
-                      {displayTime(c.startTime)} – {displayTime(c.endTime)}
+                      {displayTime(c.startTime)} – {displayTime(c.endTime)} ·{' '}
+                      {classTimeZoneLabel(classTimeZone(c))}
                     </small>
                     <span className="class-tile-meta">
                       {c.teacher || 'Teacher unassigned'} · {c.mode}
@@ -1362,7 +1384,10 @@ export function Timetable({
             <div className="reg-modal-head">
               <div>
                 <h2>{editingMaster ? 'Edit master class' : 'Class details'}</h2>
-                <p>{master.name}</p>
+                <p>
+                  {master.name}{' '}
+                  <Pill>{classTimeZoneLabel(classTimeZone(master))}</Pill>
+                </p>
               </div>
               <button className="reg-icon-btn" onClick={() => setMaster(null)} aria-label="Close">
                 <X size={18} />
@@ -1493,7 +1518,11 @@ export function Timetable({
                   ] as const
                 ).map((k) => (
                   <label key={k} className="sadhana-edit-field">
-                    <span>{masterFieldLabels[k] || k}</span>
+                    <span>
+                      {k === 'startTime' || k === 'endTime'
+                        ? `${masterFieldLabels[k]} (${classTimeZoneLabel(classTimeZone(master))})`
+                        : masterFieldLabels[k] || k}
+                    </span>
                     {k === 'teacher' && !isTeacher && editingMaster ? (
                       <select
                         aria-label="Assigned registered teacher"

@@ -6,6 +6,7 @@ import { httpError, permittedInstitutions, demandViewInstitution } from './model
 import type { Claims, InstitutionId } from './model.ts';
 import { myTeacherIdentity } from './teacherDirectory.ts';
 import { schedulePK, scheduleSK } from './scheduleModel.ts';
+import { classTimeZone } from './classTimeZones.ts';
 const db = makeRoutedClient();
 const table = () => {
   if (!process.env.SADHANA_TABLE_NAME) throw Error('Missing DynamoDB table');
@@ -129,7 +130,10 @@ export async function createAdditionalSessions(
     ...row,
     endDate: row.date,
     allDay: false,
-    timezone: 'Europe/London',
+    timezone: classTimeZone({
+      name: String(master.name || ''),
+      timezone: master.timezone || 'Europe/London',
+    }),
     status: 'confirmed',
     additionalSession: true,
     version: 1,

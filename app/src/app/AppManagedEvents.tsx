@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, ChevronDown, X } from 'lucide-react';
 import { institutions } from '../institutions';
 import { ukToday } from './appShared';
+import { classTimeZoneForName } from '../classTimeZones';
 
 function nextAdditionalSessionDate(master: any, schedule: any[]) {
   const classIds = new Set([master.id, master.classId].filter(Boolean).map(String));
@@ -146,6 +147,10 @@ export function ManagedEvents({
       (calendarTeacherIdentity?.linked && r.teacherId === calendarTeacherIdentity.teacherId),
   );
   const selectedMaster = selectableMasters.find((r: any) => r.id === additionalClassId);
+  const selectedClassTimeZone = selectedMaster
+    ? classTimeZoneForName(selectedMaster.name)
+    : 'Europe/London';
+  const entryTimeZone = classTimeZoneForName(name);
   const addConsecutiveRows = () =>
     setAdditionalRows((rows) => {
       if (rows.length >= 20) return rows;
@@ -743,6 +748,10 @@ export function ManagedEvents({
               {selectedMaster && (
                 <div className="sadhana-additional-context">
                   <div>
+                    <small>Class time zone</small>
+                    <strong>{selectedClassTimeZone === 'Asia/Kolkata' ? 'IST · India time' : 'UK time'}</strong>
+                  </div>
+                  <div>
                     <small>Programme</small>
                     <strong>{selectedMaster.programme || 'Programme'}</strong>
                   </div>
@@ -811,7 +820,7 @@ export function ManagedEvents({
                             />
                           </label>
                           <label>
-                            Start time
+                            Start time {selectedClassTimeZone === 'Asia/Kolkata' ? '(IST)' : '(UK time)'}
                             <input
                               aria-label={`Additional session ${i + 1} start`}
                               type="time"
@@ -828,7 +837,7 @@ export function ManagedEvents({
                             />
                           </label>
                           <label>
-                            End time
+                            End time {selectedClassTimeZone === 'Asia/Kolkata' ? '(IST)' : '(UK time)'}
                             <input
                               aria-label={`Additional session ${i + 1} end`}
                               type="time"
@@ -943,7 +952,22 @@ export function ManagedEvents({
             <>
               <label className="sadhana-edit-field">
                 <span className="sadhana-required-label">Event / class name</span>
-                <input required value={name} onChange={(e) => setName(e.target.value)} />
+                <input
+                  required
+                  value={name}
+                  onChange={(e) => {
+                    const nextName = e.target.value;
+                    setName(nextName);
+                    if (
+                      classTimeZoneForName(nextName) === 'Asia/Kolkata' &&
+                      startTime === '10:00' &&
+                      endTime === '11:00'
+                    ) {
+                      setStartTime('16:00');
+                      setEndTime('17:00');
+                    }
+                  }}
+                />
               </label>
               <label className="sadhana-edit-field">
                 <span>Programme</span>
@@ -1227,7 +1251,8 @@ export function ManagedEvents({
                         ))}
                       </div>
                       <p style={{ fontSize: 12, color: '#64748b', margin: '9px 0 0' }}>
-                        UK local time · No records are changed during preview
+                        {entryTimeZone === 'Asia/Kolkata' ? 'Class time: IST' : 'Class time: UK local time'}
+                        {' · '}No records are changed during preview
                       </p>
                       {recurringPreview.duplicateNames?.length > 0 && (
                         <p style={{ color: '#a02727', fontSize: 13 }}>
@@ -1246,7 +1271,7 @@ export function ManagedEvents({
               )}
               <div className="sadhana-edit-time-row">
                 <label className="sadhana-edit-field">
-                  <span>Start time</span>
+                  <span>Start time {entryTimeZone === 'Asia/Kolkata' ? '(IST)' : '(UK time)'}</span>
                   <input
                     type="time"
                     required
@@ -1255,7 +1280,7 @@ export function ManagedEvents({
                   />
                 </label>
                 <label className="sadhana-edit-field">
-                  <span>End time</span>
+                  <span>End time {entryTimeZone === 'Asia/Kolkata' ? '(IST)' : '(UK time)'}</span>
                   <input
                     type="time"
                     required

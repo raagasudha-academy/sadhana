@@ -17,6 +17,10 @@ import type { ScheduleRecord } from './scheduleModel.ts';
 import { projectSeriesRecord } from './scheduleSeries.ts';
 import type { SeriesRule } from './scheduleSeries.ts';
 import { utcForWallTime } from './calendarWrite.ts';
+import {
+  classTimeZone,
+  indiaClassTimeDefaults,
+} from './classTimeZones.ts';
 import { makeLearnerActivityNotifications } from './learnerActivityNotifications.ts';
 
 export type DB = { send: (command: any) => Promise<any> };
@@ -261,8 +265,13 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
   }
   const toItem = (record: ScheduleRecord, existing?: Record<string, any>, teacherId?: string) => {
     const now = record.updatedAt!;
-    const start = record.allDay ? undefined : utcForWallTime(record.date!, record.startTime);
-    const end = record.allDay ? undefined : utcForWallTime(record.endDate!, record.endTime);
+    const timeZone = classTimeZone(record);
+    const start = record.allDay
+      ? undefined
+      : utcForWallTime(record.date!, record.startTime, timeZone);
+    const end = record.allDay
+      ? undefined
+      : utcForWallTime(record.endDate!, record.endTime, timeZone);
     const item: Record<string, any> = {
       ...(existing || {}),
       sessionId: record.id,
@@ -274,7 +283,7 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
       localStartTime: record.startTime,
       localEndTime: record.endTime,
       allDay: record.allDay === true,
-      timezone: 'Europe/London',
+      timezone: timeZone,
       status: record.status || 'confirmed',
       teacherPersonIds: existing?.teacherPersonIds ?? (teacherId ? [teacherId] : []),
       version: record.version,
@@ -283,6 +292,7 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
       legacyPayload: {
         ...(existing?.legacyPayload || {}),
         ...record,
+        timezone: timeZone,
         PK: `SCHEDULE#${record.institution}`,
         SK: `RECORD#${record.id}`,
         entityType: 'schedule',
@@ -448,6 +458,13 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
         id: canonicalClassId,
         recordType: 'class',
         institution: inst,
+        timezone: classTimeZone({
+          name: String(master.name || master.legacyPayload?.name || master.calendarRecord?.name || ''),
+          timezone: master.timezone || 'Europe/London',
+        }),
+        ...indiaClassTimeDefaults(
+          String(master.name || master.legacyPayload?.name || master.calendarRecord?.name || ''),
+        ),
       } as ScheduleRecord;
       delete masterRecord.classId;
       delete masterRecord.date;
@@ -575,7 +592,7 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
           startTime: entry.startTime,
           endTime: entry.endTime,
           allDay: false,
-          timezone: 'Europe/London',
+          timezone: masterRecord.timezone,
           status: 'confirmed',
           version: 1,
           createdAt: now,
@@ -663,6 +680,9 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
         throw httpError(400, 'Choose an assigned master class.');
       const { master, teacherId, assignedTeacherKey } = await assigned(inst, body.classId, claims);
       const template = master.legacyPayload ?? {};
+      const indiaDefaults = indiaClassTimeDefaults(
+        String(template.name || master.name || ''),
+      );
       const now = new Date().toISOString();
       const record = validateScheduleRecord({
         ...body,
@@ -671,6 +691,8 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
         id: `EVT-${randomUUID()}`,
         institution: inst,
         name: body.name ?? template.name ?? '',
+        startTime: body.startTime ?? indiaDefaults?.startTime ?? template.startTime ?? '',
+        endTime: body.endTime ?? indiaDefaults?.endTime ?? template.endTime ?? '',
         programme: body.programme ?? template.programme ?? '',
         teacher: template.teacher ?? '',
         teacherId,
@@ -678,7 +700,10 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
         location: body.location ?? template.location ?? '',
         allDay: false,
         status: body.status ?? 'confirmed',
-        timezone: 'Europe/London',
+        timezone: classTimeZone({
+          name: String(template.name || master.legacyPayload?.name || master.name || ''),
+          timezone: master.timezone || 'Europe/London',
+        }),
         version: 1,
         createdAt: now,
         updatedAt: now,
@@ -752,8 +777,21 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
       );
       if (body.expectedVersion !== current.version)
         throw httpError(409, 'Session changed. Refresh before editing.');
+      const masterName = String(master.legacyPayload?.name || master.name || '');
+      const indiaDefaults = indiaClassTimeDefaults(masterName);
       const record = {
         ...(current.legacyPayload as ScheduleRecord),
+        ...(indiaDefaults
+          ? {
+              ...(!current.legacyPayload?.sessionOverrideFields?.includes('startTime')
+                ? { startTime: indiaDefaults.startTime }
+                : {}),
+              ...(!current.legacyPayload?.sessionOverrideFields?.includes('endTime')
+                ? { endTime: indiaDefaults.endTime }
+                : {}),
+            }
+          : {}),
+        timezone: classTimeZone({ name: masterName, timezone: master.timezone || 'Europe/London' }),
         classId: String(master.classId),
       };
       const updated = scheduleChanges(record, body);
@@ -844,12 +882,32 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
       );
       if (body.expectedVersion !== current.version)
         throw httpError(409, 'Session changed. Refresh before responding.');
+      const masterName = String(master.legacyPayload?.name || master.name || '');
+      const indiaDefaults = indiaClassTimeDefaults(masterName);
       const record = {
         ...(current.legacyPayload as ScheduleRecord),
+        ...(indiaDefaults
+          ? {
+              ...(!current.legacyPayload?.sessionOverrideFields?.includes('startTime')
+                ? { startTime: indiaDefaults.startTime }
+                : {}),
+              ...(!current.legacyPayload?.sessionOverrideFields?.includes('endTime')
+                ? { endTime: indiaDefaults.endTime }
+                : {}),
+            }
+          : {}),
+        timezone: classTimeZone({ name: masterName, timezone: master.timezone || 'Europe/London' }),
         classId: String(master.classId),
       };
       if (current.status === 'cancelled') throw httpError(409, 'This class session was cancelled.');
-      if (Date.parse(utcForWallTime(record.date!, record.startTime)) <= Date.now())
+      if (
+        Date.parse(
+          utcForWallTime(record.date!, record.startTime, classTimeZone({
+            name: String(master.legacyPayload?.name || master.name || record.name || ''),
+            timezone: master.timezone || record.timezone || 'Europe/London',
+          })),
+        ) <= Date.now()
+      )
         throw httpError(409, 'Teacher confirmation is only available before the class starts.');
       const now = new Date().toISOString();
       const next = {

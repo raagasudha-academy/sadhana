@@ -16,6 +16,14 @@ import type { DB } from './finalScheduleSessionAdmin.ts';
 import { finalSwaraMitraPreferences } from './finalSwaraMitraPreferences.ts';
 import { swaraMitraOutbox } from './swaramitraOutbox.ts';
 import { projectSeriesRecord } from './scheduleSeries.ts';
+import {
+  classTimeZone,
+  classTimeZoneForName,
+  classTimeZoneLabel,
+  classWallTimeToUtc,
+  indiaClassTimeDefaults,
+  type ClassTimeZone,
+} from './classTimeZones.ts';
 
 const TIME_ZONE = 'Europe/London';
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -25,7 +33,7 @@ const validTime = (value: unknown): value is string =>
 const LEGACY_DEFAULT_ATTENDANCE_MESSAGE =
   'A reminder for your {className} class. Please check Sadhana for the latest details.';
 const DEFAULT_ATTENDANCE_MESSAGE =
-  '⏰ *{academy} · {className}*\nYour class is {reminderLead}.\n*{date} · {timeRange} UK time*\nLocation: {location}\nSee you there!';
+  '⏰ *{academy} · {className}*\nYour class is {reminderLead}.\n*{date} · {timeRange} {timeZone}*\nLocation: {location}\nSee you there!';
 
 const attendanceMessage = (value: unknown) =>
   typeof value !== 'string' || !value.trim() || value.trim() === LEGACY_DEFAULT_ATTENDANCE_MESSAGE
@@ -55,23 +63,29 @@ function renderAttendanceMessage(
   leadHours: number,
 ) {
   const location = typeof session.location === 'string' ? session.location.trim() : '';
-  const configuredTemplate = attendanceMessage(template);
+  const timeZone = classTimeZone(session);
+  const rawTemplate = attendanceMessage(template);
+  const configuredTemplate =
+    timeZone === 'Asia/Kolkata'
+      ? rawTemplate.replace(/4(?:[.:]00)?\s*pm\s*IST/gi, '{timeRange} IST')
+      : rawTemplate;
   const hasDate = configuredTemplate.includes('{date}');
   const hasTime =
     configuredTemplate.includes('{timeRange}') || configuredTemplate.includes('{time}');
   const replacements: Record<string, string> = {
     className: String(session.name || 'class'),
-    date: formatDate(session.date),
+    date: formatDate(session.date, timeZone),
     time: session.startTime,
     endTime: session.endTime || '',
     timeRange: formatTimeRange(session.startTime, session.endTime),
+    timeZone: classTimeZoneLabel(timeZone, session.date),
     location,
     academy: institution === 'sruti' ? 'Śruti' : 'Raaga Sudha',
     reminderLead: leadHours === 24 ? 'tomorrow' : `in ${leadHours} hours`,
   };
   const body = configuredTemplate
     .replace(
-      /\{(className|date|time|endTime|timeRange|location|academy|reminderLead)\}/g,
+      /\{(className|date|time|endTime|timeRange|timeZone|location|academy|reminderLead)\}/g,
       (_match, key: string) => replacements[key] || '',
     )
     .split('\n')
@@ -79,8 +93,9 @@ function renderAttendanceMessage(
     .join('\n')
     .trim();
   const details = [
-    !hasDate || !hasTime
-      ? `${formatDate(session.date)} · ${formatTimeRange(session.startTime, session.endTime)} UK time`
+    !hasDate ? formatDate(session.date, timeZone) : '',
+    !hasTime
+      ? `Class time: ${formatTimeRange(session.startTime, session.endTime)} ${classTimeZoneLabel(timeZone, session.date)}`
       : '',
     location && !configuredTemplate.includes('{location}') ? `Location: ${location}` : '',
     !configuredTemplate.includes('{reminderLead}') ? `This class is in ${leadHours} hours.` : '',
@@ -108,28 +123,9 @@ function localParts(date: Date) {
   };
 }
 
-function offsetAt(instant: number) {
-  const local = localParts(new Date(instant));
-  return Date.UTC(local.year, local.month - 1, local.day, local.hour, local.minute) - instant;
-}
-
-function londonDate(date: Date) {
-  const { year, month, day } = localParts(date);
-  return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
-}
-
-function londonWallTime(date: string, time: string) {
-  const [year, month, day] = date.split('-').map(Number);
-  const [hour, minute] = time.split(':').map(Number);
-  const wallTime = Date.UTC(year, month - 1, day, hour, minute);
-  let instant = wallTime - offsetAt(wallTime);
-  instant = wallTime - offsetAt(instant);
-  return instant;
-}
-
-function formatDate(date: string) {
+function formatDate(date: string, timeZone: ClassTimeZone = 'Europe/London') {
   return new Intl.DateTimeFormat('en-GB', {
-    timeZone: TIME_ZONE,
+    timeZone,
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -568,7 +564,22 @@ async function attendanceOccurrences(db: DB, institution: InstitutionId, now: Da
   const explicit = new Map(
     sessions
       .filter((row) => row.classId && row.date)
-      .map((row) => [`${row.classId}#${row.date}`, projectSeriesRecord(row, rules, row.date)]),
+      .map((row) => {
+        const master = masters.find((item) => item.id === row.classId);
+        const defaults = master ? indiaClassTimeDefaults(master.name) : undefined;
+        const overrides = new Set(row.sessionOverrideFields || []);
+        const base = {
+          ...row,
+          timezone: master ? classTimeZone(master) : classTimeZoneForName(row.name),
+          ...(defaults
+            ? {
+                ...(!overrides.has('startTime') ? { startTime: defaults.startTime } : {}),
+                ...(!overrides.has('endTime') ? { endTime: defaults.endTime } : {}),
+              }
+            : {}),
+        };
+        return [`${row.classId}#${row.date}`, projectSeriesRecord(base, rules, row.date)];
+      }),
   );
   const candidates = [...explicit.values()];
   const current = localParts(now);
@@ -578,7 +589,15 @@ async function attendanceOccurrences(db: DB, institution: InstitutionId, now: Da
     for (let offset = 0; offset <= 8; offset++) {
       const date = new Date(localToday.getTime() + offset * DAY_MS).toISOString().slice(0, 10);
       if (explicit.has(`${master.id}#${date}`)) continue;
-      const effective = projectSeriesRecord(master, rules, date);
+      const effective = projectSeriesRecord(
+        {
+          ...master,
+          ...indiaClassTimeDefaults(master.name),
+          timezone: classTimeZone(master),
+        },
+        rules,
+        date,
+      );
       const weekdays = effective.recurrence?.weekdays;
       if (
         effective.status === 'cancelled' ||
@@ -659,7 +678,8 @@ async function runAttendanceReminders(db: DB, dependencies: any, now: Date) {
     const sessions = await attendanceOccurrences(db, institution, now);
     for (const session of sessions) {
       const classId = session.classId || session.id;
-      const startsAt = londonWallTime(session.date, session.startTime);
+      const timeZone = classTimeZone(session);
+      const startsAt = classWallTimeToUtc(session.date, session.startTime, timeZone);
       const setting = settingsByKey.get(`${institution}#${classId}`);
       const attendanceLeadHours = Number(setting?.attendanceLeadHours) || 24;
       const reminderAt = startsAt - attendanceLeadHours * 60 * 60_000;
@@ -670,11 +690,12 @@ async function runAttendanceReminders(db: DB, dependencies: any, now: Date) {
       const studentIds = await activeStudentIds(db, institution, classId, session.date);
       if (!studentIds.length) continue;
       const className = session.name || setting?.className || 'your class';
-      const startLabel = session.startTime;
+      const startLabel = formatTimeRange(session.startTime, session.endTime);
+      const zoneLabel = classTimeZoneLabel(timeZone, session.date);
       const leadLabel = attendanceLeadHours === 24 ? '24 hours' : `${attendanceLeadHours} hours`;
       const location = typeof session.location === 'string' ? session.location.trim() : '';
       const locationLabel = location ? ` Location: ${location}.` : '';
-      const message = `A reminder that ${className} is in ${leadLabel} (${formatDate(session.date)} at ${startLabel} UK time).${locationLabel} Please check Sadhana for the latest details.`;
+      const message = `A reminder that ${className} is in ${leadLabel} (${formatDate(session.date, timeZone)} at ${startLabel} ${zoneLabel}).${locationLabel} Please check Sadhana for the latest details.`;
       const whatsappMessage = `${renderAttendanceMessage(
         setting?.attendanceMessage || DEFAULT_ATTENDANCE_MESSAGE,
         { ...session, name: className },
