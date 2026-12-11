@@ -32,11 +32,15 @@ type FamilyStudentGroup = {
 };
 const academyName = (institution: InstitutionId) =>
   institution === 'raaga' ? 'Raagasudha' : 'Śruti Vedam';
-function groupFamilyStudents(students: FamilyStudent[]): FamilyStudentGroup[] {
+function groupFamilyStudents(
+  students: FamilyStudent[],
+  displayNames: Record<string, string>,
+): FamilyStudentGroup[] {
   const uniqueStudents = [...new Map(students.map((student) => [student.id, student])).values()];
   const byName = new Map<string, FamilyStudent[]>();
   for (const student of uniqueStudents) {
-    const normalizedName = student.name
+    const displayName = displayNames[student.id]?.trim() || student.name;
+    const normalizedName = displayName
       .trim()
       .normalize('NFKC')
       .replace(/\s+/g, ' ')
@@ -51,9 +55,12 @@ function groupFamilyStudents(students: FamilyStudent[]): FamilyStudentGroup[] {
     const hasOneStudentPerAcademy =
       new Set(group.map((student) => student.institution)).size === group.length;
     if (firstStudent && group.length > 1 && hasOneStudentPerAcademy) {
-      return [{ name: firstStudent.name, students: group }];
+      return [{ name: displayNames[firstStudent.id]?.trim() || firstStudent.name, students: group }];
     }
-    return group.map((student) => ({ name: student.name, students: [student] }));
+    return group.map((student) => ({
+      name: displayNames[student.id]?.trim() || student.name,
+      students: [student],
+    }));
   });
 }
 const EMPTY: Profile = {
@@ -299,6 +306,7 @@ export default function SadhanaMyProfile({
   phoneVerificationOnly?: boolean;
 }) {
   const [profile, setProfile] = useState<Profile>(EMPTY);
+  const [familyDisplayNames, setFamilyDisplayNames] = useState<Record<string, string>>({});
   const [photoUrl, setPhotoUrl] = useState('');
   const [form, setForm] = useState({ name: '', givenName: '', familyName: '' });
   const [pendingPhone, setPendingPhone] = useState('');
@@ -307,6 +315,27 @@ export default function SadhanaMyProfile({
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState('');
+  const familyStudentKey = familyStudents
+    .map((student) => `${student.institution}:${student.id}:${student.name}`)
+    .join('|');
+  useEffect(() => {
+    let active = true;
+    Promise.all(
+      familyStudents.map(async (student) => {
+        try {
+          const extras = await cloud.api.learnerExtras(student.institution, student.id);
+          return [student.id, extras.profile.preferredName?.trim() || extras.student.name] as const;
+        } catch {
+          return [student.id, student.name] as const;
+        }
+      }),
+    ).then((entries) => {
+      if (active) setFamilyDisplayNames(Object.fromEntries(entries));
+    });
+    return () => {
+      active = false;
+    };
+  }, [cloud.api, familyStudentKey]);
   useEffect(() => {
     let active = true;
     cloud.api
@@ -580,7 +609,7 @@ export default function SadhanaMyProfile({
             <p>Update each child’s portal name and profile picture.</p>
           </div>
           <div className="sadhana-family-profile-grid">
-            {groupFamilyStudents(familyStudents).map((group) => (
+            {groupFamilyStudents(familyStudents, familyDisplayNames).map((group) => (
               <FamilyStudentGroupProfile
                 key={group.students.map((student) => student.id).join(':')}
                 cloud={cloud}
