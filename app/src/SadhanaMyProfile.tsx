@@ -26,6 +26,36 @@ type FamilyStudent = {
   institution: InstitutionId;
   kind: string;
 };
+type FamilyStudentGroup = {
+  name: string;
+  students: FamilyStudent[];
+};
+const academyName = (institution: InstitutionId) =>
+  institution === 'raaga' ? 'Raagasudha' : 'Śruti Vedam';
+function groupFamilyStudents(students: FamilyStudent[]): FamilyStudentGroup[] {
+  const uniqueStudents = [...new Map(students.map((student) => [student.id, student])).values()];
+  const byName = new Map<string, FamilyStudent[]>();
+  for (const student of uniqueStudents) {
+    const normalizedName = student.name
+      .trim()
+      .normalize('NFKC')
+      .replace(/\s+/g, ' ')
+      .toLocaleLowerCase('en-GB');
+    const key = normalizedName || `student:${student.institution}:${student.id}`;
+    const group = byName.get(key) || [];
+    group.push(student);
+    byName.set(key, group);
+  }
+  return [...byName.values()].flatMap((group) => {
+    const firstStudent = group[0];
+    const hasOneStudentPerAcademy =
+      new Set(group.map((student) => student.institution)).size === group.length;
+    if (firstStudent && group.length > 1 && hasOneStudentPerAcademy) {
+      return [{ name: firstStudent.name, students: group }];
+    }
+    return group.map((student) => ({ name: student.name, students: [student] }));
+  });
+}
 const EMPTY: Profile = {
   name: '',
   givenName: '',
@@ -39,7 +69,15 @@ const EMPTY: Profile = {
   phoneVerificationRequired: false,
   registeredPhone: '',
 };
-function FamilyStudentProfile({ cloud, child }: { cloud: CloudSession; child: FamilyStudent }) {
+function FamilyStudentProfile({
+  cloud,
+  child,
+  embedded = false,
+}: {
+  cloud: CloudSession;
+  child: FamilyStudent;
+  embedded?: boolean;
+}) {
   const [details, setDetails] = useState<Awaited<
     ReturnType<CloudSession['api']['learnerExtras']>
   > | null>(null);
@@ -131,24 +169,8 @@ function FamilyStudentProfile({ cloud, child }: { cloud: CloudSession; child: Fa
       setBusy(false);
     }
   };
-  return (
-    <section
-      className="sadhana-profile-panel sadhana-family-child-profile"
-      aria-label={`${child.name} profile`}
-    >
-      <div className="sadhana-family-child-heading">
-        <div className="sadhana-family-child-avatar">
-          {photoUrl ? (
-            <img src={photoUrl} alt={`${child.name} profile picture`} />
-          ) : (
-            <span>{(displayName || child.name || 'S').slice(0, 1).toUpperCase()}</span>
-          )}
-        </div>
-        <div>
-          <h3>{displayName || child.name}</h3>
-          <p>{child.rollNumber ? `Student · ${child.rollNumber}` : 'Family student profile'}</p>
-        </div>
-      </div>
+  const content = (
+    <>
       {error && (
         <p className="sadhana-profile-error" role="alert">
           {error}
@@ -192,6 +214,74 @@ function FamilyStudentProfile({ cloud, child }: { cloud: CloudSession; child: Fa
       ) : (
         !error && <p role="status">Loading profile…</p>
       )}
+    </>
+  );
+  if (embedded) return <div className="sadhana-family-child-editor">{content}</div>;
+  return (
+    <section
+      className="sadhana-profile-panel sadhana-family-child-profile"
+      aria-label={`${child.name} profile`}
+    >
+      <div className="sadhana-family-child-heading">
+        <div className="sadhana-family-child-avatar">
+          {photoUrl ? (
+            <img src={photoUrl} alt={`${child.name} profile picture`} />
+          ) : (
+            <span>{(displayName || child.name || 'S').slice(0, 1).toUpperCase()}</span>
+          )}
+        </div>
+        <div>
+          <h3>{displayName || child.name}</h3>
+          <p>{child.rollNumber ? `Student · ${child.rollNumber}` : 'Family student profile'}</p>
+        </div>
+      </div>
+      {content}
+    </section>
+  );
+}
+function FamilyStudentGroupProfile({
+  cloud,
+  group,
+}: {
+  cloud: CloudSession;
+  group: FamilyStudentGroup;
+}) {
+  if (group.students.length === 1) {
+    return <FamilyStudentProfile cloud={cloud} child={group.students[0]} />;
+  }
+  return (
+    <section
+      className="sadhana-profile-panel sadhana-family-child-profile sadhana-family-child-group"
+      aria-label={`${group.name} profile`}
+    >
+      <div className="sadhana-family-child-heading">
+        <div className="sadhana-family-child-avatar">
+          <span>{(group.name || 'S').slice(0, 1).toUpperCase()}</span>
+        </div>
+        <div>
+          <h3>{group.name}</h3>
+          <p>Student profile · {group.students.length} academies</p>
+        </div>
+      </div>
+      <ul className="sadhana-family-academy-rolls" aria-label="Academy roll numbers">
+        {group.students.map((student) => (
+          <li key={student.id}>
+            <span>{academyName(student.institution)}</span>
+            {student.rollNumber && <strong>{student.rollNumber}</strong>}
+          </li>
+        ))}
+      </ul>
+      <div className="sadhana-family-academy-editors">
+        {group.students.map((student) => (
+          <details key={student.id}>
+            <summary>
+              Edit {academyName(student.institution)} profile
+              {student.rollNumber ? ` · ${student.rollNumber}` : ''}
+            </summary>
+            <FamilyStudentProfile cloud={cloud} child={student} embedded />
+          </details>
+        ))}
+      </div>
     </section>
   );
 }
@@ -490,11 +580,13 @@ export default function SadhanaMyProfile({
             <p>Update each child’s portal name and profile picture.</p>
           </div>
           <div className="sadhana-family-profile-grid">
-            {[...new Map(familyStudents.map((child) => [child.id, child])).values()].map(
-              (child) => (
-                <FamilyStudentProfile key={child.id} cloud={cloud} child={child} />
-              ),
-            )}
+            {groupFamilyStudents(familyStudents).map((group) => (
+              <FamilyStudentGroupProfile
+                key={group.students.map((student) => student.id).join(':')}
+                cloud={cloud}
+                group={group}
+              />
+            ))}
           </div>
         </section>
       )}

@@ -288,6 +288,49 @@
 .sadhana-family-child-profile {
   padding: 22px;
 }
+.sadhana-family-academy-rolls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 18px;
+}
+.sadhana-family-academy-rolls li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 11px;
+  border: 1px solid #dce4f2;
+  border-radius: 999px;
+  background: #f5f7fc;
+  color: #40516a;
+  font-size: 13px;
+}
+.sadhana-family-academy-rolls strong {
+  color: #263b63;
+}
+.sadhana-family-academy-editors {
+  display: grid;
+  gap: 10px;
+}
+.sadhana-family-academy-editors details {
+  border: 1px solid #dce4f2;
+  border-radius: 11px;
+  background: #fbfcfe;
+}
+.sadhana-family-academy-editors summary {
+  padding: 12px 14px;
+  color: #344865;
+  font-weight: 650;
+  cursor: pointer;
+}
+.sadhana-family-child-editor {
+  padding: 4px 14px 14px;
+}
+.sadhana-family-child-editor .sadhana-family-child-form label:last-of-type {
+  margin-bottom: 12px;
+}
 .sadhana-family-child-heading {
   display: flex;
   align-items: center;
