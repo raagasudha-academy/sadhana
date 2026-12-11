@@ -2,6 +2,7 @@ import { pageForView, savedPage } from './app/pageMemory';
 import './sharedShell.css';
 import './roleWorkspace.css';
 import './workspaceVisualConsistency.css';
+import './phoneVerificationGate.css';
 import { learnerPageMap } from './app/learnerNavigation';
 import './learnerContent.css';
 import './sessionFooter.css';
@@ -93,6 +94,12 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
   const [ownPhotoUrl, setOwnPhotoUrl] = useState(
     cloud?.staff.photoUrl || teacherPortraitFallbackUrl(cloud?.staff.displayName || ''),
   );
+  const [phoneSyncPrompt, setPhoneSyncPrompt] = useState(false);
+  const [phoneGateRetry, setPhoneGateRetry] = useState(0);
+  const [phoneGate, setPhoneGate] = useState<{
+    subject: string;
+    status: 'checking' | 'required' | 'error' | 'clear';
+  }>({ subject: '', status: 'checking' });
   // Signed photo URLs are temporary; refresh the account's OWN portrait at bootstrap.
   // Never derive this avatar from the selected learner/child record.
   useEffect(() => {
@@ -103,15 +110,33 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     void cloud.api
       .getMyProfile()
       .then((profile) => {
-        if (active) setOwnPhotoUrl(profile.photoUrl || fallbackPhoto);
+        if (active) {
+          setOwnPhotoUrl(profile.photoUrl || fallbackPhoto);
+          const requiresPhoneSetup =
+            (profile.hasGuardianProfile || cloud.staff.role === 'learner') &&
+            (profile.phoneVerificationRequired || profile.phoneSyncRequired);
+          setPhoneSyncPrompt(requiresPhoneSetup);
+          setPhoneGate({
+            subject: cloud.staff.subject,
+            status: requiresPhoneSetup ? 'required' : 'clear',
+          });
+        }
       })
       .catch(() => {
-        /* The existing avatar remains usable if profile read-back fails. */
+        if (active) {
+          setPhoneGate({ subject: cloud.staff.subject, status: 'error' });
+        }
       });
     return () => {
       active = false;
     };
-  }, [cloud?.api, cloud?.staff.displayName, cloud?.staff.subject]);
+  }, [
+    cloud?.api,
+    cloud?.staff.displayName,
+    cloud?.staff.role,
+    cloud?.staff.subject,
+    phoneGateRetry,
+  ]);
   const [syncing, setSyncing] = useState(false);
   const [syncMessage, setSyncMessage] = useState('');
   const [syncError, setSyncError] = useState('');
@@ -950,6 +975,74 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     }
     setDeletePrompt(null);
   };
+  const phoneGateStatus = !cloud
+    ? 'clear'
+    : phoneGate.subject === cloud.staff.subject
+      ? phoneGate.status
+      : 'checking';
+  if (cloud && phoneGateStatus !== 'clear') {
+    return (
+      <main className="phone-verification-gate" aria-live="polite">
+        <section className="phone-verification-gate-content">
+          <div className="phone-verification-gate-brand">
+            <AcademyBrandIcon />
+            <span>Sadhana</span>
+          </div>
+          {phoneGateStatus === 'checking' ? (
+            <div role="status">
+              <h1>Checking your account</h1>
+              <p>One moment while we check your phone verification.</p>
+            </div>
+          ) : phoneGateStatus === 'error' ? (
+            <div>
+              <h1>We couldn’t check your phone details</h1>
+              <p>Please retry before continuing to Sadhana.</p>
+              <div className="phone-verification-gate-actions">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPhoneGate({ subject: cloud.staff.subject, status: 'checking' });
+                    setPhoneGateRetry((n) => n + 1);
+                  }}
+                >
+                  Try again
+                </button>
+                <button type="button" className="secondary" onClick={() => void cloud.signOut()}>
+                  Sign out
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <header>
+                <h1>Verify your phone number to continue</h1>
+                <p>
+                  Enter a mobile number and confirm the SMS code. This is required for existing
+                  parent accounts too. You can use Sadhana after verification is complete.
+                </p>
+              </header>
+              <Suspense fallback={<p role="status">Loading phone verification…</p>}>
+                <SadhanaMyProfile
+                  key={phoneGateRetry}
+                  cloud={cloud}
+                  phoneVerificationOnly
+                  onPhoneSyncResolved={() => {
+                    setPhoneSyncPrompt(false);
+                    setPhoneGate({ subject: cloud.staff.subject, status: 'clear' });
+                  }}
+                />
+              </Suspense>
+              <div className="phone-verification-gate-actions">
+                <button type="button" className="secondary" onClick={() => void cloud.signOut()}>
+                  Sign out
+                </button>
+              </div>
+            </>
+          )}
+        </section>
+      </main>
+    );
+  }
   // Derive the visible selection from the currently verified academy choices.
   // This prevents one frame of another academy's student being passed to StudentHome.
   const workspaceName =
@@ -1485,6 +1578,16 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
             </button>
           </div>
         )}
+        {cloud && phoneSyncPrompt && (
+          <div className="sync-notice phone-sync-prompt" role="status">
+            <span>
+              Please verify your phone number to keep your Sadhana contact details up to date.
+            </span>
+            <button type="button" onClick={() => goPage(studentMode ? 'My profile' : 'My Profile')}>
+              Verify phone
+            </button>
+          </div>
+        )}
         <main className="content">
           {!studentMode && !teacherMode && person.admin && adminTabPages && (
             <nav className="admin-page-tabs" role="tablist" aria-label={activeNavPage}>
@@ -1514,6 +1617,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                 <SadhanaMyProfile
                   cloud={cloud}
                   onPhotoChange={setOwnPhotoUrl}
+                  onPhoneSyncResolved={() => setPhoneSyncPrompt(false)}
                   familyStudents={familyChoices.filter((c) => c.kind === 'guardian')}
                 />
               ) : studentMode && cloud ? (
@@ -1606,7 +1710,11 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                       onSelect={chooseAcademyForPage}
                     />
                   ) : activePage === 'My Profile' && cloud ? (
-                    <SadhanaMyProfile cloud={cloud} onPhotoChange={setOwnPhotoUrl} />
+                    <SadhanaMyProfile
+                      cloud={cloud}
+                      onPhotoChange={setOwnPhotoUrl}
+                      onPhoneSyncResolved={() => setPhoneSyncPrompt(false)}
+                    />
                   ) : activePage === 'Fees' && person.admin && !teacherMode ? (
                     <FeesComingSoon />
                   ) : activePage === 'WhatsApp pairing' &&

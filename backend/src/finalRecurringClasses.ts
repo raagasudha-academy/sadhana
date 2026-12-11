@@ -7,6 +7,7 @@ import type { Claims, InstitutionId } from './model.ts';
 import { defaultM95CalendarWriter, utcForWallTime } from './calendarWrite.ts';
 import { parseRecurringClassInput } from './recurringClasses.ts';
 import type { ScheduleRecord } from './scheduleModel.ts';
+import { classTimeZoneForName, indiaClassTimeDefaults } from './classTimeZones.ts';
 
 const MAX_CLASSES = 3000;
 
@@ -147,6 +148,7 @@ export function makeFinalRecurringClassWriter(
       );
     const classId = `CLASS-${randomUUID()}`;
     const now = new Date().toISOString();
+    const indiaDefaults = indiaClassTimeDefaults(body.name);
     const common = {
       institution,
       name: body.name.trim(),
@@ -156,9 +158,9 @@ export function makeFinalRecurringClassWriter(
       mode: body.mode,
       location: body.location,
       venueId: body.venueId,
-      startTime: body.startTime,
-      endTime: body.endTime,
-      timezone: 'Europe/London' as const,
+      startTime: indiaDefaults?.startTime ?? body.startTime,
+      endTime: indiaDefaults?.endTime ?? body.endTime,
+      timezone: classTimeZoneForName(body.name),
       status: 'confirmed' as const,
       version: 1,
       createdAt: now,
@@ -180,11 +182,11 @@ export function makeFinalRecurringClassWriter(
       endDate: date,
       allDay: false,
     }));
-    // Validate UK wall times before creating any data; DST gaps/folds must not
-    // produce ambiguous session timestamps.
+    // Validate each session in its class timezone before creating any data;
+    // UK daylight-saving gaps/folds must not produce ambiguous timestamps.
     for (const session of sessions) {
-      utcForWallTime(session.date!, session.startTime);
-      utcForWallTime(session.endDate!, session.endTime);
+      utcForWallTime(session.date!, session.startTime, session.timezone);
+      utcForWallTime(session.endDate!, session.endTime, session.timezone);
     }
     await calendar.createRecurring(institution, master, sessions, claims, found.selfTeacherId);
     return {

@@ -13,6 +13,10 @@ type Profile = {
   emailVerified: boolean;
   phone: string;
   phoneVerified: boolean;
+  hasGuardianProfile: boolean;
+  phoneSyncRequired: boolean;
+  phoneVerificationRequired: boolean;
+  registeredPhone: string;
   photoUrl?: string;
 };
 type FamilyStudent = {
@@ -30,6 +34,10 @@ const EMPTY: Profile = {
   emailVerified: false,
   phone: '',
   phoneVerified: false,
+  hasGuardianProfile: false,
+  phoneSyncRequired: false,
+  phoneVerificationRequired: false,
+  registeredPhone: '',
 };
 function FamilyStudentProfile({ cloud, child }: { cloud: CloudSession; child: FamilyStudent }) {
   const [details, setDetails] = useState<Awaited<
@@ -190,11 +198,15 @@ function FamilyStudentProfile({ cloud, child }: { cloud: CloudSession; child: Fa
 export default function SadhanaMyProfile({
   cloud,
   onPhotoChange,
+  onPhoneSyncResolved,
   familyStudents = [],
+  phoneVerificationOnly = false,
 }: {
   cloud: CloudSession;
   onPhotoChange?: (url: string) => void;
+  onPhoneSyncResolved?: () => void;
   familyStudents?: FamilyStudent[];
+  phoneVerificationOnly?: boolean;
 }) {
   const [profile, setProfile] = useState<Profile>(EMPTY);
   const [photoUrl, setPhotoUrl] = useState('');
@@ -213,6 +225,7 @@ export default function SadhanaMyProfile({
         if (active) {
           setProfile(p);
           setForm({ name: p.name, givenName: p.givenName, familyName: p.familyName });
+          setPendingPhone(phoneVerificationOnly ? p.phone || p.registeredPhone || '' : '');
           const photo = p.photoUrl || teacherPortraitFallbackUrl(p.name || cloud.staff.displayName);
           setPhotoUrl(photo);
           onPhotoChange?.(photo);
@@ -224,7 +237,7 @@ export default function SadhanaMyProfile({
     return () => {
       active = false;
     };
-  }, [cloud.api, cloud.staff.subject]);
+  }, [cloud.api, cloud.staff.subject, phoneVerificationOnly]);
   const run = async (task: () => Promise<void>) => {
     setBusy(true);
     setError('');
@@ -238,91 +251,102 @@ export default function SadhanaMyProfile({
     }
   };
   return (
-    <section className="sadhana-my-profile" aria-label="My Profile">
+    <section
+      className={`sadhana-my-profile${phoneVerificationOnly ? ' sadhana-phone-verification-only' : ''}`}
+      aria-label={phoneVerificationOnly ? 'Required phone verification' : 'My Profile'}
+    >
       <header>
-        <span className="eyebrow">MY ACCOUNT</span>
-        <h1>My Profile</h1>
-        <p>Manage your personal details, picture and verified contact number.</p>
+        <span className="eyebrow">{phoneVerificationOnly ? 'ACCOUNT SECURITY' : 'MY ACCOUNT'}</span>
+        <h1>{phoneVerificationOnly ? 'Verify your mobile number' : 'My Profile'}</h1>
+        <p>
+          {phoneVerificationOnly
+            ? 'Enter a number you can receive SMS on. Sadhana will ask you to enter the code before marking it verified.'
+            : 'Manage your personal details, picture and verified contact number.'}
+        </p>
       </header>
       <div className="sadhana-my-profile-grid">
-        <div className="sadhana-profile-panel">
-          <div className="sadhana-profile-avatar">
-            <PhotoAvatarEditor
-              api={cloud.api}
-              onUploaded={(url) => {
-                setPhotoUrl(url);
-                onPhotoChange?.(url);
-                setNotice('Profile picture updated.');
-              }}
-              label="your profile picture"
-            >
-              <div className="sadhana-profile-avatar-fallback" title="Click to change photo">
-                {photoUrl ? (
-                  <img
-                    className="sadhana-profile-current-photo"
-                    src={photoUrl}
-                    alt="Your current profile picture"
-                    onError={() => setPhotoUrl('')}
-                  />
-                ) : (
-                  (profile.name || cloud.staff.displayName || 'U').slice(0, 1).toUpperCase()
-                )}
+        {!phoneVerificationOnly && (
+          <>
+            <div className="sadhana-profile-panel">
+              <div className="sadhana-profile-avatar">
+                <PhotoAvatarEditor
+                  api={cloud.api}
+                  onUploaded={(url) => {
+                    setPhotoUrl(url);
+                    onPhotoChange?.(url);
+                    setNotice('Profile picture updated.');
+                  }}
+                  label="your profile picture"
+                >
+                  <div className="sadhana-profile-avatar-fallback" title="Click to change photo">
+                    {photoUrl ? (
+                      <img
+                        className="sadhana-profile-current-photo"
+                        src={photoUrl}
+                        alt="Your current profile picture"
+                        onError={() => setPhotoUrl('')}
+                      />
+                    ) : (
+                      (profile.name || cloud.staff.displayName || 'U').slice(0, 1).toUpperCase()
+                    )}
+                  </div>
+                </PhotoAvatarEditor>
               </div>
-            </PhotoAvatarEditor>
-          </div>
-          <h2>{profile.name || cloud.staff.displayName || 'My account'}</h2>
-          <p className="sadhana-profile-email">{profile.email || 'Email unavailable'}</p>
-        </div>
-        <form
-          className="sadhana-profile-panel sadhana-profile-form"
-          onSubmit={(e) => {
-            e.preventDefault();
-            void run(async () => {
-              const result = await cloud.api.updateMyProfile(form);
-              setProfile(result);
-              setNotice('Name updated successfully.');
-            });
-          }}
-        >
-          <h2>Personal information</h2>
-          <label>
-            Display / full name
-            <input
-              required
-              maxLength={90}
-              autoComplete="name"
-              value={form.name}
-              onChange={(e) => setForm({ ...form, name: e.target.value })}
-            />
-          </label>
-          <div className="sadhana-profile-fields">
-            <label>
-              Given name
-              <input
-                required
-                maxLength={90}
-                autoComplete="given-name"
-                value={form.givenName}
-                onChange={(e) => setForm({ ...form, givenName: e.target.value })}
-              />
-            </label>
-            <label>
-              Family name
-              <input
-                required
-                maxLength={90}
-                autoComplete="family-name"
-                value={form.familyName}
-                onChange={(e) => setForm({ ...form, familyName: e.target.value })}
-              />
-            </label>
-          </div>
-          <button type="submit" disabled={busy}>
-            Save name changes
-          </button>
-        </form>
+              <h2>{profile.name || cloud.staff.displayName || 'My account'}</h2>
+              <p className="sadhana-profile-email">{profile.email || 'Email unavailable'}</p>
+            </div>
+            <form
+              className="sadhana-profile-panel sadhana-profile-form"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void run(async () => {
+                  const result = await cloud.api.updateMyProfile(form);
+                  setProfile(result);
+                  setNotice('Name updated successfully.');
+                });
+              }}
+            >
+              <h2>Personal information</h2>
+              <label>
+                Display / full name
+                <input
+                  required
+                  maxLength={90}
+                  autoComplete="name"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                />
+              </label>
+              <div className="sadhana-profile-fields">
+                <label>
+                  Given name
+                  <input
+                    required
+                    maxLength={90}
+                    autoComplete="given-name"
+                    value={form.givenName}
+                    onChange={(e) => setForm({ ...form, givenName: e.target.value })}
+                  />
+                </label>
+                <label>
+                  Family name
+                  <input
+                    required
+                    maxLength={90}
+                    autoComplete="family-name"
+                    value={form.familyName}
+                    onChange={(e) => setForm({ ...form, familyName: e.target.value })}
+                  />
+                </label>
+              </div>
+              <button type="submit" disabled={busy}>
+                Save name changes
+              </button>
+            </form>
+          </>
+        )}
         <div className="sadhana-profile-panel sadhana-profile-wide">
-          <h2>Contact information</h2>
+          <h2>{phoneVerificationOnly ? 'Verify your contact number' : 'Contact information'}</h2>
           <div className="sadhana-profile-fields">
             <label>
               Email address
@@ -349,7 +373,7 @@ export default function SadhanaMyProfile({
               }}
             >
               <label>
-                New phone number
+                {phoneVerificationOnly ? 'Mobile number' : 'New phone number'}
                 <input
                   type="tel"
                   autoComplete="tel"
@@ -358,7 +382,13 @@ export default function SadhanaMyProfile({
                   onChange={(e) => setPendingPhone(e.target.value.trim())}
                 />
               </label>
-              <button disabled={busy || !pendingPhone}>Send verification code</button>
+              <button disabled={busy || !pendingPhone}>
+                {busy
+                  ? 'Sending…'
+                  : phoneVerificationOnly
+                    ? 'Send SMS code'
+                    : 'Send verification code'}
+              </button>
             </form>
           ) : (
             <form
@@ -366,12 +396,35 @@ export default function SadhanaMyProfile({
                 e.preventDefault();
                 void run(async () => {
                   await cloud.verifyPhoneChange(code);
-                  const updated = await cloud.api.getMyProfile();
+                  let sync: Awaited<ReturnType<CloudSession['api']['syncMyVerifiedPhone']>>;
+                  try {
+                    sync = await cloud.api.syncMyVerifiedPhone();
+                  } catch (error) {
+                    const refreshed = await cloud.api.getMyProfile().catch(() => undefined);
+                    if (refreshed?.phoneVerified) {
+                      setProfile(refreshed);
+                      setPendingPhone(refreshed.phone || '');
+                      setCode('');
+                      setStep('edit');
+                      setNotice(
+                        'Your number is verified. The family contact update did not finish; retry the update below.',
+                      );
+                    }
+                    throw error;
+                  }
+                  const updated = sync.profile;
                   setProfile(updated);
+                  if (!updated.phoneSyncRequired) onPhoneSyncResolved?.();
                   setCode('');
                   setStep('edit');
-                  setPendingPhone('');
-                  setNotice('Phone number verified.');
+                  setPendingPhone(updated.phone || '');
+                  setNotice(
+                    !sync.eligible
+                      ? 'Phone verified. Your Sadhana family profile is not linked to this sign-in yet, so there are no family contact records to update.'
+                      : sync.updatedPeople
+                        ? `Phone verified and updated across ${sync.updatedFamilies} family record${sync.updatedFamilies === 1 ? '' : 's'} and ${sync.updatedPeople} contact record${sync.updatedPeople === 1 ? '' : 's'}.`
+                        : 'Phone verified. No linked Sadhana contact records needed updating.',
+                  );
                 });
               }}
             >
@@ -387,7 +440,7 @@ export default function SadhanaMyProfile({
               </label>
               <div className="sadhana-profile-actions">
                 <button type="submit" disabled={busy}>
-                  Verify number
+                  {phoneVerificationOnly ? 'Verify and continue' : 'Verify number'}
                 </button>
                 <button type="button" disabled={busy} onClick={() => setStep('edit')}>
                   Cancel
@@ -395,13 +448,41 @@ export default function SadhanaMyProfile({
               </div>
             </form>
           )}
+          {profile.phoneVerified && profile.phoneSyncRequired && profile.hasGuardianProfile && (
+            <div className="sadhana-profile-phone-sync" role="status">
+              <p>
+                Your verified number is not yet reflected in all your Sadhana family contacts. Sync
+                it to parent forms and child contacts that use your number.
+              </p>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const sync = await cloud.api.syncMyVerifiedPhone();
+                    setProfile(sync.profile);
+                    if (!sync.profile.phoneSyncRequired) onPhoneSyncResolved?.();
+                    setPendingPhone(sync.profile.phone || '');
+                    setNotice(
+                      sync.updatedPeople
+                        ? `Verified number synced across ${sync.updatedFamilies} family record${sync.updatedFamilies === 1 ? '' : 's'} and ${sync.updatedPeople} contact record${sync.updatedPeople === 1 ? '' : 's'}.`
+                        : 'Your verified number is already up to date.',
+                    );
+                  })
+                }
+              >
+                Update my Sadhana contact details
+              </button>
+            </div>
+          )}
           <p className="sadhana-profile-hint">
-            Changing your number does not change student access or guardian approval. Your existing
-            email stays unchanged.
+            {phoneVerificationOnly
+              ? 'We will not mark this number as verified until you enter the correct SMS code.'
+              : 'Changing your number does not change student access or guardian approval. Your existing email stays unchanged.'}
           </p>
         </div>
       </div>
-      {familyStudents.length > 0 && (
+      {!phoneVerificationOnly && familyStudents.length > 0 && (
         <section className="sadhana-family-profiles" aria-label="My children profiles">
           <div>
             <span className="eyebrow">FAMILY</span>

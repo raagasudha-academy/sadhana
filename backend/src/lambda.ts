@@ -15,7 +15,7 @@ import {
 } from './model.ts';
 import { verifiedTeacherInstitutions } from './teacherDirectory.ts';
 import { ownProfilePhoto, currentStaffDisplayName, uploadProfilePhoto } from './profilePhotos.ts';
-import { getOwnProfile, saveOwnProfile } from './selfProfile.ts';
+import { getOwnProfile, saveOwnProfile, syncOwnVerifiedPhone } from './selfProfile.ts';
 import type { Claims, InstitutionId, ResourceName, HttpError } from './model.ts';
 import { json, readJSON, readPhotoJSON } from './routes/http.ts';
 import type { SadhanaHttpEvent, JsonResponse } from './routes/http.ts';
@@ -122,7 +122,11 @@ import { defaultM95DirectoryReader } from './directoryCompatibility.ts';
 import { defaultM10CoreDirectoryReader } from './coreDirectory.ts';
 import { finalFamilyContactRoute } from './finalFamilyContact.ts';
 import { emailLoginRoute } from './emailLogin.ts';
-import { swaraMitraWhatsappRoute, swaraMitraWhatsappOutboxRoute } from './swaramitraWhatsapp.ts';
+import {
+  swaraMitraWhatsappRoute,
+  swaraMitraWhatsappOutboxRoute,
+  type SwaraMitraStaffRead,
+} from './swaramitraWhatsapp.ts';
 import { swaraMitraPreferencesRoute } from './swaraMitraPreferences.mjs';
 import { finalSwaraMitraPreferences } from './finalSwaraMitraPreferences.ts';
 import { swaraMitraOutbox } from './swaramitraOutbox.ts';
@@ -199,6 +203,356 @@ export function createHandler(
       throw httpError(400, 'Valid studentId required.');
     },
   };
+  const readOnlySwaraMitraStaffData = async (
+    institution: 'raaga' | 'sruti',
+    subject: string,
+    cognitoGroups: string[],
+    request: SwaraMitraStaffRead,
+  ) => {
+    const claims = { sub: subject, 'cognito:groups': cognitoGroups } as Claims;
+    let parts: string[];
+    let query: Record<string, string> = { institution };
+    if (request.action === 'pendingWebsiteRegistrations') {
+      parts = ['website-registrations'];
+      query = { ...query, status: 'pending', limit: '100' };
+    } else if (request.action === 'classes') parts = ['classes'];
+    else if (request.action === 'schedule') parts = ['schedule'];
+    else if (request.action === 'events') parts = ['events'];
+    else if (request.action === 'families') parts = ['families'];
+    else if (request.action === 'teachers') parts = ['teachers'];
+    else if (request.action === 'students') parts = ['operations', 'student'];
+    else if (request.action === 'enrolments') parts = ['operations', 'enrolment'];
+    else if (request.action === 'attendance') parts = ['operations', 'attendance'];
+    else if (request.action === 'homework' && request.classId)
+      parts = ['homework', request.classId];
+    else if (request.action === 'homeworkSubmissions' && request.classId && request.homeworkId)
+      parts = ['homework', request.classId, 'submissions', request.homeworkId];
+    else parts = ['classes'];
+    const context = {
+      event: {},
+      parts,
+      method: 'GET',
+      query,
+      inst: institution,
+      claims,
+      groups: [institution],
+    };
+    if (request.action === 'pendingWebsiteRegistrations') {
+      const result = await finalRegistrationRoute(
+        context,
+        {
+          assertConfigured: () => {
+            entityTable('registrations');
+            entityTable('families');
+            entityTable('people');
+          },
+          parse: (event: SadhanaHttpEvent) => readJSON(event.body ?? '{}'),
+          existingImport: async () => {
+            throw new Error('SwaraMitra cannot import website registrations.');
+          },
+          freshImport: async () => {
+            throw new Error('SwaraMitra cannot import website registrations.');
+          },
+          parentStatus: async () => {
+            throw new Error('Parent status is not part of this read request.');
+          },
+          parentAction: async () => {
+            throw new Error('SwaraMitra cannot trigger parent account actions.');
+          },
+          registration: m10RegistrationCutoverRoutes,
+          raaga: (registrationContext) =>
+            finalRaagaIntakeRoute(registrationContext, {
+              assertConfigured: () => {
+                entityTable('registrations');
+                entityTable('families');
+                entityTable('people');
+              },
+              parse: (event: SadhanaHttpEvent) => readJSON(event.body ?? '{}'),
+              list: (filters) => fetchWebsiteRegistration(undefined, undefined, filters),
+              get: (id) => fetchWebsiteRegistration(id),
+              photo: (id, person) => fetchWebsiteRegistration(id, person),
+              review: async () => {
+                throw new Error('SwaraMitra cannot review website registrations.');
+              },
+              preview: async () => {
+                throw new Error('SwaraMitra cannot preview website imports.');
+              },
+              execute: async () => {
+                throw new Error('SwaraMitra cannot import website registrations.');
+              },
+              sync: async () => {
+                throw new Error('SwaraMitra cannot sync website registrations.');
+              },
+            }),
+        },
+        { admin: demandInstitution },
+      );
+      if (!result) return { status: 503, body: { error: 'Registration read unavailable.' } };
+      const body = result.body as {
+        records?: unknown[];
+        registrations?: unknown[];
+        more?: boolean;
+      };
+      const records = body.records ?? body.registrations ?? [];
+      return {
+        status: result.status,
+        body: {
+          status: 'pending_registrations',
+          count: records.length,
+          more: body.more === true || records.length >= 100,
+        },
+      };
+    }
+    if (['classes', 'schedule', 'events', 'families', 'teachers'].includes(parts[0] ?? '')) {
+      const result = await finalReadRoute(context, getFinalReads(), finalAccess);
+      if (
+        result &&
+        !permittedInstitutions(claims).includes(institution) &&
+        (request.action === 'classes' || request.action === 'schedule')
+      ) {
+        const teacher = await getFinalReads().directory('teacherMe', institution, claims);
+        if (!teacher?.linked || !teacher.teacherId)
+          return { status: 403, body: { error: 'Verified academy teacher required.' } };
+        const assigned = await getFinalReads().directory('classes', institution, claims);
+        const ids = new Set(
+          (assigned.records ?? [])
+            .filter(
+              (row: Record<string, any>) =>
+                row.teacherId === teacher.teacherId &&
+                row.lifecycleStatus !== 'archived' &&
+                row.archived !== true,
+            )
+            .map((row: Record<string, any>) => row.id)
+            .filter((id: unknown): id is string => typeof id === 'string'),
+        );
+        const data = result.body as { records?: Array<Record<string, any>> };
+        const rows = Array.isArray(data?.records) ? data.records : [];
+        return {
+          ...result,
+          body: {
+            ...data,
+            records: rows.filter((row) =>
+              request.action === 'classes' ? ids.has(row.id) : ids.has(row.classId ?? row.id),
+            ),
+          },
+        };
+      }
+      return result ?? { status: 503, body: { error: 'Class read unavailable.' } };
+    }
+    if (parts[0] === 'operations') {
+      const result = await finalOperationsRoute(
+        context,
+        {
+          ...getFinalReads(),
+          teacherStudents: finalTeacherStudents(),
+          teacherEnrolments: finalTeacherEnrolments(),
+          attendance: finalAttendance(),
+          attendanceCreate: finalAttendanceWriter(),
+          history: finalOperationsHistory(),
+          feedback: finalOperationsFeedback(),
+          classNotes: finalClassNotes(),
+        },
+        finalAccess,
+      );
+      if (result && request.action === 'students') {
+        const data = result.body as { records?: Array<Record<string, unknown>> };
+        const records = Array.isArray(data?.records) ? data.records : [];
+        return {
+          ...result,
+          // The WhatsApp assistant needs names and academy-specific roll
+          // numbers, not the full admin directory or internal person IDs.
+          body: {
+            records: records
+              .filter((row) => row.archived !== true && typeof row.name === 'string' && row.name)
+              .map((row) => ({
+                name: row.name,
+                ...(typeof row.rollNumber === 'string' && row.rollNumber
+                  ? { rollNumber: row.rollNumber }
+                  : {}),
+              })),
+          },
+        };
+      }
+      if (result && request.action === 'enrolments') {
+        const data = result.body as { records?: Array<Record<string, unknown>> };
+        const enrolments = (Array.isArray(data?.records) ? data.records : []).filter(
+          (row) => row.status === 'active' && row.archived !== true,
+        );
+        const classData = await getFinalReads().directory('classes', institution, claims);
+        const classNames = new Map<string, string>(
+          (classData.records ?? []).map((row: Record<string, any>) => [
+            row.id,
+            String(row.name ?? row.className ?? ''),
+          ]),
+        );
+        const classes = new Set(enrolments.map((row) => row.classId).filter(Boolean) as string[]);
+        const admin = permittedInstitutions(claims).includes(institution);
+        let students: Array<Record<string, any>>;
+        if (admin) {
+          const directory = (await getFinalReads().core('students', institution, claims)) as {
+            records: Array<Record<string, any>>;
+          };
+          students = directory.records;
+        } else {
+          students = await finalTeacherStudents()(institution, classes);
+        }
+        const studentsById = new Map<string, Record<string, any>>(
+          students.filter((row) => row.archived !== true).map((row) => [row.id, row]),
+        );
+        return {
+          ...result,
+          body: {
+            records: enrolments.flatMap((row) => {
+              const student = studentsById.get(String(row.studentId));
+              const className = classNames.get(String(row.classId));
+              if (!student || typeof student.name !== 'string' || !className) return [];
+              return [
+                {
+                  studentName: student.name,
+                  ...(typeof student.rollNumber === 'string' && student.rollNumber
+                    ? { rollNumber: student.rollNumber }
+                    : {}),
+                  className,
+                  ...(typeof row.startDate === 'string' ? { startDate: row.startDate } : {}),
+                  ...(typeof row.endDate === 'string' && row.endDate
+                    ? { endDate: row.endDate }
+                    : {}),
+                },
+              ];
+            }),
+          },
+        };
+      }
+      if (result && request.action === 'attendance') {
+        const data = result.body as { records?: Array<Record<string, unknown>> };
+        const records = Array.isArray(data?.records) ? data.records : [];
+        return {
+          ...result,
+          // Never pass opaque student/session IDs to the LLM. The canonical
+          // reader joins the student name within this academy first.
+          body: {
+            records: records
+              .filter(
+                (row) =>
+                  typeof row.studentName === 'string' &&
+                  row.studentName.trim() &&
+                  typeof row.status === 'string',
+              )
+              .map((row) => ({
+                studentName: row.studentName,
+                ...(typeof row.rollNumber === 'string' && row.rollNumber
+                  ? { rollNumber: row.rollNumber }
+                  : {}),
+                status: row.status,
+                ...(typeof row.className === 'string' && row.className
+                  ? { className: row.className }
+                  : {}),
+                ...(typeof row.sessionDate === 'string' && row.sessionDate
+                  ? { sessionDate: row.sessionDate }
+                  : {}),
+                ...(typeof row.sessionStartTime === 'string' && row.sessionStartTime
+                  ? { sessionStartTime: row.sessionStartTime }
+                  : {}),
+                ...(typeof row.sessionEndTime === 'string' && row.sessionEndTime
+                  ? { sessionEndTime: row.sessionEndTime }
+                  : {}),
+              })),
+          },
+        };
+      }
+      return result ?? { status: 503, body: { error: 'Staff read unavailable.' } };
+    }
+    const learningDependencies = {
+      assertConfigured: () => {
+        entityTable('people');
+        entityTable('homework');
+        entityTable('submissions');
+        entityTable('audit');
+      },
+      parse: (event: SadhanaHttpEvent) => readJSON(event.body ?? '{}'),
+      learner: m9FinalLearner,
+      learnerWrites: m9LearnerWrites,
+      homework: m9Homework,
+      learnerProfiles: m10FinalLearnerProfiles,
+      learnerMedia: m10FinalLearnerMedia,
+      teacherPractice: m10TeacherPracticeRoutes,
+      classNotes: finalClassNotes,
+    };
+    const readLearning = (learningParts: string[]) =>
+      finalLearningRoute({ ...context, parts: learningParts }, learningDependencies);
+    if (request.action === 'homework' && !request.classId) {
+      const classResult = await finalReadRoute(context, getFinalReads(), finalAccess);
+      const classRows =
+        (classResult?.body as { records?: Array<{ id?: string }> } | undefined)?.records ?? [];
+      const rows = await Promise.all(
+        classRows
+          .slice(0, 25)
+          .filter((row) => typeof row.id === 'string')
+          .map((row) => readLearning(['homework', row.id!])),
+      );
+      const records = rows.flatMap((row) =>
+        row && row.status === 200 && Array.isArray((row.body as any)?.records)
+          ? (row.body as any).records
+          : [],
+      );
+      return {
+        status: 200,
+        body: {
+          records: records.slice(0, 100),
+          more: records.length > 100 || classRows.length > 25,
+        },
+      };
+    }
+    if (request.action === 'homeworkSubmissions' && !request.homeworkId) {
+      const classResult = await finalReadRoute(context, getFinalReads(), finalAccess);
+      const classRows =
+        (classResult?.body as { records?: Array<{ id?: string }> } | undefined)?.records?.filter(
+          (row) => !request.classId || row.id === request.classId,
+        ) ?? [];
+      let moreAssignments = false;
+      const work = await Promise.all(
+        classRows
+          .slice(0, 10)
+          .filter((row) => typeof row.id === 'string')
+          .map(async (row) => {
+            const assignments = await readLearning(['homework', row.id!]);
+            const homeworkRows =
+              (assignments?.body as { records?: Array<{ id?: string }> } | undefined)?.records ??
+              [];
+            if (homeworkRows.length > 5) moreAssignments = true;
+            const submissions = await Promise.all(
+              homeworkRows
+                .slice(0, 5)
+                .filter((homework) => typeof homework.id === 'string')
+                .map((homework) =>
+                  readLearning(['homework', row.id!, 'submissions', homework.id!]),
+                ),
+            );
+            return submissions.flatMap((result, index) => {
+              const records =
+                result?.status === 200 && Array.isArray((result.body as any)?.records)
+                  ? (result.body as any).records
+                  : [];
+              return records.map((record: Record<string, unknown>) => ({
+                ...record,
+                classId: row.id,
+                homeworkId: homeworkRows[index]?.id,
+              }));
+            });
+          }),
+      );
+      const records = work.flat();
+      return {
+        status: 200,
+        body: {
+          records: records.slice(0, 100),
+          more: records.length > 100 || classRows.length > 10 || moreAssignments,
+        },
+      };
+    }
+    const result = await readLearning(parts);
+    return result ?? { status: 503, body: { error: 'Homework read unavailable.' } };
+  };
   return async (event: SadhanaHttpEvent): Promise<JsonResponse> => {
     try {
       // CORS preflight is unauthenticated and returns headers only for an
@@ -232,7 +586,7 @@ export function createHandler(
       }
       const publicAuthResponse = await emailLoginRoute(event);
       if (publicAuthResponse) return publicAuthResponse;
-      const swaraMitraWhatsapp = await swaraMitraWhatsappRoute(event);
+      const swaraMitraWhatsapp = await swaraMitraWhatsappRoute(event, readOnlySwaraMitraStaffData);
       if (swaraMitraWhatsapp) return swaraMitraWhatsapp;
       const swaraMitraOutboxResponse = await swaraMitraWhatsappOutboxRoute(event);
       if (swaraMitraOutboxResponse) return swaraMitraOutboxResponse;
@@ -717,6 +1071,14 @@ export function createHandler(
         if (result) return json(result.status, result.body);
       }
       // Cognito/S3-only self-service remains available in final mode.
+      if (
+        parts.length === 3 &&
+        parts[0] === 'me' &&
+        parts[1] === 'profile' &&
+        parts[2] === 'phone-sync' &&
+        method === 'POST'
+      )
+        return json(200, await syncOwnVerifiedPhone(claims.sub));
       {
         const self = await finalCognitoSelfRoute(
           routeContext,

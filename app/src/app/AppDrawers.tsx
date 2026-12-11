@@ -15,6 +15,7 @@ import type { InstitutionId } from '../types';
 import { ukDate, displayTime, Pill, PageHeader, EmptyState, teacherNameKey } from './appShared';
 import { InfoRow } from './AppRecords';
 import { SwaraMitraAudience } from './SwaraMitraAudience';
+import { classTimeZone, classTimeZoneLabel } from '../classTimeZones';
 
 export function sadhanaConfirmDialog(message: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -876,7 +877,12 @@ export function SessionDrawer({
             ) : (
               <div className="sadhana-edit-time-row">
                 <label className="sadhana-edit-field">
-                  <span>Start time</span>
+                  <span>
+                    Start time
+                    {classTimeZone(session.original || session) === 'Asia/Kolkata'
+                      ? ' (IST)'
+                      : ' (UK time)'}
+                  </span>
                   <input
                     type="time"
                     required
@@ -885,7 +891,12 @@ export function SessionDrawer({
                   />
                 </label>
                 <label className="sadhana-edit-field">
-                  <span>End time</span>
+                  <span>
+                    End time
+                    {classTimeZone(session.original || session) === 'Asia/Kolkata'
+                      ? ' (IST)'
+                      : ' (UK time)'}
+                  </span>
                   <input
                     type="time"
                     required
@@ -1096,10 +1107,19 @@ export function SessionDrawer({
                   year: 'numeric',
                 })}
               </InfoRow>
-              <InfoRow name="Time">
+              <InfoRow name="Calendar time (UK)">
                 {session.allDay
                   ? 'All day'
                   : `${displayTime(session.time)} – ${displayTime(session.endTime)} UK`}
+              </InfoRow>
+              <InfoRow name="Class time zone">
+                <Pill>
+                  {session.classTimeZoneLabel ||
+                    classTimeZoneLabel(
+                      session.classTimeZone || classTimeZone(session.original || session),
+                      session.dateISO,
+                    )}
+                </Pill>
               </InfoRow>
               <InfoRow name="Programme">{session.programme || '—'}</InfoRow>
               <InfoRow name="Teacher">{session.teacher}</InfoRow>

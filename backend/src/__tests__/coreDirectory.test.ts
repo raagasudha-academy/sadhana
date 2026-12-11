@@ -75,14 +75,16 @@ test('M9 enrolment projection is institution scoped', () => {
     startDate: '2026-10-01',
     status: 'active',
   };
+  const scoped = projectM10Directory(
+    'enrolments',
+    [row, { ...row, enrolmentId: 'EN2', institutionId: 'sruti' }],
+    'raaga',
+  );
   assert.deepEqual(
-    projectM10Directory(
-      'enrolments',
-      [row, { ...row, enrolmentId: 'EN2', institutionId: 'sruti' }],
-      'raaga',
-    ).records.map((x: any) => x.id),
+    scoped.records.map((x: any) => x.id),
     ['EN1'],
   );
+  assert.equal(scoped.records[0].status, 'active');
 });
 test('legacy payload preserves contract but strips PK SK and GSIs', () => {
   const x = projectM10Directory(
@@ -102,6 +104,33 @@ test('legacy payload preserves contract but strips PK SK and GSIs', () => {
     'raaga',
   );
   assert.deepEqual(x.records, [{ id: 'OLD-1', name: 'Existing', version: 1, rollNumber: '' }]);
+});
+test('legacy student roll number from another academy is never reused', () => {
+  const x = projectM10Directory(
+    'students',
+    [
+      {
+        ...student,
+        institutionIds: ['raaga', 'sruti'],
+        legacyPayload: { id: 'OLD-1', name: 'Shared student', rollNumber: 'RS-006' },
+      },
+    ],
+    'sruti',
+  );
+  assert.equal((x.records[0] as any).rollNumber, '');
+  const scoped = projectM10Directory(
+    'students',
+    [
+      {
+        ...student,
+        institutionIds: ['raaga', 'sruti'],
+        studentProfile: { rollNumbers: { raaga: 'RS-006', sruti: 'SR-006' } },
+        legacyPayload: { id: 'OLD-1', name: 'Shared student', rollNumber: 'RS-006' },
+      },
+    ],
+    'sruti',
+  );
+  assert.equal((scoped.records[0] as any).rollNumber, 'SR-006');
 });
 test('M9 core reader accesses entity tables and refuses cross-institution requests', async () => {
   const calls: string[] = [];

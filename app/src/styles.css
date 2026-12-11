@@ -3922,10 +3922,15 @@ input:focus-visible {
 }
 .swara-practice-reminder__preview-canvas {
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
+  gap: 16px;
   padding: 18px;
   border-radius: 11px;
   background: #f8f5ef;
+}
+.swara-practice-reminder__preview-item {
+  width: 100%;
 }
 .swara-practice-reminder__preview-message {
   width: 100%;

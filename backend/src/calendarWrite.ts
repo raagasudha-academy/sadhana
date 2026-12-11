@@ -13,6 +13,13 @@ import type { Claims } from './model.ts';
 import { scheduleChanges, validateScheduleRecord } from './scheduleModel.ts';
 import type { ScheduleRecord, ScheduleInstitution } from './scheduleModel.ts';
 import { makeLearnerActivityNotifications } from './learnerActivityNotifications.ts';
+import {
+  classTimeZone,
+  classTimeZoneForName,
+  classWallTimeToUtc,
+  indiaClassTimeDefaults,
+  type ClassTimeZone,
+} from './classTimeZones.ts';
 
 export type CalendarClient = { send: (cmd: any) => Promise<any> };
 const allowedFields = new Set([
@@ -68,60 +75,25 @@ function cleanNullIndexes(item: Record<string, unknown>) {
   return copy;
 }
 /** Refuse to guess a timestamp at a BST/GMT fold or gap. */
-export function utcForWallTime(date: string, time: string): string {
-  const ms = Date.parse(`${date}T${time}:00Z`);
-  if (!Number.isFinite(ms) || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !/^\d\d:\d\d$/.test(time))
-    throw httpError(400, 'Invalid calendar date or time.');
-  const df = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/London',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    hourCycle: 'h23',
-  });
-  const matches: string[] = [];
-  for (const delta of [-60, 0, 60]) {
-    const probe = ms + delta * 60000;
-    const fields = Object.fromEntries(
-      df.formatToParts(new Date(probe)).map((p) => [p.type, p.value]),
-    );
-    if (
-      `${fields.year}-${fields.month}-${fields.day}` === date &&
-      `${fields.hour}:${fields.minute}` === time
-    )
-      matches.push(new Date(probe).toISOString());
+export function utcForWallTime(
+  date: string,
+  time: string,
+  timeZone: ClassTimeZone = 'Europe/London',
+): string {
+  try {
+    return new Date(classWallTimeToUtc(date, time, timeZone)).toISOString();
+  } catch (error) {
+    throw httpError(400, (error as Error).message || 'Invalid class date or time.');
   }
-  // UK offset is either +00:00 or +01:00. Test both exactly.
-  for (const offset of [0, -3600000]) {
-    const probe = ms + offset;
-    const fields = Object.fromEntries(
-      df.formatToParts(new Date(probe)).map((p) => [p.type, p.value]),
-    );
-    if (
-      `${fields.year}-${fields.month}-${fields.day}` === date &&
-      `${fields.hour}:${fields.minute}` === time
-    )
-      matches.push(new Date(probe).toISOString());
-  }
-  const unique = [...new Set(matches)];
-  if (unique.length !== 1)
-    throw httpError(
-      400,
-      unique.length
-        ? 'Ambiguous UK daylight-saving time. Choose another time.'
-        : 'Nonexistent UK daylight-saving time. Choose another time.',
-    );
-  return unique[0];
 }
 function target(record: ScheduleRecord, existing?: Record<string, any>) {
   const base = { ...existing };
   const kind = record.recordType;
   const pk = primaryKey(kind),
     id = record.id;
+  const timeZone = classTimeZone(record);
   if (existing && existing[pk] !== id) throw httpError(409, 'Record identity changed.');
-  const original = { ...record };
+  const original = { ...record, timezone: timeZone };
   const next: Record<string, unknown> = {
     ...base,
     [pk]: id,
@@ -130,6 +102,7 @@ function target(record: ScheduleRecord, existing?: Record<string, any>) {
     version: record.version,
     updatedAt: record.updatedAt,
     createdAt: record.createdAt,
+    timezone: timeZone,
     legacyPayload: {
       ...(existing?.legacyPayload || {}),
       ...original,
@@ -157,14 +130,14 @@ function target(record: ScheduleRecord, existing?: Record<string, any>) {
       localStartTime: record.startTime,
       localEndTime: record.endTime,
       allDay: record.allDay === true,
-      timezone: 'Europe/London',
+      timezone: timeZone,
       classId: existing?.classId || record.classId || null,
       status: record.status || 'confirmed',
       teacherPersonIds: record.teacherId ? [record.teacherId] : (existing?.teacherPersonIds ?? []),
     });
     if (!record.allDay) {
-      next.startAt = utcForWallTime(record.date!, record.startTime);
-      next.endAt = utcForWallTime(record.endDate!, record.endTime);
+      next.startAt = utcForWallTime(record.date!, record.startTime, timeZone);
+      next.endAt = utcForWallTime(record.endDate!, record.endTime, timeZone);
     } else {
       delete next.startAt;
       delete next.endAt;
@@ -570,20 +543,24 @@ export function makeM95CalendarWriter(client: CalendarClient) {
       if (!['class', 'class-session'].includes(raw.recordType))
         throw httpError(501, 'This record type is not yet enabled for M9 writes.');
       const now = new Date().toISOString();
+      const master = raw.recordType === 'class-session' ? await get('classes', raw.classId) : null;
+      if (raw.recordType === 'class-session' && (!master || master.institutionId !== inst))
+        throw httpError(400, 'Session must belong to a class in this institution.');
       const record = validateScheduleRecord({
         ...raw,
         id: `EVT-${randomUUID()}`,
         institution: inst,
-        timezone: 'Europe/London',
+        timezone: master
+          ? classTimeZone({
+              name: String(master.name || master.legacyPayload?.name || ''),
+              timezone: master.timezone || 'Europe/London',
+            })
+          : classTimeZoneForName(raw.name),
+        ...(raw.recordType === 'class' ? indiaClassTimeDefaults(raw.name) : {}),
         version: 1,
         createdAt: now,
         updatedAt: now,
       } as ScheduleRecord);
-      if (record.recordType === 'class-session') {
-        const master = await get('classes', record.classId!);
-        if (!master || master.institutionId !== inst)
-          throw httpError(400, 'Session must belong to a class in this institution.');
-      }
       const entity = entityFor(record.recordType) as 'classes' | 'sessions';
       await transact(entity, target(record), undefined, String(claims.sub), 'M95_CREATE_SCHEDULE', {
         className: record.name,
@@ -641,7 +618,8 @@ export function makeM95CalendarWriter(client: CalendarClient) {
         raw.expectedVersion !== current.version
       )
         throw httpError(409, 'Record changed. Refresh before editing.');
-      const updated = scheduleChanges(current, raw);
+      const proposed = scheduleChanges(current, raw);
+      const updated = { ...proposed, timezone: classTimeZone(proposed) };
       if (current.recordType === 'class' && updated.name !== current.name) {
         if (typeof raw.name !== 'string' || !raw.name.trim())
           throw httpError(400, 'Valid class name required.');

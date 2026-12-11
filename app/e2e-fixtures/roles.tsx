@@ -11,6 +11,7 @@ const isSuperAdmin = new URLSearchParams(location.search).get('superAdmin') === 
 const scenario = new URLSearchParams(location.search).get('scenario');
 const requestedScope = new URLSearchParams(location.search).get('scope');
 const detailScenario = scenario === 'detail-tabs';
+const phoneUnverifiedScenario = scenario === 'phone-unverified';
 const role = ['admin', 'teacher', 'student', 'guardian'].includes(requestedRole)
   ? requestedRole
   : 'admin';
@@ -278,8 +279,12 @@ const myProfile = {
   familyName: role === 'guardian' ? 'Guardian' : 'Student',
   email: `${role}@example.test`,
   emailVerified: true,
-  phone: '+447700900000',
-  phoneVerified: true,
+  phone: phoneUnverifiedScenario ? '' : '+447700900000',
+  phoneVerified: !phoneUnverifiedScenario,
+  hasGuardianProfile: role === 'guardian',
+  phoneSyncRequired: false,
+  phoneVerificationRequired: phoneUnverifiedScenario,
+  registeredPhone: '',
 };
 let pendingPhone = '';
 const apiHandlers: Record<string, (...args: any[]) => any> = {
@@ -290,6 +295,12 @@ const apiHandlers: Record<string, (...args: any[]) => any> = {
     return empty;
   },
   getMyProfile: async () => ({ ...myProfile }),
+  syncMyVerifiedPhone: async () => ({
+    updatedFamilies: 0,
+    updatedPeople: 0,
+    eligible: true,
+    profile: { ...myProfile },
+  }),
   updateMyProfile: async (data: { name: string; givenName: string; familyName: string }) => {
     Object.assign(myProfile, data);
     writes.push({ kind: 'account-profile', value: { ...data } });

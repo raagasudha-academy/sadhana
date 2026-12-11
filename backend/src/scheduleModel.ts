@@ -34,7 +34,7 @@ export interface ScheduleRecord {
   sessionOverrideFields?: string[];
   /** Extra dates are explicitly scheduled and must not move with weekday rules. */
   additionalSession?: boolean;
-  timezone: 'Europe/London';
+  timezone: 'Europe/London' | 'Asia/Kolkata';
   importKey?: string;
   teacherResponse?: 'attending';
   affectsClasses?: boolean;
@@ -79,8 +79,8 @@ export function validateScheduleRecord(x: ScheduleRecord): ScheduleRecord {
     throw httpError(400, 'Invalid linked teacher ID.');
   if (x.venueId !== undefined && (typeof x.venueId !== 'string' || x.venueId.length > 120))
     throw httpError(400, 'Invalid linked venue ID.');
-  if (x.timezone !== 'Europe/London')
-    throw httpError(400, 'Calendar timezone must be Europe/London.');
+  if (!['Europe/London', 'Asia/Kolkata'].includes(x.timezone))
+    throw httpError(400, 'Choose a supported class timezone.');
   if (x.recordType === 'class') {
     if (
       !timePattern.test(x.startTime) ||
@@ -125,6 +125,7 @@ export const scheduleFields = [
   'endDate',
   'startTime',
   'endTime',
+  'timezone',
   'status',
   'allDay',
   'teacherId',

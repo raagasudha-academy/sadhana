@@ -153,6 +153,7 @@ jobs:
               "AllowedPortalOrigins=https://sadhana.sruti.co.uk,https://sadhana.raagasudhamusic.co.uk" \
               "MiddlesbroughCredentialParameter=$MIDDLE_CREDENTIAL_PARAMETER" \
               "SwaraMitraServiceCredentialParameter=$SWARAMITRA_SERVICE_CREDENTIAL_PARAMETER" \
+              "EnableSwaraMitraWhatsappIdentity=enabled" \
               "EnablePointInTimeRecovery=true" \
               "FinalCoreWrites=enabled" \
               "FinalVenueWrites=enabled" \

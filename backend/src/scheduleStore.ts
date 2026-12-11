@@ -38,6 +38,7 @@ import {
 import { matchesTeacherName } from './teacherNameMatch.ts';
 import type { SeriesRule } from './scheduleSeries.ts';
 import { calculateSeriesImpact } from './calendarImpact.ts';
+import { classTimeZone, classTimeZoneForName, indiaClassTimeDefaults } from './classTimeZones.ts';
 const db = makeRoutedClient();
 const table = () => {
   if (!process.env.SADHANA_TABLE_NAME) throw Error('Missing DynamoDB table name');
@@ -102,9 +103,42 @@ export async function listSchedule(inst: ScheduleInstitution, claims: Claims) {
       more: false,
       source: 'Sadhana DynamoDB',
     };
+  const classById = new Map<string, ScheduleRecord>(
+    items
+      .filter((record) => record.recordType === 'class')
+      .map(
+        (record) =>
+          [
+            record.id,
+            { ...record, ...indiaClassTimeDefaults(record.name), timezone: classTimeZone(record) },
+          ] as const,
+      ),
+  );
+  const records = items.map((record) => {
+    if (record.recordType === 'class')
+      return {
+        ...record,
+        ...indiaClassTimeDefaults(record.name),
+        timezone: classTimeZone(record),
+      };
+    if (record.recordType !== 'class-session') return record;
+    const master = classById.get(record.classId || '');
+    const defaults = master ? indiaClassTimeDefaults(master.name) : undefined;
+    const overrides = new Set(record.sessionOverrideFields || []);
+    return {
+      ...record,
+      ...(defaults
+        ? {
+            ...(!overrides.has('startTime') ? { startTime: defaults.startTime } : {}),
+            ...(!overrides.has('endTime') ? { endTime: defaults.endTime } : {}),
+          }
+        : {}),
+      timezone: master ? classTimeZone(master) : classTimeZoneForName(record.name),
+    };
+  });
   const rules = await listSeriesRules(inst);
   return {
-    records: items.map((r) => projectSeriesRecord(r, rules)),
+    records: records.map((r) => projectSeriesRecord(r, rules)),
     more: false,
     source: 'Sadhana DynamoDB',
   };
@@ -448,20 +482,23 @@ export async function createSchedule(
   const illegal = Object.keys(body).filter((k) => !accepted.has(k));
   if (illegal.length) throw httpError(400, `Unexpected fields: ${illegal.join(', ')}`);
   const now = new Date().toISOString();
+  const linkedMaster =
+    body.recordType === 'class-session' && typeof body.classId === 'string'
+      ? await getScheduleRecord(inst, body.classId)
+      : null;
+  if (body.recordType === 'class-session' && linkedMaster?.recordType !== 'class')
+    throw httpError(400, 'The session must belong to a master class in the same institution.');
+  const timeZone = linkedMaster ? classTimeZone(linkedMaster) : classTimeZoneForName(body.name);
   const record = validateScheduleRecord({
     ...body,
     id: `EVT-${randomUUID()}`,
     institution: inst,
-    timezone: 'Europe/London',
+    timezone: timeZone,
+    ...(body.recordType === 'class' ? indiaClassTimeDefaults(body.name) : {}),
     version: 1,
     createdAt: now,
     updatedAt: now,
   } as ScheduleRecord);
-  if (record.recordType === 'class-session') {
-    const master = await getScheduleRecord(inst, record.classId!);
-    if (master?.recordType !== 'class')
-      throw httpError(400, 'The session must belong to a master class in the same institution.');
-  }
   try {
     await db.send(
       new PutCommand({

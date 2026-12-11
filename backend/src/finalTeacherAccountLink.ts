@@ -110,7 +110,9 @@ export function makeFinalTeacherAccountLink(
     )
       throw httpError(400, 'Type the teacher’s full name exactly to confirm the link.');
 
-    const guardId = cognitoSubjectGuardId(cognitoSub);
+    // Keep teacher uniqueness separate from the learner/guardian account
+    // anchor: one Sadhana login can legitimately hold both kinds of role.
+    const guardId = `${cognitoSubjectGuardId(cognitoSub)}#teacher`;
     const [guard, linked] = await Promise.all([
       db.send(
         new GetCommand({
@@ -129,7 +131,10 @@ export function makeFinalTeacherAccountLink(
         }),
       ),
     ]);
-    if (guard.Item || (linked.Items ?? []).length || linked.LastEvaluatedKey)
+    const alreadyLinkedTeacher = (linked.Items ?? []).some((candidate: any) =>
+      candidate.personTypes?.includes('teacher'),
+    );
+    if (guard.Item || alreadyLinkedTeacher || linked.LastEvaluatedKey)
       throw httpError(409, 'This Sadhana login is already linked to a person.');
 
     const timestamp = now();

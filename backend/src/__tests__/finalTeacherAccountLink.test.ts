@@ -190,9 +190,9 @@ test('rejects unrelated academy, cross-academy admin gap, stale versions, and li
   );
 
   for (const options of [
-    { linked: [{ personId: 'OTHER' }] },
+    { linked: [{ personId: 'OTHER', personTypes: ['teacher'] }] },
     { linkedCursor: { personId: 'MORE' } },
-    { guard: { counterId: 'guard', personId: 'OTHER' } },
+    { guard: { counterId: 'guard#teacher', personId: 'OTHER' } },
     {
       person: {
         ...teacher,

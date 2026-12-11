@@ -29,7 +29,7 @@ export interface ScheduleRecord {
   classId?: string;
   sessionOverrideFields?: string[];
   teacherResponse?: 'attending';
-  timezone: 'Europe/London';
+  timezone: 'Europe/London' | 'Asia/Kolkata';
   version?: number;
   affectsClasses?: boolean;
   lifecycleStatus?: 'active' | 'paused' | 'archived';
@@ -581,6 +581,10 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         emailVerified: boolean;
         phone: string;
         phoneVerified: boolean;
+        hasGuardianProfile: boolean;
+        phoneSyncRequired: boolean;
+        phoneVerificationRequired: boolean;
+        registeredPhone: string;
         photoUrl?: string;
       }>('GET', '/me/profile'),
     updateMyProfile: (data: { name: string; givenName: string; familyName: string }) =>
@@ -592,8 +596,32 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         emailVerified: boolean;
         phone: string;
         phoneVerified: boolean;
+        hasGuardianProfile: boolean;
+        phoneSyncRequired: boolean;
+        phoneVerificationRequired: boolean;
+        registeredPhone: string;
         photoUrl?: string;
       }>('PATCH', '/me/profile', { body: data }),
+    syncMyVerifiedPhone: () =>
+      request<{
+        updatedFamilies: number;
+        updatedPeople: number;
+        eligible: boolean;
+        profile: {
+          name: string;
+          givenName: string;
+          familyName: string;
+          email: string;
+          emailVerified: boolean;
+          phone: string;
+          phoneVerified: boolean;
+          hasGuardianProfile: boolean;
+          phoneSyncRequired: boolean;
+          phoneVerificationRequired: boolean;
+          registeredPhone: string;
+          photoUrl?: string;
+        };
+      }>('POST', '/me/profile/phone-sync'),
     uploadMyPhoto: (base64: string) =>
       request<{ photoUrl: string; updated: boolean }>('POST', '/photos/me', { body: { base64 } }),
     uploadAdministratorPhoto: (username: string, base64: string) =>

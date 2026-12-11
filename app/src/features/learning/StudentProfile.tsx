@@ -79,13 +79,30 @@ export function StudentProfile({ context }: { context: StudentPortalContext }) {
     setPhoneNotice('');
     try {
       await cloud.verifyPhoneChange(code);
-      const updated = await cloud.api.getMyProfile();
+      const sync = await cloud.api.syncMyVerifiedPhone();
+      const updated = sync.profile;
       setAccountProfile(updated);
       setPhone(updated.phone || '');
       setPhoneStep('edit');
       setCode('');
-      setPhoneNotice('Phone number verified.');
+      setPhoneNotice(
+        !sync.eligible
+          ? 'Phone verified. Your Sadhana family profile is not linked to this sign-in yet, so there are no family contact records to update.'
+          : sync.updatedPeople
+            ? `Phone verified and updated across ${sync.updatedPeople} Sadhana contact record${sync.updatedPeople === 1 ? '' : 's'}.`
+            : 'Phone number verified.',
+      );
     } catch (error) {
+      const refreshed = await cloud.api.getMyProfile().catch(() => undefined);
+      if (refreshed?.phoneVerified) {
+        setAccountProfile(refreshed);
+        setPhone(refreshed.phone || '');
+        setPhoneStep('edit');
+        setCode('');
+        setPhoneNotice(
+          'Your number is verified. The Sadhana contact update did not finish; retry from My Profile.',
+        );
+      }
       setPhoneError(error instanceof Error ? error.message : 'Could not verify the phone number');
     } finally {
       setPhoneBusy(false);

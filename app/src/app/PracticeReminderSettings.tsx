@@ -2,12 +2,13 @@ import { Fragment, useCallback, useEffect, useState } from 'react';
 import { BellRing, CalendarDays, Clock3, Eye, LoaderCircle, Save } from 'lucide-react';
 import type { ScheduleRecord } from '../api/sadhanaClient';
 import { WhatsAppIcon } from './WhatsAppIcon';
+import { classTimeZone, classTimeZoneLabel } from '../classTimeZones';
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const DEFAULT_MESSAGE =
   'A friendly practice reminder from your class. Take a little time to practise today, then log your practice in Sadhana.';
 const DEFAULT_ATTENDANCE_MESSAGE =
-  '⏰ *{academy} · {className}*\nYour class is {reminderLead}.\n*{date} · {timeRange} UK time*\nLocation: {location}\nSee you there!';
+  '⏰ *{academy} · {className}*\nYour class is {reminderLead}.\n*{date} · {timeRange} {timeZone}*\nLocation: {location}\nSee you there!';
 const LEGACY_DEFAULT_ATTENDANCE_MESSAGE =
   'A reminder for your {className} class. Please check Sadhana for the latest details.';
 
@@ -37,9 +38,9 @@ const defaultDraft = (): ReminderDraft => ({
   version: 0,
 });
 
-function londonToday() {
+function todayInZone(timeZone: string) {
   const parts = new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/London',
+    timeZone,
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
@@ -48,9 +49,9 @@ function londonToday() {
   return `${get('year')}-${get('month')}-${get('day')}`;
 }
 
-function formatSessionDate(date: string) {
+function formatSessionDate(date: string, timeZone: string) {
   return new Intl.DateTimeFormat('en-GB', {
-    timeZone: 'Europe/London',
+    timeZone,
     weekday: 'long',
     day: 'numeric',
     month: 'long',
@@ -267,6 +268,7 @@ export function PracticeReminderSettings({
           {classes.map((record) => {
             const key = `${record.institution}:${record.id}`;
             const draft = drafts[key] || defaultDraft();
+            const sessionTimeZone = classTimeZone(record);
             const days = [...draft.daysOfWeek]
               .sort((a, b) => a - b)
               .map((day) => WEEKDAYS[day])
@@ -281,19 +283,23 @@ export function PracticeReminderSettings({
                   session.classId === record.id &&
                   session.institution === record.institution &&
                   !!session.date &&
-                  session.date >= londonToday(),
+                  session.date >= todayInZone(sessionTimeZone),
               )
               .sort((a, b) => String(a.date).localeCompare(String(b.date)))
               .find((session) => session.status !== 'cancelled');
             const sessionDate = nextActiveSession?.date
-              ? formatSessionDate(nextActiveSession.date)
+              ? formatSessionDate(nextActiveSession.date, sessionTimeZone)
               : '';
             const sessionLocation = nextActiveSession?.location?.trim() || '';
-            const attendanceTemplate =
+            const rawAttendanceTemplate =
               !draft.attendanceMessage ||
               draft.attendanceMessage === LEGACY_DEFAULT_ATTENDANCE_MESSAGE
                 ? DEFAULT_ATTENDANCE_MESSAGE
                 : draft.attendanceMessage;
+            const attendanceTemplate =
+              sessionTimeZone === 'Asia/Kolkata'
+                ? rawAttendanceTemplate.replace(/4(?:[.:]00)?\s*pm\s*IST/gi, '{timeRange} IST')
+                : rawAttendanceTemplate;
             const attendanceLead =
               draft.attendanceLeadHours === 24
                 ? 'tomorrow'
@@ -307,6 +313,10 @@ export function PracticeReminderSettings({
               )
               .replaceAll('{time}', nextActiveSession?.startTime || 'Time to be confirmed')
               .replaceAll('{endTime}', nextActiveSession?.endTime || '')
+              .replaceAll(
+                '{timeZone}',
+                classTimeZoneLabel(sessionTimeZone, nextActiveSession?.date),
+              )
               .replaceAll('{location}', sessionLocation)
               .replaceAll('{reminderLead}', attendanceLead)
               .replaceAll('{academy}', record.institution === 'sruti' ? 'Śruti' : 'Raaga Sudha')
@@ -317,8 +327,9 @@ export function PracticeReminderSettings({
             const hasTime =
               attendanceTemplate.includes('{timeRange}') || attendanceTemplate.includes('{time}');
             const sessionDetails = [
-              !hasDate || !hasTime
-                ? `${sessionDate || 'Date to be confirmed'} · ${formatSessionTimeRange(nextActiveSession?.startTime, nextActiveSession?.endTime)} UK time`
+              !hasDate ? sessionDate || 'Date to be confirmed' : '',
+              !hasTime
+                ? `Class time: ${formatSessionTimeRange(nextActiveSession?.startTime, nextActiveSession?.endTime)} ${classTimeZoneLabel(sessionTimeZone, nextActiveSession?.date)}`
                 : '',
               sessionLocation && !attendanceTemplate.includes('{location}')
                 ? `Location: ${sessionLocation}`
@@ -442,8 +453,8 @@ export function PracticeReminderSettings({
                                 <small>
                                   Session date, time and location are added from each scheduled
                                   session. Use {'{className}'}, {'{date}'}, {'{timeRange}'},{' '}
-                                  {'{location}'}, {'{academy}'}, or {'{reminderLead}'} to include
-                                  current session details.
+                                  {'{timeZone}'}, {'{location}'}, {'{academy}'}, or{' '}
+                                  {'{reminderLead}'} to include current session details.
                                 </small>
                               </label>
                             )}

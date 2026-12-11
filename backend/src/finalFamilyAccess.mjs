@@ -32,7 +32,12 @@ const publicStudent = (student, kind, inst) => ({
 export async function finalLinkedStudents(institution, subject, reader) {
   if (!validInstitution(institution)) throw error(400, 'Choose a valid institution.');
   if (!validId(subject)) throw error(401, 'Verified account required.');
-  const candidates = await reader.peopleForSubject(subject);
+  // A Cognito account may hold independent teacher and learner/guardian
+  // identities. Resolve learner access only from learner-side profiles so a
+  // teacher record for the same login cannot make the learner link ambiguous.
+  const candidates = (await reader.peopleForSubject(subject)).filter(
+    (person) => person.personTypes?.includes('student') || person.personTypes?.includes('guardian'),
+  );
   let matched = matchingCognitoActor(candidates, subject, institution);
   // An accepted invitation binds this exact Cognito subject to the imported
   // registration and family. Reconcile invited parents on their first login;
