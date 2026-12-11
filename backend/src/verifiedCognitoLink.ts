@@ -301,7 +301,8 @@ export function makeM9VerifiedCognitoLink(
     const familyPhoneChanged =
       !!phoneToCopy &&
       (family.phone !== phoneToCopy ||
-        (family.legacyPayload && typeof family.legacyPayload === 'object' &&
+        (family.legacyPayload &&
+          typeof family.legacyPayload === 'object' &&
           family.legacyPayload.phone !== phoneToCopy));
     try {
       await db.send(
