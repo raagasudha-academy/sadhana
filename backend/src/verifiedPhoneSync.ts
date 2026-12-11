@@ -185,7 +185,10 @@ export function makeVerifiedPhoneSync(db: Db) {
           family,
           guardian: person,
           institutions: new Set<string>(),
-          students: new Map<string, { person: Row; institution: string }>(),
+          students: new Map<
+            string,
+            { person: Row; institution: string; preferencesPath: string }
+          >(),
         };
         for (const institution of scopedInstitutions) plan.institutions.add(institution);
         for (const link of links) {
