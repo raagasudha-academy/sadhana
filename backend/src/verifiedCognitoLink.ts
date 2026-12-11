@@ -250,6 +250,82 @@ export function makeM9VerifiedCognitoLink(
         )
       ).Item;
     }
+    const inheritedChildren: Row[] = [];
+    if (phoneToCopy) {
+      const candidates: Row[] = [];
+      let cursor: Row | undefined;
+      do {
+        const page = await db.send(
+          new QueryCommand({
+            TableName: table('family-links'),
+            IndexName: 'FamilyMembersIndex',
+            KeyConditionExpression: 'familyId=:family',
+            ExpressionAttributeValues: { ':family': family.familyId },
+            Limit: 100,
+            ExclusiveStartKey: cursor,
+          }),
+        );
+        candidates.push(...(page.Items || []));
+        cursor = page.LastEvaluatedKey;
+        if (candidates.length > 200)
+          throw httpError(413, 'Too many linked child contacts; academy review is needed.');
+      } while (cursor);
+      const childLinks = await Promise.all(
+        candidates
+          .filter((candidate) => candidate.linkId)
+          .map(
+            async (candidate) =>
+              (
+                await db.send(
+                  new GetCommand({
+                    TableName: table('family-links'),
+                    Key: { linkId: candidate.linkId },
+                    ConsistentRead: true,
+                  }),
+                )
+              ).Item as Row | undefined,
+          ),
+      );
+      const childIds = new Set<string>();
+      for (const link of childLinks) {
+        if (
+          !link ||
+          link.familyId !== family.familyId ||
+          link.guardianPersonId !== person.personId ||
+          link.institutionId !== 'raaga' ||
+          link.accessStatus !== 'approved' ||
+          link.relationshipVerified !== true ||
+          typeof link.studentId !== 'string' ||
+          childIds.has(link.studentId)
+        )
+          continue;
+        childIds.add(link.studentId);
+        const child = (
+          await db.send(
+            new GetCommand({
+              TableName: table('people'),
+              Key: { personId: link.studentId },
+              ConsistentRead: true,
+            }),
+          )
+        ).Item as Row | undefined;
+        const contact = child?.studentProfile?.contactPreferences;
+        if (
+          child &&
+          child.familyId === family.familyId &&
+          child.status === 'active' &&
+          child.personTypes?.includes('student') &&
+          child.institutionIds?.includes('raaga') &&
+          contact?.phoneSource === 'guardian' &&
+          (!contact.guardianPersonId || contact.guardianPersonId === person.personId) &&
+          child.phone !== phoneToCopy
+        )
+          inheritedChildren.push(child);
+      }
+      // Keep the link and inherited contact updates in one DynamoDB transaction.
+      if (inheritedChildren.length > 90)
+        throw httpError(413, 'Too many linked child contacts; academy review is needed.');
+    }
     if (legacyGuard && legacyGuard.personId !== person.personId) {
       const legacyOwner = (
         await db.send(
@@ -398,6 +474,28 @@ export function makeM9VerifiedCognitoLink(
                   },
                 ]
               : []),
+            ...inheritedChildren.map((child) => ({
+              Update: {
+                TableName: table('people'),
+                Key: { personId: child.personId },
+                UpdateExpression: 'SET phone=:phone,updatedAt=:now,#v=:next',
+                ConditionExpression:
+                  'attribute_exists(personId) AND familyId=:family AND #status=:active AND contains(institutionIds,:institution) AND contains(personTypes,:student) AND studentProfile.contactPreferences.phoneSource=:source AND (attribute_not_exists(studentProfile.contactPreferences.guardianPersonId) OR studentProfile.contactPreferences.guardianPersonId=:guardian) AND version=:previous',
+                ExpressionAttributeNames: { '#v': 'version', '#status': 'status' },
+                ExpressionAttributeValues: {
+                  ':phone': phoneToCopy,
+                  ':now': now,
+                  ':next': Number(child.version) + 1,
+                  ':family': family.familyId,
+                  ':active': 'active',
+                  ':institution': 'raaga',
+                  ':student': 'student',
+                  ':source': 'guardian',
+                  ':guardian': person.personId,
+                  ':previous': Number(child.version),
+                },
+              },
+            })),
             {
               Put: {
                 TableName: table('counters'),
