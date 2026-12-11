@@ -626,6 +626,11 @@
 .app-shell .student-nav-section .sidebar-section-label {
   margin: 0 14px 7px;
 }
+.app-shell .student-account-section {
+  margin-top: 10px;
+  padding-top: 9px;
+  border-top: 1px solid #43516b;
+}
 .app-shell .teacher-nav-section {
   margin: 2px 0 7px;
 }
