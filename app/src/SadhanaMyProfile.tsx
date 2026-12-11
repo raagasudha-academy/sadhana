@@ -55,7 +55,9 @@ function groupFamilyStudents(
     const hasOneStudentPerAcademy =
       new Set(group.map((student) => student.institution)).size === group.length;
     if (firstStudent && group.length > 1 && hasOneStudentPerAcademy) {
-      return [{ name: displayNames[firstStudent.id]?.trim() || firstStudent.name, students: group }];
+      return [
+        { name: displayNames[firstStudent.id]?.trim() || firstStudent.name, students: group },
+      ];
     }
     return group.map((student) => ({
       name: displayNames[student.id]?.trim() || student.name,
