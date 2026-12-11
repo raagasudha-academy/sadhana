@@ -26,6 +26,7 @@ export interface M9IdentityProvider {
   send(command: any): Promise<any>;
 }
 const idPattern = /^web_[a-f0-9]{64}$/;
+type Row = Record<string, any>;
 const validEmail = (s: string) =>
   /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/.test(s) && s.length <= 254;
 const attr = (attrs: Array<{ Name?: string; Value?: string }> | undefined, key: string) =>
@@ -147,6 +148,16 @@ export function makeM9VerifiedCognitoLink(
       throw httpError(409, 'Unexpected Cognito identity.');
     if (person.cognitoSub && person.cognitoSub !== subject)
       throw httpError(409, 'Primary contact already uses another Cognito identity.');
+    // Raagasudha registration details remain authoritative except for a phone
+    // number Cognito has already verified. Copy that one value when linking.
+    const cognitoPhone = attr(exact[0].Attributes, 'phone_number');
+    const phoneToCopy =
+      finalMode &&
+      institution === 'raaga' &&
+      attr(exact[0].Attributes, 'phone_number_verified') === 'true' &&
+      /^\+[1-9]\d{7,14}$/.test(cognitoPhone)
+        ? cognitoPhone
+        : undefined;
     // Guard the identity association with a transaction, not a non-unique GSI.
     const legacyGuardKey = cognitoSubjectGuardId(subject),
       guardKey = guardianInstitutionGuardId(subject, institution);
@@ -201,6 +212,44 @@ export function makeM9VerifiedCognitoLink(
         409,
         'Cognito account is already linked to another identity in this institution.',
       );
+    let phoneGuard: Row | undefined;
+    let oldPhoneGuard: Row | undefined;
+    const previousPhone = String(family.phone || person.phone || '');
+    const phoneGuardId = phoneToCopy ? `FAMILY_PHONE#raaga#${phoneToCopy}` : '';
+    const oldPhoneGuardId =
+      phoneToCopy && previousPhone && previousPhone !== phoneToCopy
+        ? `FAMILY_PHONE#raaga#${previousPhone}`
+        : '';
+    if (phoneGuardId) {
+      phoneGuard = (
+        await db.send(
+          new GetCommand({
+            TableName: table('counters'),
+            Key: { counterId: phoneGuardId },
+            ConsistentRead: true,
+          }),
+        )
+      ).Item;
+      if (
+        phoneGuard &&
+        (phoneGuard.familyId !== family.familyId || phoneGuard.personId !== person.personId)
+      )
+        throw httpError(
+          409,
+          'Verified Cognito phone number is already assigned to another family in the academy.',
+        );
+    }
+    if (oldPhoneGuardId) {
+      oldPhoneGuard = (
+        await db.send(
+          new GetCommand({
+            TableName: table('counters'),
+            Key: { counterId: oldPhoneGuardId },
+            ConsistentRead: true,
+          }),
+        )
+      ).Item;
+    }
     if (legacyGuard && legacyGuard.personId !== person.personId) {
       const legacyOwner = (
         await db.send(
@@ -248,6 +297,12 @@ export function makeM9VerifiedCognitoLink(
     )
       throw httpError(409, 'Account provisioning state changed; administrator review required.');
     const now = new Date().toISOString();
+    const familyVersion = Number.isSafeInteger(family.version) ? family.version : 0;
+    const familyPhoneChanged =
+      !!phoneToCopy &&
+      (family.phone !== phoneToCopy ||
+        (family.legacyPayload && typeof family.legacyPayload === 'object' &&
+          family.legacyPayload.phone !== phoneToCopy));
     try {
       await db.send(
         new TransactWriteCommand({
@@ -256,12 +311,15 @@ export function makeM9VerifiedCognitoLink(
               Update: {
                 TableName: table('people'),
                 Key: { personId: person.personId },
-                UpdateExpression: 'SET cognitoSub=:sub,updatedAt=:now,version=:next',
+                UpdateExpression:
+                  'SET cognitoSub=:sub,updatedAt=:now,version=:next' +
+                  (phoneToCopy ? ',phone=:phone' : ''),
                 ConditionExpression:
                   'attribute_exists(personId) AND institutionIds = :insts AND familyId=:family AND #status=:active AND (attribute_not_exists(cognitoSub) OR cognitoSub=:sub) AND version=:previous',
                 ExpressionAttributeNames: { '#status': 'status' },
                 ExpressionAttributeValues: {
                   ':sub': subject,
+                  ...(phoneToCopy ? { ':phone': phoneToCopy } : {}),
                   ':now': now,
                   ':next': Number(person.version) + 1,
                   ':insts': person.institutionIds,
@@ -271,6 +329,74 @@ export function makeM9VerifiedCognitoLink(
                 },
               },
             },
+            ...(familyPhoneChanged
+              ? [
+                  {
+                    Update: {
+                      TableName: table('families'),
+                      Key: { familyId: family.familyId },
+                      UpdateExpression:
+                        'SET #phone=:phone,updatedAt=:now,#v=:next' +
+                        (family.legacyPayload && typeof family.legacyPayload === 'object'
+                          ? ',#legacy.#phone=:phone'
+                          : ''),
+                      ConditionExpression:
+                        'primaryContactPersonId=:guardian AND institutionIds=:institutions AND #status=:active AND (attribute_not_exists(#v) OR #v=:previous)',
+                      ExpressionAttributeNames: {
+                        '#phone': 'phone',
+                        '#v': 'version',
+                        '#status': 'status',
+                        ...(family.legacyPayload && typeof family.legacyPayload === 'object'
+                          ? { '#legacy': 'legacyPayload' }
+                          : {}),
+                      },
+                      ExpressionAttributeValues: {
+                        ':phone': phoneToCopy,
+                        ':now': now,
+                        ':next': familyVersion + 1,
+                        ':guardian': person.personId,
+                        ':institutions': family.institutionIds,
+                        ':active': 'active',
+                        ':previous': familyVersion,
+                      },
+                    },
+                  },
+                ]
+              : []),
+            ...(phoneToCopy && !phoneGuard
+              ? [
+                  {
+                    Put: {
+                      TableName: table('counters'),
+                      Item: {
+                        counterId: phoneGuardId,
+                        institutionId: 'raaga',
+                        familyId: family.familyId,
+                        personId: person.personId,
+                        sequenceType: 'FAMILY_PHONE_GUARD',
+                        createdAt: now,
+                      },
+                      ConditionExpression: 'attribute_not_exists(counterId)',
+                    },
+                  },
+                ]
+              : []),
+            ...(oldPhoneGuard?.familyId === family.familyId &&
+            oldPhoneGuard?.personId === person.personId
+              ? [
+                  {
+                    Delete: {
+                      TableName: table('counters'),
+                      Key: { counterId: oldPhoneGuardId },
+                      ConditionExpression: 'familyId=:family AND personId=:person',
+                      ExpressionAttributeValues: {
+                        ':family': family.familyId,
+                        ':person': person.personId,
+                      },
+                    },
+                  },
+                ]
+              : []),
             {
               Put: {
                 TableName: table('counters'),
