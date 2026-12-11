@@ -38,11 +38,7 @@ import {
 import { matchesTeacherName } from './teacherNameMatch.ts';
 import type { SeriesRule } from './scheduleSeries.ts';
 import { calculateSeriesImpact } from './calendarImpact.ts';
-import {
-  classTimeZone,
-  classTimeZoneForName,
-  indiaClassTimeDefaults,
-} from './classTimeZones.ts';
+import { classTimeZone, classTimeZoneForName, indiaClassTimeDefaults } from './classTimeZones.ts';
 const db = makeRoutedClient();
 const table = () => {
   if (!process.env.SADHANA_TABLE_NAME) throw Error('Missing DynamoDB table name');
@@ -110,10 +106,13 @@ export async function listSchedule(inst: ScheduleInstitution, claims: Claims) {
   const classById = new Map<string, ScheduleRecord>(
     items
       .filter((record) => record.recordType === 'class')
-      .map((record) => [
-        record.id,
-        { ...record, ...indiaClassTimeDefaults(record.name), timezone: classTimeZone(record) },
-      ] as const),
+      .map(
+        (record) =>
+          [
+            record.id,
+            { ...record, ...indiaClassTimeDefaults(record.name), timezone: classTimeZone(record) },
+          ] as const,
+      ),
   );
   const records = items.map((record) => {
     if (record.recordType === 'class')
@@ -489,9 +488,7 @@ export async function createSchedule(
       : null;
   if (body.recordType === 'class-session' && linkedMaster?.recordType !== 'class')
     throw httpError(400, 'The session must belong to a master class in the same institution.');
-  const timeZone = linkedMaster
-    ? classTimeZone(linkedMaster)
-    : classTimeZoneForName(body.name);
+  const timeZone = linkedMaster ? classTimeZone(linkedMaster) : classTimeZoneForName(body.name);
   const record = validateScheduleRecord({
     ...body,
     id: `EVT-${randomUUID()}`,

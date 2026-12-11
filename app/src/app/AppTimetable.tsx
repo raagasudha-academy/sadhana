@@ -510,46 +510,46 @@ export function Timetable({
       const calendarEnd = record.allDay
         ? { dateISO: day, time: '00:00' }
         : ukCalendarTime(day, record.endTime, timeZone);
-      return ({
-      venueId: record.venueId,
-      venueAddress: linkedVenue?.address || record.location || '',
-      id: record.id + '-' + day,
-      recordId: record.id,
-      expectedVersion: record.version,
-      recordType: record.recordType,
-      classId: record.classId,
-      seriesMasterVersion: masterClass?.version,
-      seriesRecurrence: record.seriesRecurrence || masterClass?.recurrence || inferredRecurrence,
-      name: record.name,
-      programme: record.programme,
-      institution: record.institution,
-      dateISO: calendarStart.dateISO,
-      date: new Date(`${calendarStart.dateISO}T12:00:00Z`),
-      time: calendarStart.time,
-      endTime: calendarEnd.time,
-      classTimeZone: timeZone,
-      classTimeZoneLabel: classTimeZoneLabel(timeZone, day),
-      duration: record.allDay
-        ? 0
-        : Number(record.endTime?.slice(0, 2)) * 60 +
-          Number(record.endTime?.slice(3)) -
-          (Number(record.startTime?.slice(0, 2)) * 60 + Number(record.startTime?.slice(3))),
-      allDay: record.allDay,
-      endDate: record.endDate,
-      teacher: record.teacher || 'Not assigned',
-      mode: record.mode || 'Event',
-      venue: linkedVenue?.name || record.location || '—',
-      status:
-        record.status === 'cancelled'
-          ? 'Cancelled'
-          : record.status === 'tentative'
-            ? 'Tentative'
-            : 'Scheduled',
-      studentCount: 0,
-      sadhana: true,
-      original: record,
-      attentionItems,
-      });
+      return {
+        venueId: record.venueId,
+        venueAddress: linkedVenue?.address || record.location || '',
+        id: record.id + '-' + day,
+        recordId: record.id,
+        expectedVersion: record.version,
+        recordType: record.recordType,
+        classId: record.classId,
+        seriesMasterVersion: masterClass?.version,
+        seriesRecurrence: record.seriesRecurrence || masterClass?.recurrence || inferredRecurrence,
+        name: record.name,
+        programme: record.programme,
+        institution: record.institution,
+        dateISO: calendarStart.dateISO,
+        date: new Date(`${calendarStart.dateISO}T12:00:00Z`),
+        time: calendarStart.time,
+        endTime: calendarEnd.time,
+        classTimeZone: timeZone,
+        classTimeZoneLabel: classTimeZoneLabel(timeZone, day),
+        duration: record.allDay
+          ? 0
+          : Number(record.endTime?.slice(0, 2)) * 60 +
+            Number(record.endTime?.slice(3)) -
+            (Number(record.startTime?.slice(0, 2)) * 60 + Number(record.startTime?.slice(3))),
+        allDay: record.allDay,
+        endDate: record.endDate,
+        teacher: record.teacher || 'Not assigned',
+        mode: record.mode || 'Event',
+        venue: linkedVenue?.name || record.location || '—',
+        status:
+          record.status === 'cancelled'
+            ? 'Cancelled'
+            : record.status === 'tentative'
+              ? 'Tentative'
+              : 'Scheduled',
+        studentCount: 0,
+        sadhana: true,
+        original: record,
+        attentionItems,
+      };
     });
   };
   const openCalendarItem = (s: any) =>
@@ -1385,8 +1385,7 @@ export function Timetable({
               <div>
                 <h2>{editingMaster ? 'Edit master class' : 'Class details'}</h2>
                 <p>
-                  {master.name}{' '}
-                  <Pill>{classTimeZoneLabel(classTimeZone(master))}</Pill>
+                  {master.name} <Pill>{classTimeZoneLabel(classTimeZone(master))}</Pill>
                 </p>
               </div>
               <button className="reg-icon-btn" onClick={() => setMaster(null)} aria-label="Close">

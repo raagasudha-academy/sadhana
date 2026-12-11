@@ -15,7 +15,8 @@ export function classTimeZoneForName(name: unknown): ClassTimeZone {
 }
 
 export function classTimeZone(record: any): ClassTimeZone {
-  return record?.timezone === 'Asia/Kolkata' || classTimeZoneForName(record?.name) === 'Asia/Kolkata'
+  return record?.timezone === 'Asia/Kolkata' ||
+    classTimeZoneForName(record?.name) === 'Asia/Kolkata'
     ? 'Asia/Kolkata'
     : 'Europe/London';
 }

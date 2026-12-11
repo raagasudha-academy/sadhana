@@ -6,7 +6,11 @@ const INDIA_TIME_CLASSES = new Set([
   'vedic chanting atp adult group 1',
   'vedic chanting mysore adult group',
 ]);
-const INDIA_CLASS_TIME = { timezone: 'Asia/Kolkata' as const, startTime: '16:00', endTime: '17:00' };
+const INDIA_CLASS_TIME = {
+  timezone: 'Asia/Kolkata' as const,
+  startTime: '16:00',
+  endTime: '17:00',
+};
 
 export function classTimeZoneForName(name: unknown): ClassTimeZone {
   const key = String(name || '')
@@ -61,7 +65,13 @@ function zonedParts(instant: number, timeZone: ClassTimeZone) {
     hourCycle: 'h23',
   }).formatToParts(new Date(instant));
   const get = (type: string) => Number(parts.find((part) => part.type === type)?.value);
-  return { year: get('year'), month: get('month'), day: get('day'), hour: get('hour'), minute: get('minute') };
+  return {
+    year: get('year'),
+    month: get('month'),
+    day: get('day'),
+    hour: get('hour'),
+    minute: get('minute'),
+  };
 }
 
 function offsetAt(instant: number, timeZone: ClassTimeZone) {
@@ -94,7 +104,9 @@ export function classWallTimeToUtc(date: string, time: string, timeZone: ClassTi
   const unique = [...new Set(matches)];
   if (unique.length !== 1)
     throw new Error(
-      unique.length ? 'Ambiguous class time due to a clock change.' : 'Class time does not exist due to a clock change.',
+      unique.length
+        ? 'Ambiguous class time due to a clock change.'
+        : 'Class time does not exist due to a clock change.',
     );
   return unique[0];
 }

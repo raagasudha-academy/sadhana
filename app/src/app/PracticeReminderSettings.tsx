@@ -313,7 +313,10 @@ export function PracticeReminderSettings({
               )
               .replaceAll('{time}', nextActiveSession?.startTime || 'Time to be confirmed')
               .replaceAll('{endTime}', nextActiveSession?.endTime || '')
-              .replaceAll('{timeZone}', classTimeZoneLabel(sessionTimeZone, nextActiveSession?.date))
+              .replaceAll(
+                '{timeZone}',
+                classTimeZoneLabel(sessionTimeZone, nextActiveSession?.date),
+              )
               .replaceAll('{location}', sessionLocation)
               .replaceAll('{reminderLead}', attendanceLead)
               .replaceAll('{academy}', record.institution === 'sruti' ? 'Śruti' : 'Raaga Sudha')
@@ -450,8 +453,8 @@ export function PracticeReminderSettings({
                                 <small>
                                   Session date, time and location are added from each scheduled
                                   session. Use {'{className}'}, {'{date}'}, {'{timeRange}'},{' '}
-                                  {'{timeZone}'}, {'{location}'}, {'{academy}'}, or {'{reminderLead}'} to include
-                                  current session details.
+                                  {'{timeZone}'}, {'{location}'}, {'{academy}'}, or{' '}
+                                  {'{reminderLead}'} to include current session details.
                                 </small>
                               </label>
                             )}

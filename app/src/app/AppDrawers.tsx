@@ -879,7 +879,9 @@ export function SessionDrawer({
                 <label className="sadhana-edit-field">
                   <span>
                     Start time
-                    {classTimeZone(session.original || session) === 'Asia/Kolkata' ? ' (IST)' : ' (UK time)'}
+                    {classTimeZone(session.original || session) === 'Asia/Kolkata'
+                      ? ' (IST)'
+                      : ' (UK time)'}
                   </span>
                   <input
                     type="time"
@@ -891,7 +893,9 @@ export function SessionDrawer({
                 <label className="sadhana-edit-field">
                   <span>
                     End time
-                    {classTimeZone(session.original || session) === 'Asia/Kolkata' ? ' (IST)' : ' (UK time)'}
+                    {classTimeZone(session.original || session) === 'Asia/Kolkata'
+                      ? ' (IST)'
+                      : ' (UK time)'}
                   </span>
                   <input
                     type="time"

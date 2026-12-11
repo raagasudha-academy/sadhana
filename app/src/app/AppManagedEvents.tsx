@@ -749,7 +749,9 @@ export function ManagedEvents({
                 <div className="sadhana-additional-context">
                   <div>
                     <small>Class time zone</small>
-                    <strong>{selectedClassTimeZone === 'Asia/Kolkata' ? 'IST · India time' : 'UK time'}</strong>
+                    <strong>
+                      {selectedClassTimeZone === 'Asia/Kolkata' ? 'IST · India time' : 'UK time'}
+                    </strong>
                   </div>
                   <div>
                     <small>Programme</small>
@@ -820,7 +822,8 @@ export function ManagedEvents({
                             />
                           </label>
                           <label>
-                            Start time {selectedClassTimeZone === 'Asia/Kolkata' ? '(IST)' : '(UK time)'}
+                            Start time{' '}
+                            {selectedClassTimeZone === 'Asia/Kolkata' ? '(IST)' : '(UK time)'}
                             <input
                               aria-label={`Additional session ${i + 1} start`}
                               type="time"
@@ -837,7 +840,8 @@ export function ManagedEvents({
                             />
                           </label>
                           <label>
-                            End time {selectedClassTimeZone === 'Asia/Kolkata' ? '(IST)' : '(UK time)'}
+                            End time{' '}
+                            {selectedClassTimeZone === 'Asia/Kolkata' ? '(IST)' : '(UK time)'}
                             <input
                               aria-label={`Additional session ${i + 1} end`}
                               type="time"
@@ -1251,7 +1255,9 @@ export function ManagedEvents({
                         ))}
                       </div>
                       <p style={{ fontSize: 12, color: '#64748b', margin: '9px 0 0' }}>
-                        {entryTimeZone === 'Asia/Kolkata' ? 'Class time: IST' : 'Class time: UK local time'}
+                        {entryTimeZone === 'Asia/Kolkata'
+                          ? 'Class time: IST'
+                          : 'Class time: UK local time'}
                         {' · '}No records are changed during preview
                       </p>
                       {recurringPreview.duplicateNames?.length > 0 && (

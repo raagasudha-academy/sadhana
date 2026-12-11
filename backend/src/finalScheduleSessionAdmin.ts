@@ -17,10 +17,7 @@ import type { ScheduleRecord } from './scheduleModel.ts';
 import { projectSeriesRecord } from './scheduleSeries.ts';
 import type { SeriesRule } from './scheduleSeries.ts';
 import { utcForWallTime } from './calendarWrite.ts';
-import {
-  classTimeZone,
-  indiaClassTimeDefaults,
-} from './classTimeZones.ts';
+import { classTimeZone, indiaClassTimeDefaults } from './classTimeZones.ts';
 import { makeLearnerActivityNotifications } from './learnerActivityNotifications.ts';
 
 export type DB = { send: (command: any) => Promise<any> };
@@ -459,7 +456,9 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
         recordType: 'class',
         institution: inst,
         timezone: classTimeZone({
-          name: String(master.name || master.legacyPayload?.name || master.calendarRecord?.name || ''),
+          name: String(
+            master.name || master.legacyPayload?.name || master.calendarRecord?.name || '',
+          ),
           timezone: master.timezone || 'Europe/London',
         }),
         ...indiaClassTimeDefaults(
@@ -680,9 +679,7 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
         throw httpError(400, 'Choose an assigned master class.');
       const { master, teacherId, assignedTeacherKey } = await assigned(inst, body.classId, claims);
       const template = master.legacyPayload ?? {};
-      const indiaDefaults = indiaClassTimeDefaults(
-        String(template.name || master.name || ''),
-      );
+      const indiaDefaults = indiaClassTimeDefaults(String(template.name || master.name || ''));
       const now = new Date().toISOString();
       const record = validateScheduleRecord({
         ...body,
@@ -902,10 +899,14 @@ export function makeM10FinalScheduleSessionAdmin(db: DB) {
       if (current.status === 'cancelled') throw httpError(409, 'This class session was cancelled.');
       if (
         Date.parse(
-          utcForWallTime(record.date!, record.startTime, classTimeZone({
-            name: String(master.legacyPayload?.name || master.name || record.name || ''),
-            timezone: master.timezone || record.timezone || 'Europe/London',
-          })),
+          utcForWallTime(
+            record.date!,
+            record.startTime,
+            classTimeZone({
+              name: String(master.legacyPayload?.name || master.name || record.name || ''),
+              timezone: master.timezone || record.timezone || 'Europe/London',
+            }),
+          ),
         ) <= Date.now()
       )
         throw httpError(409, 'Teacher confirmation is only available before the class starts.');

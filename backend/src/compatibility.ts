@@ -144,9 +144,7 @@ export function assembleSchedule(
                 ...(!overrides.has('endTime') ? { endTime: indiaDefaults.endTime } : {}),
               }
             : {}),
-          timezone: master
-            ? classTimeZone(master.record)
-            : classTimeZoneForName(record.name),
+          timezone: master ? classTimeZone(master.record) : classTimeZoneForName(record.name),
           ...(master ? { classId: master.record.id } : {}),
           ...(occurrenceRecurrence ? { seriesRecurrence: occurrenceRecurrence } : {}),
         },
