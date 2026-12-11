@@ -14,6 +14,18 @@ type Db = { send(command: any): Promise<any> };
 const institutions = ['raaga', 'sruti'] as const;
 const table = (name: string) => entityTable(name);
 const iso = () => new Date().toISOString();
+const inheritedPhonePreferences = (person: Row) => {
+  const locations = [
+    ['studentProfile.contactPreferences', person.studentProfile?.contactPreferences],
+    ['contactPreferences', person.contactPreferences],
+    [
+      'legacyPayload.studentProfile.contactPreferences',
+      person.legacyPayload?.studentProfile?.contactPreferences,
+    ],
+    ['legacyPayload.contactPreferences', person.legacyPayload?.contactPreferences],
+  ] as const;
+  return locations.find(([, preferences]) => preferences && typeof preferences === 'object');
+};
 
 export function makeVerifiedPhoneSync(db: Db) {
   const queryAll = async (name: string, index: string, key: string, value: string) => {
@@ -103,7 +115,7 @@ export function makeVerifiedPhoneSync(db: Db) {
           )
             continue;
           const student = await get('people', 'personId', String(link.studentId || ''));
-          const prefs = student?.studentProfile?.contactPreferences;
+          const prefs = student ? inheritedPhonePreferences(student)?.[1] : undefined;
           if (
             student &&
             student.familyId === family.familyId &&
@@ -137,7 +149,7 @@ export function makeVerifiedPhoneSync(db: Db) {
         family: Row;
         guardian: Row;
         institutions: Set<string>;
-        students: Map<string, { person: Row; institution: string }>;
+        students: Map<string, { person: Row; institution: string; preferencesPath: string }>;
       }
     >();
     const standalone = new Map<string, Row>();
@@ -188,7 +200,8 @@ export function makeVerifiedPhoneSync(db: Db) {
           )
             continue;
           const student = await get('people', 'personId', link.studentId);
-          const prefs = student?.studentProfile?.contactPreferences;
+          const preferences = student ? inheritedPhonePreferences(student) : undefined;
+          const prefs = preferences?.[1];
           if (
             student &&
             student.familyId === family.familyId &&
@@ -201,6 +214,7 @@ export function makeVerifiedPhoneSync(db: Db) {
             plan.students.set(student.personId, {
               person: student,
               institution: link.institutionId,
+              preferencesPath: preferences![0],
             });
         }
         familyPlans.set(planKey, plan);
@@ -318,17 +332,20 @@ export function makeVerifiedPhoneSync(db: Db) {
           },
         );
       }
-      for (const { person: student, institution } of changedStudents) {
+      for (const { person: student, institution, preferencesPath } of changedStudents) {
         actions.push({
           Put: {
             TableName: table('people'),
             Item: {
               ...student,
               phone,
+              ...(student.legacyPayload && typeof student.legacyPayload === 'object'
+                ? { legacyPayload: { ...student.legacyPayload, phone } }
+                : {}),
               version: (Number.isSafeInteger(student.version) ? student.version : 0) + 1,
               updatedAt: now,
             },
-            ConditionExpression: `${versionCondition} AND familyId=:family AND #status=:active AND contains(institutionIds,:institution) AND contains(personTypes,:student) AND studentProfile.contactPreferences.phoneSource=:source`,
+            ConditionExpression: `${versionCondition} AND familyId=:family AND #status=:active AND contains(institutionIds,:institution) AND contains(personTypes,:student) AND ${preferencesPath}.phoneSource=:source AND (${preferencesPath}.guardianPersonId=:guardian OR attribute_not_exists(${preferencesPath}.guardianPersonId))`,
             ExpressionAttributeNames: { '#v': 'version', '#status': 'status' },
             ExpressionAttributeValues: {
               ':oldv': Number.isSafeInteger(student.version) ? student.version : 0,
@@ -338,6 +355,7 @@ export function makeVerifiedPhoneSync(db: Db) {
               ':institution': institution,
               ':student': 'student',
               ':source': 'guardian',
+              ':guardian': plan.guardian.personId,
             },
           },
         });

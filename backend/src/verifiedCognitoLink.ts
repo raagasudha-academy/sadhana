@@ -31,6 +31,18 @@ const validEmail = (s: string) =>
   /^[a-zA-Z0-9._%+\-]+@[a-zA-Z0-9.\-]+\.[a-zA-Z]{2,}$/.test(s) && s.length <= 254;
 const attr = (attrs: Array<{ Name?: string; Value?: string }> | undefined, key: string) =>
   attrs?.find((x) => x.Name === key)?.Value || '';
+const inheritedPhonePreferences = (person: Row) => {
+  const locations = [
+    ['studentProfile.contactPreferences', person.studentProfile?.contactPreferences],
+    ['contactPreferences', person.contactPreferences],
+    [
+      'legacyPayload.studentProfile.contactPreferences',
+      person.legacyPayload?.studentProfile?.contactPreferences,
+    ],
+    ['legacyPayload.contactPreferences', person.legacyPayload?.contactPreferences],
+  ] as const;
+  return locations.find(([, preferences]) => preferences && typeof preferences === 'object');
+};
 const table = (entity: string) => entityTable(entity);
 export function makeM9VerifiedCognitoLink(
   db: M9IdentityDb,
@@ -250,7 +262,7 @@ export function makeM9VerifiedCognitoLink(
         )
       ).Item;
     }
-    const inheritedChildren: Row[] = [];
+    const inheritedChildren: Array<{ person: Row; preferencesPath: string }> = [];
     if (phoneToCopy) {
       const candidates: Row[] = [];
       let cursor: Row | undefined;
@@ -309,7 +321,8 @@ export function makeM9VerifiedCognitoLink(
             }),
           )
         ).Item as Row | undefined;
-        const contact = child?.studentProfile?.contactPreferences;
+        const preferences = child ? inheritedPhonePreferences(child) : undefined;
+        const contact = preferences?.[1];
         if (
           child &&
           child.familyId === family.familyId &&
@@ -320,7 +333,7 @@ export function makeM9VerifiedCognitoLink(
           (!contact.guardianPersonId || contact.guardianPersonId === person.personId) &&
           child.phone !== phoneToCopy
         )
-          inheritedChildren.push(child);
+          inheritedChildren.push({ person: child, preferencesPath: preferences![0] });
       }
       // Keep the link and inherited contact updates in one DynamoDB transaction.
       if (inheritedChildren.length > 90)
@@ -474,14 +487,23 @@ export function makeM9VerifiedCognitoLink(
                   },
                 ]
               : []),
-            ...inheritedChildren.map((child) => ({
+            ...inheritedChildren.map(({ person: child, preferencesPath }) => ({
               Update: {
                 TableName: table('people'),
                 Key: { personId: child.personId },
-                UpdateExpression: 'SET phone=:phone,updatedAt=:now,#v=:next',
-                ConditionExpression:
-                  'attribute_exists(personId) AND familyId=:family AND #status=:active AND contains(institutionIds,:institution) AND contains(personTypes,:student) AND studentProfile.contactPreferences.phoneSource=:source AND (attribute_not_exists(studentProfile.contactPreferences.guardianPersonId) OR studentProfile.contactPreferences.guardianPersonId=:guardian) AND version=:previous',
-                ExpressionAttributeNames: { '#v': 'version', '#status': 'status' },
+                UpdateExpression:
+                  'SET phone=:phone,updatedAt=:now,#v=:next' +
+                  (child.legacyPayload && typeof child.legacyPayload === 'object'
+                    ? ',#legacy.#phone=:phone'
+                    : ''),
+                ConditionExpression: `attribute_exists(personId) AND familyId=:family AND #status=:active AND contains(institutionIds,:institution) AND contains(personTypes,:student) AND ${preferencesPath}.phoneSource=:source AND (${preferencesPath}.guardianPersonId=:guardian OR attribute_not_exists(${preferencesPath}.guardianPersonId)) AND version=:previous`,
+                ExpressionAttributeNames: {
+                  '#v': 'version',
+                  '#status': 'status',
+                  ...(child.legacyPayload && typeof child.legacyPayload === 'object'
+                    ? { '#legacy': 'legacyPayload', '#phone': 'phone' }
+                    : {}),
+                },
                 ExpressionAttributeValues: {
                   ':phone': phoneToCopy,
                   ':now': now,
