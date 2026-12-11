@@ -1397,7 +1397,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                   </nav>
                 )}
               </section>
-              <section className="student-nav-section">
+              <section className="student-nav-section student-account-section">
                 <div className="sidebar-section-label">ACCOUNT</div>
                 <nav aria-label="Account navigation">{renderNavLink('My profile')}</nav>
               </section>
