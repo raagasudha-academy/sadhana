@@ -51,7 +51,9 @@ policy with a generated copy: the live policy contains portal publishing and oth
 are not represented by older source snapshots. These V2 policies only add deployment rights for
 the `sadhana-prod-cognito-v2` stack and Cognito pools tagged `Generation=v2`. The production app
 and API now use that replacement pool; retain the original pool and its sign-in domain until the
-new portal login and staff workflows are verified.
+new portal login and staff workflows are verified. The replacement pool uses direct AWS End User
+Messaging SMS through the registered `SADHANA` sender ID for Great Britain; its Cognito role can
+send only through that identity. The bootstrap verifies the sender ID, region, and role ARN.
 
 ## GitHub environment
 
