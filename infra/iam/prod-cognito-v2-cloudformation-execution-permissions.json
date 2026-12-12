@@ -72,6 +72,7 @@
       "Action": [
         "cognito-idp:CreateUserPoolClient",
         "cognito-idp:DeleteUserPoolClient",
+        "cognito-idp:UpdateUserPoolClient",
         "cognito-idp:CreateUserPoolDomain",
         "cognito-idp:DeleteUserPoolDomain",
         "cognito-idp:CreateGroup",
