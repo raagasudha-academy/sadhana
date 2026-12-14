@@ -1930,6 +1930,11 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
         `/${encodeURIComponent(resource)}/${encodeURIComponent(id)}`,
         { institution, body: { ...changes, expectedVersion } },
       ),
+    deleteVenue: (institution: InstitutionId, id: string, expectedVersion: number) =>
+      request<{ deleted: boolean; id: string }>('DELETE', `/venues/${encodeURIComponent(id)}`, {
+        institution,
+        body: { confirm: 'DELETE', expectedVersion },
+      }),
     correctPractice: (
       institution: InstitutionId,
       studentId: string,

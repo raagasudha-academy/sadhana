@@ -8,10 +8,12 @@ import {
   validate,
   ALLOWED_FIELDS,
   newId,
+  permittedInstitutions,
 } from '../model.ts';
 import { defaultM95DirectoryReader } from '../directoryCompatibility.ts';
 import { makeM9TargetReader, makeM9TargetReaderClient } from '../targetRepository.ts';
 import { makeM9TargetWriter, makeM9TargetWriterClient } from '../targetWriter.ts';
+import { venueHasReferences } from '../venueReferences.ts';
 
 type Entity = 'classes' | 'venues';
 type RecordValue = Record<string, any>;
@@ -30,6 +32,14 @@ type Dependencies = {
     changes: RecordValue,
     inst?: string,
   ) => Promise<RecordValue | null>;
+  deleteVenue?: (
+    id: string,
+    version: number,
+    inst: string,
+    actorSub: string,
+    ownerInstitutionId?: string,
+  ) => Promise<void>;
+  hasVenueReferences?: (id: string, name: string) => Promise<boolean>;
 };
 let cached: Dependencies | undefined;
 function live(): Dependencies {
@@ -44,6 +54,9 @@ function live(): Dependencies {
     create: (entity, record) => writer.create(entity, record),
     update: (entity, id, version, changes, inst) =>
       writer.update(entity, id, version, changes, inst),
+    deleteVenue: (id, version, inst, actorSub, ownerInstitutionId) =>
+      writer.deleteVenue(id, version, inst, actorSub, ownerInstitutionId),
+    hasVenueReferences: venueHasReferences,
   });
 }
 const object = (x: unknown): x is RecordValue =>
@@ -92,6 +105,13 @@ export function makeM10FrontendAcademyRoutes(dependencies: () => Dependencies = 
       if (entity === 'classes' && input.institution !== inst)
         throw httpError(403, 'Institution mismatch.');
       const cleaned = validate(entity, input);
+      if (entity === 'venues' && cleaned.status === 'archived')
+        throw httpError(400, 'Create a venue as active, then archive it if needed.');
+      if (entity === 'classes' && cleaned.mode === 'In Person') {
+        const venue = await dependencies().get('venues', cleaned.venueId);
+        if (!venue || venue.status === 'archived' || venue.archived === true)
+          throw httpError(400, 'Choose an active venue for a new class.');
+      }
       const id = newId(entity === 'classes' ? 'CLASS' : 'VENUE');
       const now = new Date().toISOString();
       const legacy = {
@@ -131,13 +151,22 @@ export function makeM10FrontendAcademyRoutes(dependencies: () => Dependencies = 
       allowedChange(entity, changes);
       const previous = await dependencies().get(entity, id);
       if (!previous) return json(404, { error: 'Record not found.' });
-      // Legacy venues were shared; these cannot be safely edited using institution-scoped
-      // conditional M9 updates until their global ownership policy is migrated.
-      if (previous.institutionId !== inst)
+      const before = publicLegacy(previous);
+      const owner = previous.institutionId || before.institution || 'shared';
+      const owners =
+        owner === 'shared'
+          ? ['raaga', 'sruti']
+          : [owner, ...(previous.institutionIds || [])].filter(
+              (value) => value === 'raaga' || value === 'sruti',
+            );
+      if (!owners.includes(inst))
         return json(403, { error: 'Record is not owned by this institution.' });
+      if (owners.some((value) => !permittedInstitutions(claims).includes(value)))
+        return json(403, {
+          error: 'A dual-academy administrator is required to edit this shared venue.',
+        });
       if (previous.version !== expectedVersion)
         return json(409, { error: 'Record changed. Refresh and retry.' });
-      const before = publicLegacy(previous);
       if (entity === 'classes' && before.institution !== inst)
         return json(403, { error: 'Class institution mismatch.' });
       if (entity === 'classes' && changes.institution !== undefined && changes.institution !== inst)
@@ -147,19 +176,48 @@ export function makeM10FrontendAcademyRoutes(dependencies: () => Dependencies = 
       const editable = Object.fromEntries(
         ALLOWED_FIELDS[entity].map((key) => [
           key,
-          Object.hasOwn(changes, key) ? changes[key] : before[key],
+          Object.hasOwn(changes, key)
+            ? changes[key]
+            : key === 'status' && entity === 'venues'
+              ? before.status || (before.archived ? 'archived' : 'active')
+              : before[key],
         ]),
       );
       const merged = validate(entity, editable);
+      if (
+        entity === 'classes' &&
+        changes.venueId !== undefined &&
+        changes.venueId !== before.venueId &&
+        merged.mode === 'In Person'
+      ) {
+        const venue = await dependencies().get('venues', merged.venueId);
+        if (!venue || venue.status === 'archived' || venue.archived === true)
+          throw httpError(400, 'Choose an active venue for a class change.');
+      }
       const now = new Date().toISOString();
-      const legacy = { ...before, ...merged, version: expectedVersion + 1, updatedAt: now };
+      const status = merged.status || (before.archived ? 'archived' : 'active');
+      const legacy = {
+        ...before,
+        ...merged,
+        ...(entity === 'venues' ? { status, archived: status === 'archived' } : {}),
+        version: expectedVersion + 1,
+        updatedAt: now,
+      };
       const update: RecordValue = { legacyPayload: legacy };
+      if (entity === 'venues') update.status = status;
       if (merged.name !== previous.name) {
         update.name = merged.name;
         update.nameSort = merged.name.toLocaleLowerCase('en-GB');
       }
       try {
-        const result = await dependencies().update(entity, id, expectedVersion, update, inst);
+        const ownerCondition = owners.length === 1 ? owners[0] : undefined;
+        const result = await dependencies().update(
+          entity,
+          id,
+          expectedVersion,
+          update,
+          ownerCondition,
+        );
         if (!result) throw Error('M10_NO_UPDATED_ITEM');
         return json(200, { record: publicLegacy(result) });
       } catch (e) {
@@ -167,6 +225,50 @@ export function makeM10FrontendAcademyRoutes(dependencies: () => Dependencies = 
           return json(409, { error: 'Version conflict or institution mismatch.' });
         throw e;
       }
+    }
+    if (method === 'DELETE' && entity === 'venues' && parts.length === 2) {
+      const id = parts[1];
+      if (!legalId(id)) throw httpError(400, 'Invalid venue ID.');
+      const body = readJSON(event.body || '');
+      if (
+        !object(body) ||
+        body.confirm !== 'DELETE' ||
+        !Number.isSafeInteger(body.expectedVersion) ||
+        body.expectedVersion < 1
+      )
+        throw httpError(400, 'Confirm venue deletion with its current version.');
+      const previous = await dependencies().get('venues', id);
+      if (!previous) return json(404, { error: 'Venue not found.' });
+      const previousLegacy = publicLegacy(previous);
+      const owner = previous.institutionId || previousLegacy.institution || 'shared';
+      const owners =
+        owner === 'shared'
+          ? ['raaga', 'sruti']
+          : [owner, ...(previous.institutionIds || [])].filter(
+              (value) => value === 'raaga' || value === 'sruti',
+            );
+      if (!owners.includes(inst))
+        return json(403, { error: 'This venue is not owned by the selected academy.' });
+      if (owners.some((value) => !permittedInstitutions(claims).includes(value)))
+        return json(403, {
+          error: 'A dual-academy administrator is required to remove this shared venue.',
+        });
+      if (previous.version !== body.expectedVersion)
+        return json(409, { error: 'Venue changed. Refresh and retry.' });
+      if (!dependencies().hasVenueReferences || !dependencies().deleteVenue)
+        return json(503, { error: 'Safe venue deletion is not available.' });
+      if (await dependencies().hasVenueReferences(id, String(previous.name || '')))
+        return json(409, {
+          error: 'This venue is linked to a class or session. Archive it instead.',
+        });
+      await dependencies().deleteVenue(
+        id,
+        body.expectedVersion,
+        inst,
+        String(claims.sub),
+        owners.length === 1 ? owners[0] : undefined,
+      );
+      return json(200, { deleted: true, id });
     }
     return json(405, { error: 'Unsupported academy operation.' });
   };

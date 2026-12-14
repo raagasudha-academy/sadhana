@@ -354,7 +354,9 @@ export function ManagedEvents({
   if (!openRequest || !cloud) return null;
   const locations = [...(venueRows || []), ...(venues || [])].filter(
     (venue: any, index: number, all: any[]) =>
-      all.findIndex((candidate) => candidate.id === venue.id) === index,
+      all.findIndex((candidate) => candidate.id === venue.id) === index &&
+      venue.status !== 'archived' &&
+      venue.archived !== true,
   );
   const chosenVenue = locations.find((v: any) => v.id === venueId);
   const save = async () => {

@@ -338,7 +338,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
   const [classes, setClasses] = useState<any[]>([]);
   const [venues, setVenues] = useState<any[]>([]);
   const [venueLinks, setVenueLinks] = useState<
-    Record<string, { masters: number; sessions: number }>
+    Record<string, { masters: number; sessions: number; events: number }>
   >({});
   const [venueError, setVenueError] = useState('');
   const [venueSuccess, setVenueSuccess] = useState('');
@@ -348,19 +348,26 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
       (inst): inst is InstitutionId => inst === 'raaga' || inst === 'sruti',
     );
     if (!allowed.length) return;
-    const [directory, schedules] = await Promise.all([
+    const [directory, schedules, sharedSchedule] = await Promise.all([
       cloud.api.list('venues', allowed[0]),
       Promise.all(allowed.map((institution) => cloud.api.listSchedule(institution))),
+      cloud.api.listSchedule('shared'),
     ]);
-    const links: Record<string, { masters: number; sessions: number }> = {};
+    const links: Record<string, { masters: number; sessions: number; events: number }> = {};
     for (const [i, schedule] of schedules.entries())
       for (const record of schedule.records || []) {
         // Count only records belonging to the requested institution.
         if (record.institution !== allowed[i] || !record.venueId) continue;
-        if (!links[record.venueId]) links[record.venueId] = { masters: 0, sessions: 0 };
+        if (!links[record.venueId]) links[record.venueId] = { masters: 0, sessions: 0, events: 0 };
         if (record.recordType === 'class') links[record.venueId].masters++;
         else if (record.recordType === 'class-session') links[record.venueId].sessions++;
+        else if (record.recordType === 'special-event') links[record.venueId].events++;
       }
+    for (const record of sharedSchedule.records || []) {
+      if (record.recordType !== 'special-event' || !record.venueId) continue;
+      if (!links[record.venueId]) links[record.venueId] = { masters: 0, sessions: 0, events: 0 };
+      links[record.venueId].events++;
+    }
     setVenues(directory.records || []);
     setVenueLinks(links);
     setVenueError('');
@@ -380,19 +387,26 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     Promise.all([
       cloud.api.list('venues', allowed[0]),
       Promise.all(allowed.map((inst) => cloud.api.listSchedule(inst))),
+      cloud.api.listSchedule('shared'),
     ])
-      .then(([directory, schedules]) => {
+      .then(([directory, schedules, sharedSchedule]) => {
         if (!alive) return;
         setVenues(directory.records || []);
-        const links: Record<string, { masters: number; sessions: number }> = {};
+        const links: Record<string, { masters: number; sessions: number; events: number }> = {};
         schedules.forEach((schedule, i) => {
           for (const r of schedule.records || []) {
             if (r.institution !== allowed[i] || !r.venueId) continue;
-            if (!links[r.venueId]) links[r.venueId] = { masters: 0, sessions: 0 };
+            if (!links[r.venueId]) links[r.venueId] = { masters: 0, sessions: 0, events: 0 };
             if (r.recordType === 'class') links[r.venueId].masters++;
             else if (r.recordType === 'class-session') links[r.venueId].sessions++;
+            else if (r.recordType === 'special-event') links[r.venueId].events++;
           }
         });
+        for (const r of sharedSchedule.records || []) {
+          if (r.recordType !== 'special-event' || !r.venueId) continue;
+          if (!links[r.venueId]) links[r.venueId] = { masters: 0, sessions: 0, events: 0 };
+          links[r.venueId].events++;
+        }
         setVenueLinks(links);
       })
       .catch((error: Error) => {
@@ -948,6 +962,38 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
       }
       throw error;
     }
+  };
+  const setVenueArchived = async (record: any, archived: boolean) => {
+    if (!cloud || cloud.staff.role !== 'admin' || teacherMode)
+      throw new Error('Administrator access is required to manage venues.');
+    const institution: InstitutionId =
+      (currentWorkspace === 'raaga' || currentWorkspace === 'sruti') &&
+      cloud.staff.institutions.includes(currentWorkspace)
+        ? currentWorkspace
+        : cloud.staff.institutions[0];
+    if (!institution) throw new Error('An authorised academy administrator role is required.');
+    const result = await cloud.api.update(
+      'venues',
+      record.id,
+      institution,
+      { status: archived ? 'archived' : 'active' },
+      record.version,
+    );
+    setVenues((prev) => prev.map((venue) => (venue.id === record.id ? result.record : venue)));
+    setVenueSuccess(archived ? 'Venue archived.' : 'Venue restored.');
+  };
+  const deleteVenue = async (record: any) => {
+    if (!cloud || cloud.staff.role !== 'admin' || teacherMode)
+      throw new Error('Administrator access is required to manage venues.');
+    const institution: InstitutionId =
+      (currentWorkspace === 'raaga' || currentWorkspace === 'sruti') &&
+      cloud.staff.institutions.includes(currentWorkspace)
+        ? currentWorkspace
+        : cloud.staff.institutions[0];
+    if (!institution) throw new Error('An authorised academy administrator role is required.');
+    await cloud.api.deleteVenue(institution, record.id, record.version);
+    setVenues((prev) => prev.filter((venue) => venue.id !== record.id));
+    setVenueSuccess('Venue deleted.');
   };
   const chooseAcademyForPage = (institution: InstitutionId) => {
     if (!availableInstitutions.includes(institution)) return;
@@ -1853,6 +1899,9 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                       error={venueError}
                       onAdd={() => setVenueDialog({ record: null })}
                       onEdit={(v) => setVenueDialog({ record: v })}
+                      onArchive={(v) => setVenueArchived(v, true)}
+                      onRestore={(v) => setVenueArchived(v, false)}
+                      onDelete={deleteVenue}
                     />
                   ) : activePage === 'Teachers' ? (
                     <TeacherManagement

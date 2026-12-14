@@ -194,7 +194,16 @@ export async function academyDirectory(inst: InstitutionId, studentId: string) {
     administrators: administrators.sort((a, b) => a.name.localeCompare(b.name)),
     teachers: publishedTeachers.filter((x) => x.name).sort((a, b) => a.name.localeCompare(b.name)),
     venues: visibleVenues
-      .filter((x) => x.active !== false)
+      .filter(
+        (x) =>
+          x.active !== false &&
+          x.archived !== true &&
+          !['inactive', 'archived', 'deleted'].includes(String(x.status || '').toLowerCase()) &&
+          x.legacyPayload?.archived !== true &&
+          !['inactive', 'archived', 'deleted'].includes(
+            String(x.legacyPayload?.status || '').toLowerCase(),
+          ),
+      )
       .map(publicVenue)
       .filter((x) => x.name)
       .sort((a, b) => a.name.localeCompare(b.name)),

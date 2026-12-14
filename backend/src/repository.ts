@@ -23,6 +23,7 @@ import {
   validate,
 } from './model.ts';
 import type { Claims, Draft, InstitutionId, ResourceName } from './model.ts';
+import { venueHasReferences } from './venueReferences.ts';
 
 export interface PracticeChange {
   institution: InstitutionId;
@@ -257,8 +258,10 @@ export class SadhanaRepository {
         throw httpError(409, 'Student already has an overlapping enrolment in this class.');
     }
     if (resource === 'classes' && d.mode === 'In Person') {
-      if (!(await this.get('venues', { id: d.venueId })))
-        throw httpError(400, 'Venue must exist in the shared venue directory.');
+      const venue = await this.get('venues', { id: d.venueId });
+      if (!venue) throw httpError(400, 'Venue must exist in the shared venue directory.');
+      if (venue.status === 'archived' || venue.archived === true)
+        throw httpError(400, 'Choose an active venue for a new class.');
     }
     if (resource === 'practice') {
       student = await this.get('students', { id: d.studentId });
@@ -356,8 +359,10 @@ export class SadhanaRepository {
         'Changing a Family ID requires a separate verified identity-linking workflow.',
       );
     if (resource === 'classes' && updates.venueId && updates.venueId !== current.venueId) {
-      if (!(await this.get('venues', { id: updates.venueId })))
-        throw httpError(400, 'Requested venue does not exist.');
+      const venue = await this.get('venues', { id: updates.venueId });
+      if (!venue) throw httpError(400, 'Requested venue does not exist.');
+      if (venue.status === 'archived' || venue.archived === true)
+        throw httpError(400, 'Choose an active venue for a class change.');
     }
     const merged = validate(
       resource,
@@ -415,12 +420,33 @@ export class SadhanaRepository {
     if (!Object.keys(updates).length) throw httpError(400, 'No venue changes supplied.');
     const current = await this.get('venues', { id });
     if (!current) throw httpError(404, 'Venue not found.');
+    if (Object.hasOwn(updates, 'status')) {
+      const owner = current.institutionId || current.institution || current.createdIn || 'shared';
+      const owners =
+        owner === 'shared'
+          ? ['raaga', 'sruti']
+          : [owner, ...(current.institutionIds || [])].filter(
+              (value) => value === 'raaga' || value === 'sruti',
+            );
+      if (
+        !owners.includes(inst) ||
+        owners.some((value) => !permittedInstitutions(claims).includes(value))
+      )
+        throw httpError(403, 'A venue administrator for every linked academy is required.');
+    }
     if (current.version !== expectedVersion)
       throw httpError(409, 'This venue was changed elsewhere. Refresh and try again.');
     const merged = validate(
       'venues',
       Object.fromEntries(
-        ALLOWED_FIELDS.venues.map((f) => [f, f in updates ? updates[f] : current[f]]),
+        ALLOWED_FIELDS.venues.map((f) => [
+          f,
+          f in updates
+            ? updates[f]
+            : f === 'status'
+              ? current.status || (current.archived ? 'archived' : 'active')
+              : current[f],
+        ]),
       ),
     );
     const changed = ALLOWED_FIELDS.venues.filter(
@@ -430,6 +456,8 @@ export class SadhanaRepository {
     const next = {
       ...current,
       ...merged,
+      status: merged.status || (current.archived ? 'archived' : 'active'),
+      archived: (merged.status || (current.archived ? 'archived' : 'active')) === 'archived',
       updatedAt: new Date().toISOString(),
       version: current.version + 1,
     };
@@ -455,6 +483,53 @@ export class SadhanaRepository {
       this.txPut(audit),
     ]);
     return publicRecord(next);
+  }
+  async deleteVenue(id: string, input: unknown, inst: InstitutionId, claims: Claims) {
+    demandInstitution(claims, inst);
+    if (!/^[-a-zA-Z0-9]{4,100}$/.test(id)) throw httpError(400, 'Invalid venue ID.');
+    if (!input || typeof input !== 'object' || Array.isArray(input))
+      throw httpError(400, 'Confirm venue deletion with its current version.');
+    const body = input as Draft;
+    if (body.confirm !== 'DELETE' || !Number.isSafeInteger(body.expectedVersion))
+      throw httpError(400, 'Confirm venue deletion with its current version.');
+    const current = await this.get('venues', { id });
+    if (!current) throw httpError(404, 'Venue not found.');
+    const owner = current.institutionId || current.institution || current.createdIn || 'shared';
+    const owners =
+      owner === 'shared'
+        ? ['raaga', 'sruti']
+        : [owner, ...(current.institutionIds || [])].filter(
+            (value) => value === 'raaga' || value === 'sruti',
+          );
+    if (
+      !owners.includes(inst) ||
+      owners.some((value) => !permittedInstitutions(claims).includes(value))
+    )
+      throw httpError(403, 'A venue administrator for every linked academy is required.');
+    if (current.version !== body.expectedVersion)
+      throw httpError(409, 'Venue changed. Refresh and retry.');
+    if (await venueHasReferences(id, String(current.name || '')))
+      throw httpError(409, 'This venue is linked to a class or session. Archive it instead.');
+    const audit = await this.auditPut({
+      inst,
+      claims,
+      type: 'DELETE',
+      resource: 'venues',
+      id,
+      details: { name: current.name },
+    });
+    await this.transact([
+      {
+        Delete: {
+          TableName: this.tableName,
+          Key: keyFor('venues', current),
+          ConditionExpression: 'attribute_exists(PK) AND #v=:expected',
+          ExpressionAttributeNames: { '#v': 'version' },
+          ExpressionAttributeValues: { ':expected': body.expectedVersion },
+        },
+      },
+      this.txPut(audit),
+    ]);
   }
   async correctPractice(
     { studentId, date, institution, expectedVersion, ...changes }: PracticeChange,

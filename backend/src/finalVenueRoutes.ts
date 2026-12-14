@@ -3,8 +3,16 @@ import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { entityTable } from './entityTables.mjs';
-import { demandInstitution, httpError, newId, validate, ALLOWED_FIELDS } from './model.ts';
+import {
+  demandInstitution,
+  httpError,
+  newId,
+  permittedInstitutions,
+  validate,
+  ALLOWED_FIELDS,
+} from './model.ts';
 import type { Claims, InstitutionId } from './model.ts';
+import { venueHasReferences } from './venueReferences.ts';
 
 type DB = { send: (command: any) => Promise<any> };
 const object = (value: unknown): value is Record<string, any> =>
@@ -36,6 +44,8 @@ export function makeFinalVenueWriter(db: DB, now = () => new Date().toISOString(
 
     if (!id) {
       const clean = validate('venues', body);
+      if (clean.status === 'archived')
+        throw httpError(400, 'Create a venue as active, then archive it if needed.');
       const venueId = newId('VENUE');
       const legacyPayload = {
         ...clean,
@@ -98,6 +108,17 @@ export function makeFinalVenueWriter(db: DB, now = () => new Date().toISOString(
       !previous.institutionIds?.includes(institution)
     )
       throw httpError(403, 'Venue is not available to this institution.');
+    const owner = previous.institutionId || previous.legacyPayload?.institution || 'shared';
+    const owners =
+      owner === 'shared'
+        ? ['raaga', 'sruti']
+        : [owner, ...(previous.institutionIds || [])].filter(
+            (value) => value === 'raaga' || value === 'sruti',
+          );
+    if (!owners.includes(institution))
+      throw httpError(403, 'Venue is not available to this institution.');
+    if (owners.some((value) => !permittedInstitutions(claims).includes(value)))
+      throw httpError(403, 'A dual-academy administrator is required to edit this shared venue.');
     const priorEntry = [
       ['legacyPayload', previous.legacyPayload],
       ['calendarRecord', previous.calendarRecord],
@@ -121,9 +142,12 @@ export function makeFinalVenueWriter(db: DB, now = () => new Date().toISOString(
     );
     const clean = validate('venues', editable, { creating: false });
     const nextVersion = currentVersion + 1;
+    const status = clean.status || previous.status || (prior.archived ? 'archived' : 'active');
     const legacyPayload = {
       ...prior,
       ...clean,
+      status,
+      archived: status === 'archived',
       version: nextVersion,
       updatedAt: timestamp,
     };
@@ -135,6 +159,7 @@ export function makeFinalVenueWriter(db: DB, now = () => new Date().toISOString(
       address: clean.address,
       postcode: clean.postcode,
       notes: clean.notes,
+      status,
       version: nextVersion,
       updatedAt: timestamp,
       legacyPayload,
@@ -144,6 +169,8 @@ export function makeFinalVenueWriter(db: DB, now = () => new Date().toISOString(
               ...previous.calendarRecord,
               id,
               ...clean,
+              status,
+              archived: status === 'archived',
               version: nextVersion,
               updatedAt: timestamp,
             },
@@ -182,7 +209,7 @@ export function makeFinalVenueWriter(db: DB, now = () => new Date().toISOString(
 export async function finalVenueRoute(context: any, deps: any, env = process.env) {
   if (env.SADHANA_ENTITY_TABLE_SET !== 'final') return undefined;
   const { parts, method, claims, query = {}, event = {} } = context;
-  if (parts?.[0] !== 'venues' || !['POST', 'PATCH'].includes(method)) return undefined;
+  if (parts?.[0] !== 'venues' || !['POST', 'PATCH', 'DELETE'].includes(method)) return undefined;
   if (!claims?.sub)
     return { status: 401, body: { error: 'Authenticated administrator required.' } };
   if (env.SADHANA_DATA_MODE === 'split' || env.SADHANA_ENTITY_FINAL_ACK !== 'enabled')
@@ -201,7 +228,103 @@ export async function finalVenueRoute(context: any, deps: any, env = process.env
     const record = await deps.write(institution, claims, parts[1], deps.parse(event));
     return { status: 200, body: { record } };
   }
+  if (method === 'DELETE' && parts.length === 2) {
+    const body = deps.parse(event);
+    await deps.remove(institution, claims, parts[1], body);
+    return { status: 200, body: { deleted: true, id: parts[1] } };
+  }
   return { status: 405, body: { error: 'Unsupported venue action.' } };
+}
+
+export function makeFinalVenueRemover(db: DB, now = () => new Date().toISOString()) {
+  return async function removeVenue(
+    institution: InstitutionId,
+    claims: Claims,
+    id: string,
+    body: any,
+  ) {
+    demandInstitution(claims, institution);
+    if (!validId(id)) throw httpError(400, 'Invalid venue ID.');
+    if (
+      !object(body) ||
+      body.confirm !== 'DELETE' ||
+      !Number.isSafeInteger(body.expectedVersion) ||
+      body.expectedVersion < 1
+    )
+      throw httpError(400, 'Confirm venue deletion with its current version.');
+    const response = await db.send(
+      new GetCommand({
+        TableName: entityTable('venues'),
+        Key: { venueId: id },
+        ConsistentRead: true,
+      }),
+    );
+    const current = response.Item;
+    if (!current) throw httpError(404, 'Venue not found.');
+    const ownerInstitution = current.institutionId || current.legacyPayload?.institution;
+    const owners =
+      ownerInstitution === 'shared'
+        ? ['raaga', 'sruti']
+        : [ownerInstitution, ...(current.institutionIds || [])].filter(
+            (x) => x === 'raaga' || x === 'sruti',
+          );
+    if (!owners.includes(institution))
+      throw httpError(403, 'Venue is not available to this institution.');
+    if (owners.some((owner) => !permittedInstitutions(claims).includes(owner)))
+      throw httpError(403, 'A dual-academy administrator is required to remove this shared venue.');
+    const currentVersion = Number.isSafeInteger(current.version)
+      ? current.version
+      : (current.legacyPayload?.version ?? current.calendarRecord?.version);
+    if (currentVersion !== body.expectedVersion)
+      throw httpError(409, 'Venue changed. Refresh and retry.');
+    if (await venueHasReferences(id, String(current.name || current.legacyPayload?.name || '')))
+      throw httpError(409, 'This venue is linked to a class or session. Archive it instead.');
+    const timestamp = now();
+    await db.send(
+      new TransactWriteCommand({
+        TransactItems: [
+          {
+            Delete: {
+              TableName: entityTable('venues'),
+              Key: { venueId: id },
+              ConditionExpression: Number.isSafeInteger(current.version)
+                ? 'attribute_exists(venueId) AND #version=:expected'
+                : 'attribute_exists(venueId) AND attribute_not_exists(#version) AND legacyPayload.#version=:expected',
+              ExpressionAttributeNames: { '#version': 'version' },
+              ExpressionAttributeValues: { ':expected': body.expectedVersion },
+            },
+          },
+          {
+            Put: {
+              TableName: entityTable('audit'),
+              Item: {
+                auditId: `AUDIT-${randomUUID()}`,
+                institutionId: institution,
+                action: 'VENUE_DELETED',
+                actorCognitoSub: claims.sub,
+                resourceType: 'venue',
+                resourceId: id,
+                timestamp,
+              },
+              ConditionExpression: 'attribute_not_exists(auditId)',
+            },
+          },
+        ],
+      }),
+    );
+  };
+}
+
+let remover: ReturnType<typeof makeFinalVenueRemover> | undefined;
+export function finalVenueRemover() {
+  if (!remover)
+    remover = makeFinalVenueRemover(
+      DynamoDBDocumentClient.from(
+        new DynamoDBClient({ region: process.env.AWS_REGION || 'us-east-1' }),
+        { marshallOptions: { removeUndefinedValues: true } },
+      ),
+    );
+  return remover;
 }
 
 let singleton: ReturnType<typeof makeFinalVenueWriter> | undefined;
