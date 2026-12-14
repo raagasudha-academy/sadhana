@@ -87,15 +87,8 @@ export function validateM95ManagedEvent(input: Record<string, unknown>, inst: In
     if (typeof input[key] !== 'string' || (input[key] as string).length > 300)
       throw httpError(400, `Invalid ${key}.`);
   if (input.eventKind === 'event') {
-    if (
-      input.programme !== 'Event' ||
-      input.mode !== 'Event' ||
-      input.teacherId !== undefined
-    )
-      throw httpError(
-        400,
-        'Events must use the Event programme without a teacher.',
-      );
+    if (input.programme !== 'Event' || input.mode !== 'Event' || input.teacherId !== undefined)
+      throw httpError(400, 'Events must use the Event programme without a teacher.');
   } else {
     const programmes = inst === 'raaga' ? ['Singing'] : ['Vedam', 'Vedanta'];
     if (!programmes.includes(String(input.programme)))

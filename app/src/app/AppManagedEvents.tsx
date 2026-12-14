@@ -1346,9 +1346,7 @@ export function ManagedEvents({
                     <option value="">Select venue (optional)</option>
                     {eventVenue &&
                       !locations.some((v: any) => v.id === venueId || v.name === eventVenue) && (
-                        <option value="__legacy__">
-                          {eventVenue} (not in venue directory)
-                        </option>
+                        <option value="__legacy__">{eventVenue} (not in venue directory)</option>
                       )}
                     {locations.map((venue: any) => (
                       <option key={venue.id} value={venue.id}>
