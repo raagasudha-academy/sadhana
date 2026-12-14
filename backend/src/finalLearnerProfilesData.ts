@@ -139,7 +139,9 @@ export function makeM10FinalLearnerProfilesData(
       .filter(
         (v) =>
           !['inactive', 'archived', 'deleted'].includes(v.status) &&
-          v.legacyPayload?.active !== false,
+          v.legacyPayload?.active !== false &&
+          v.legacyPayload?.archived !== true &&
+          !['inactive', 'archived', 'deleted'].includes(v.legacyPayload?.status),
       )
       .map((v) => ({
         name: String(v.name || v.legacyPayload?.name || '').trim(),

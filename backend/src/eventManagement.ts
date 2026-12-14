@@ -112,17 +112,8 @@ function data(input: Record<string, unknown>, inst: InstitutionId) {
   if (typeof input.venueId !== 'string' || input.venueId.length > 120)
     throw httpError(400, 'Choose a venue.');
   if (input.eventKind === 'event') {
-    if (
-      input.programme !== 'Event' ||
-      input.mode !== 'Event' ||
-      input.location !== '' ||
-      input.venueId !== '' ||
-      input.teacherId !== undefined
-    )
-      throw httpError(
-        400,
-        'Events must use the Event programme without a teacher, delivery or venue.',
-      );
+    if (input.programme !== 'Event' || input.mode !== 'Event' || input.teacherId !== undefined)
+      throw httpError(400, 'Events must use the Event programme without a teacher.');
   } else {
     const allowed =
       input.eventKind === 'class' ? (inst === 'raaga' ? ['Singing'] : ['Vedam', 'Vedanta']) : [];

@@ -1,7 +1,13 @@
 import { entityTable } from './entityTables.mjs';
 /** M9 opt-in conditional-write repository. Not wired to legacy repositories. */
+import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
-import { DynamoDBDocumentClient, PutCommand, UpdateCommand } from '@aws-sdk/lib-dynamodb';
+import {
+  DynamoDBDocumentClient,
+  PutCommand,
+  TransactWriteCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb';
 import { M9_TARGET_KEYS } from './targetRepository.ts';
 import type { M9Entity } from './targetRepository.ts';
 
@@ -134,6 +140,64 @@ export function makeM9TargetWriter(
         }),
       );
       return result.Attributes ?? null;
+    },
+    async deleteVenue(
+      id: string,
+      expectedVersion: number,
+      institutionId: string,
+      actorSub: string,
+      ownerInstitutionId: string | undefined = institutionId,
+    ) {
+      check();
+      if (!validId(id)) throw Error('Invalid venue identifier');
+      if (!validVersion(expectedVersion)) throw Error('Expected venue version required');
+      if (!['raaga', 'sruti'].includes(institutionId)) throw Error('Invalid institution scope');
+      if (ownerInstitutionId !== undefined && !['raaga', 'sruti'].includes(ownerInstitutionId))
+        throw Error('Invalid venue owner scope');
+      if (typeof actorSub !== 'string' || !actorSub) throw Error('Authenticated actor required');
+      const timestamp = new Date().toISOString();
+      const condition = ownerInstitutionId
+        ? {
+            ConditionExpression: '#version=:expected AND #institutionId=:owner',
+            ExpressionAttributeNames: { '#version': 'version', '#institutionId': 'institutionId' },
+            ExpressionAttributeValues: {
+              ':expected': expectedVersion,
+              ':owner': ownerInstitutionId,
+            },
+          }
+        : {
+            ConditionExpression: '#version=:expected',
+            ExpressionAttributeNames: { '#version': 'version' },
+            ExpressionAttributeValues: { ':expected': expectedVersion },
+          };
+      await client.send(
+        new TransactWriteCommand({
+          TransactItems: [
+            {
+              Delete: {
+                TableName: table('venues'),
+                Key: { venueId: id },
+                ...condition,
+              },
+            },
+            {
+              Put: {
+                TableName: table('audit'),
+                Item: {
+                  auditId: `AUDIT-${randomUUID()}`,
+                  institutionId,
+                  action: 'VENUE_DELETED',
+                  actorCognitoSub: actorSub,
+                  resourceType: 'venue',
+                  resourceId: id,
+                  timestamp,
+                },
+                ConditionExpression: 'attribute_not_exists(auditId)',
+              },
+            },
+          ],
+        }),
+      );
     },
   };
 }

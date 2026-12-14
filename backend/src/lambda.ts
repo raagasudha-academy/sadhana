@@ -60,7 +60,7 @@ import { finalTeacherPatchRoute } from './finalTeacherPatch.mjs';
 import { finalTeacherPatch } from './finalTeacherPatchData.ts';
 import { finalTeacherAccountLink } from './finalTeacherAccountLink.ts';
 import { finalTeacherLifecycle, finalTeacherLifecycleRoute } from './finalTeacherLifecycle.ts';
-import { finalVenueRoute, finalVenueWriter } from './finalVenueRoutes.ts';
+import { finalVenueRemover, finalVenueRoute, finalVenueWriter } from './finalVenueRoutes.ts';
 import { finalTeacherCreateRoute } from './finalTeacherCreate.mjs';
 import { finalTeacherCreate } from './finalTeacherCreateData.ts';
 import { finalOperationsHistory } from './finalOperationsHistory.ts';
@@ -1135,6 +1135,7 @@ export function createHandler(
                 : '{}',
             ),
           write: finalVenueWriter(),
+          remove: finalVenueRemover(),
         });
         if (venue) return json(venue.status, venue.body);
       }
@@ -1369,6 +1370,10 @@ export function createHandler(
         return json(200, {
           record: await repository.patch(resource, parts[1], data, inst, claims),
         });
+      if (method === 'DELETE' && resource === 'venues' && parts.length === 2) {
+        await repository.deleteVenue(parts[1], data, inst, claims);
+        return json(200, { deleted: true, id: parts[1] });
+      }
       if (method === 'DELETE')
         return json(405, {
           error:

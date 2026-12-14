@@ -110,6 +110,7 @@ export function Timetable({
   cloud,
   revision,
   venues,
+  onAddVenue,
 }: any) {
   const [search, setSearch] = useState('');
   const [createSessionOpen, setCreateSessionOpen] = useState(false);
@@ -1348,6 +1349,7 @@ export function Timetable({
         isTeacher={isTeacher}
         venues={venues}
         openRequest={eventOpen}
+        onAddVenue={onAddVenue}
         onClose={() => setEventOpen(null)}
         onChanged={async () => {
           setRefreshCounter((n) => n + 1);

@@ -59,6 +59,7 @@ export function ManagedEvents({
   onChanged,
   openRequest,
   onClose,
+  onAddVenue,
 }: any) {
   const allowed = (cloud?.staff.institutions || []).filter(
     (i: string) => i === 'sruti' || i === 'raaga',
@@ -93,6 +94,7 @@ export function ManagedEvents({
   const [endTime, setEndTime] = useState('11:00');
   const [mode, setMode] = useState('In person');
   const [venueId, setVenueId] = useState('');
+  const [eventVenue, setEventVenue] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [venueRows, setVenueRows] = useState<any[]>([]);
@@ -328,15 +330,34 @@ export function ManagedEvents({
     setEndTime(entry?.endTime || '11:00');
     setMode(entry?.mode || 'In person');
     setVenueId(entry?.venueId || '');
+    setEventVenue(
+      entry?.eventKind === 'event' || entry?.programme === 'Event' ? entry?.location || '' : '',
+    );
     setTeacherId(entry?.teacherId || '');
     setTeacherPickerOpen(false);
     setError('');
   }, [openRequest]);
   useEffect(() => {
     setRecurringPreview(null);
-  }, [name, programme, teacherId, mode, venueId, date, startTime, endTime, selectedInstitution]);
+  }, [
+    name,
+    programme,
+    teacherId,
+    mode,
+    venueId,
+    eventVenue,
+    date,
+    startTime,
+    endTime,
+    selectedInstitution,
+  ]);
   if (!openRequest || !cloud) return null;
-  const locations = venueRows.length ? venueRows : venues || [];
+  const locations = [...(venueRows || []), ...(venues || [])].filter(
+    (venue: any, index: number, all: any[]) =>
+      all.findIndex((candidate) => candidate.id === venue.id) === index &&
+      venue.status !== 'archived' &&
+      venue.archived !== true,
+  );
   const chosenVenue = locations.find((v: any) => v.id === venueId);
   const save = async () => {
     setBusy(true);
@@ -476,8 +497,12 @@ export function ManagedEvents({
         endTime,
         mode: eventKind === 'event' ? 'Event' : mode,
         location:
-          eventKind === 'event' ? '' : mode === 'Online' ? 'Online' : chosenVenue?.name || '',
-        venueId: eventKind === 'event' || mode === 'Online' ? '' : chosenVenue?.id || '',
+          eventKind === 'event'
+            ? chosenVenue?.name || eventVenue.trim()
+            : mode === 'Online'
+              ? 'Online'
+              : chosenVenue?.name || '',
+        venueId: mode === 'Online' ? '' : chosenVenue?.id || '',
         ...(eventKind === 'event' || isTeacher ? {} : { teacherId }),
       };
       if (sharedEvent) {
@@ -1295,6 +1320,45 @@ export function ManagedEvents({
                   />
                 </label>
               </div>
+              {eventKind === 'event' && (
+                <label className="sadhana-edit-field">
+                  <span>Venue</span>
+                  <select
+                    aria-label="Venue"
+                    value={
+                      venueId ||
+                      (eventVenue
+                        ? locations.find((venue: any) => venue.name === eventVenue)?.id ||
+                          '__legacy__'
+                        : '')
+                    }
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (value === '__add_new_venue__') {
+                        onAddVenue?.((venue: any) => {
+                          setVenueId(venue.id);
+                          setEventVenue('');
+                        });
+                        return;
+                      }
+                      setVenueId(value === '__legacy__' ? '' : value);
+                      if (value !== '__legacy__') setEventVenue('');
+                    }}
+                  >
+                    <option value="">Select venue (optional)</option>
+                    {eventVenue &&
+                      !locations.some((v: any) => v.id === venueId || v.name === eventVenue) && (
+                        <option value="__legacy__">{eventVenue} (not in venue directory)</option>
+                      )}
+                    {locations.map((venue: any) => (
+                      <option key={venue.id} value={venue.id}>
+                        {venue.name}
+                      </option>
+                    ))}
+                    {onAddVenue && <option value="__add_new_venue__">+ Add new venue</option>}
+                  </select>
+                </label>
+              )}
               {eventKind !== 'event' && (
                 <div className="sadhana-edit-field">
                   <label id="sadhana-event-teacher-label" className="sadhana-required-label">

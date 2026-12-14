@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { CalendarDays, CheckCircle2, CircleAlert, MapPin, Plus, X } from 'lucide-react';
+import {
+  Archive,
+  CalendarDays,
+  CheckCircle2,
+  CircleAlert,
+  MapPin,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { institutions } from './institutions';
 import { newId, ukISODate } from './registry';
 
@@ -73,7 +84,12 @@ export function ClassFormDialog({ workspace, record, classes, venues, onSave, on
     startDate,
     endDate,
   };
-  const assigned = venues.find((v) => v.name === venue);
+  const activeVenues = venues.filter((v) => v.status !== 'archived' && v.archived !== true);
+  const currentArchivedVenue = venues.find(
+    (v) => v.name === venue && (v.status === 'archived' || v.archived === true),
+  );
+  const assigned =
+    activeVenues.find((v) => v.name === venue) || (record ? currentArchivedVenue : undefined);
   const conflictList = classes.filter(
     (c) =>
       c.id !== record?.id &&
@@ -214,7 +230,12 @@ export function ClassFormDialog({ workspace, record, classes, venues, onSave, on
               >
                 <select required value={venue} onChange={(e) => setVenue(e.target.value)}>
                   <option value="">Select venue</option>
-                  {venues.map((v) => (
+                  {record && currentArchivedVenue && (
+                    <option value={currentArchivedVenue.name}>
+                      {currentArchivedVenue.name} (Archived; current class venue)
+                    </option>
+                  )}
+                  {activeVenues.map((v) => (
                     <option value={v.name} key={v.id}>
                       {v.name}
                     </option>
@@ -428,6 +449,9 @@ export function VenueManager({
   venues,
   onAdd,
   onEdit,
+  onArchive,
+  onRestore,
+  onDelete,
   canEdit = false,
   linkedCounts = {},
   error = '',
@@ -436,10 +460,19 @@ export function VenueManager({
   selectedVenue = '',
   hideHeading = false,
 }: any) {
+  const [pendingAction, setPendingAction] = useState<any>(null);
+  const [actionError, setActionError] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
   const learnerView = audience === 'learner';
   const rows = useMemo(
-    () => venues.map((v) => ({ ...v, linked: linkedCounts[v.id] || { masters: 0, sessions: 0 } })),
-    [venues, linkedCounts],
+    () =>
+      venues
+        .filter((v) => !learnerView || (v.status !== 'archived' && v.archived !== true))
+        .map((v) => ({
+          ...v,
+          linked: linkedCounts[v.id] || { masters: 0, sessions: 0, events: 0 },
+        })),
+    [venues, linkedCounts, learnerView],
   );
   const normalise = (value: any) =>
     String(value || '')
@@ -461,6 +494,27 @@ export function VenueManager({
       )
     : null;
   const rowId = (row: any) => `venue-card-${String(row.id).replace(/[^a-zA-Z0-9_-]/g, '-')}`;
+  const linked = (venue: any) =>
+    Number(venue.linked.masters || 0) +
+      Number(venue.linked.sessions || 0) +
+      Number(venue.linked.events || 0) >
+    0;
+  const archived = (venue: any) => venue.status === 'archived' || venue.archived === true;
+  const confirmAction = async () => {
+    if (!pendingAction || actionBusy) return;
+    setActionBusy(true);
+    setActionError('');
+    try {
+      if (pendingAction.action === 'archive') await onArchive(pendingAction.venue);
+      else if (pendingAction.action === 'restore') await onRestore(pendingAction.venue);
+      else await onDelete(pendingAction.venue);
+      setPendingAction(null);
+    } catch (error) {
+      setActionError(error instanceof Error ? error.message : 'Unable to update this venue.');
+    } finally {
+      setActionBusy(false);
+    }
+  };
   useEffect(() => {
     if (selectedRow && learnerView)
       document
@@ -521,14 +575,48 @@ export function VenueManager({
               <small>
                 {learnerView
                   ? v.location || 'Available to your academy classes'
-                  : `${v.location} · ${v.linked.masters} master class${v.linked.masters === 1 ? '' : 'es'} · ${v.linked.sessions} dated session${v.linked.sessions === 1 ? '' : 's'}`}
+                  : `${v.location} · ${v.linked.masters} master class${v.linked.masters === 1 ? '' : 'es'} · ${v.linked.sessions} dated session${v.linked.sessions === 1 ? '' : 's'} · ${v.linked.events || 0} event${v.linked.events === 1 ? '' : 's'}${archived(v) ? ' · Archived' : ''}`}
               </small>
               {v.notes && <p>{v.notes}</p>}
               {canEdit && (
                 <div className="reg-actions">
-                  <button className="reg-secondary" onClick={() => onEdit(v)}>
-                    Edit venue
+                  <button
+                    className="reg-icon-btn"
+                    aria-label={`Edit ${v.name}`}
+                    title="Edit venue"
+                    onClick={() => onEdit(v)}
+                  >
+                    <Pencil size={16} />
                   </button>
+                  {archived(v) ? (
+                    <button
+                      className="reg-icon-btn"
+                      aria-label={`Restore ${v.name}`}
+                      title="Restore venue"
+                      onClick={() => setPendingAction({ action: 'restore', venue: v })}
+                    >
+                      <RotateCcw size={16} />
+                    </button>
+                  ) : linked(v) ? (
+                    <button
+                      className="reg-icon-btn"
+                      aria-label={`Archive ${v.name}`}
+                      title="Archive venue"
+                      onClick={() => setPendingAction({ action: 'archive', venue: v })}
+                    >
+                      <Archive size={16} />
+                    </button>
+                  ) : null}
+                  {!linked(v) && (
+                    <button
+                      className="reg-icon-btn reg-icon-danger"
+                      aria-label={`Delete ${v.name}`}
+                      title="Delete venue"
+                      onClick={() => setPendingAction({ action: 'delete', venue: v })}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  )}
                 </div>
               )}
             </article>
@@ -555,12 +643,59 @@ export function VenueManager({
           </p>
         ) : (
           <p className="reg-footnote">
-            <CheckCircle2 size={15} /> Editing a venue updates its displayed details on linked
-            calendars. Existing class dates and records stay the same; venue deletion is
-            unavailable.
+            <CheckCircle2 size={15} /> Venues linked to classes, sessions or events can be archived;
+            unused venues can be deleted. Archived venues remain on past records.
           </p>
         )}
       </section>
+      {pendingAction && (
+        <Dialog
+          title={
+            pendingAction.action === 'archive'
+              ? 'Archive venue'
+              : pendingAction.action === 'restore'
+                ? 'Restore venue'
+                : 'Delete venue'
+          }
+          subtitle={pendingAction.venue.name}
+          onClose={actionBusy ? () => {} : () => setPendingAction(null)}
+        >
+          <p>
+            {pendingAction.action === 'archive'
+              ? 'This venue will no longer be available for new classes or events. Existing calendar records will keep their venue details.'
+              : pendingAction.action === 'restore'
+                ? 'This venue will become available again when scheduling new classes or events.'
+                : 'This venue has no linked classes, sessions or events. Deleting it is permanent.'}
+          </p>
+          {actionError && (
+            <p className="reg-error" role="alert">
+              {actionError}
+            </p>
+          )}
+          <div className="reg-modal-actions">
+            <button
+              className="reg-secondary"
+              disabled={actionBusy}
+              onClick={() => setPendingAction(null)}
+            >
+              Cancel
+            </button>
+            <button
+              className={pendingAction.action === 'delete' ? 'reg-danger' : 'reg-primary'}
+              disabled={actionBusy}
+              onClick={() => void confirmAction()}
+            >
+              {actionBusy
+                ? 'Saving…'
+                : pendingAction.action === 'archive'
+                  ? 'Archive venue'
+                  : pendingAction.action === 'restore'
+                    ? 'Restore venue'
+                    : 'Delete venue'}
+            </button>
+          </div>
+        </Dialog>
+      )}
     </>
   );
 }

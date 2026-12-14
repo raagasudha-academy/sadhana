@@ -134,7 +134,7 @@ export const ALLOWED_FIELDS: Record<ResourceName, readonly string[]> = {
     'startDate',
     'endDate',
   ],
-  venues: ['name', 'location', 'address', 'postcode', 'notes'],
+  venues: ['name', 'location', 'address', 'postcode', 'notes', 'status'],
   enrolments: ['institution', 'studentId', 'classId', 'startDate', 'endDate'],
   practice: ['institution', 'studentId', 'date', 'didPractice', 'minutes', 'comments', 'reason'],
 };
@@ -219,6 +219,8 @@ export function validate(
       throw httpError(400, 'Venue name, town and address are required.');
     if (d.postcode && !/^[a-z0-9 ]{3,20}$/i.test(d.postcode))
       throw httpError(400, 'Invalid postcode.');
+    if (d.status !== undefined && !['active', 'archived'].includes(d.status))
+      throw httpError(400, 'Venue status must be active or archived.');
   }
   if (resource === 'enrolments') {
     d.studentId = str(d.studentId, 90);
