@@ -8,7 +8,6 @@ import {
   validate,
   ALLOWED_FIELDS,
   newId,
-  permittedInstitutions,
 } from '../model.ts';
 import { defaultM95DirectoryReader } from '../directoryCompatibility.ts';
 import { makeM9TargetReader, makeM9TargetReaderClient } from '../targetRepository.ts';
@@ -161,10 +160,6 @@ export function makeM10FrontendAcademyRoutes(dependencies: () => Dependencies = 
             );
       if (!owners.includes(inst))
         return json(403, { error: 'Record is not owned by this institution.' });
-      if (owners.some((value) => !permittedInstitutions(claims).includes(value)))
-        return json(403, {
-          error: 'A dual-academy administrator is required to edit this shared venue.',
-        });
       if (previous.version !== expectedVersion)
         return json(409, { error: 'Record changed. Refresh and retry.' });
       if (entity === 'classes' && before.institution !== inst)
@@ -249,10 +244,6 @@ export function makeM10FrontendAcademyRoutes(dependencies: () => Dependencies = 
             );
       if (!owners.includes(inst))
         return json(403, { error: 'This venue is not owned by the selected academy.' });
-      if (owners.some((value) => !permittedInstitutions(claims).includes(value)))
-        return json(403, {
-          error: 'A dual-academy administrator is required to remove this shared venue.',
-        });
       if (previous.version !== body.expectedVersion)
         return json(409, { error: 'Venue changed. Refresh and retry.' });
       if (!dependencies().hasVenueReferences || !dependencies().deleteVenue)

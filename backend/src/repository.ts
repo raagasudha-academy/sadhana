@@ -18,7 +18,6 @@ import {
   httpError,
   keyFor,
   newId,
-  permittedInstitutions,
   publicRecord,
   validate,
 } from './model.ts';
@@ -428,11 +427,8 @@ export class SadhanaRepository {
           : [owner, ...(current.institutionIds || [])].filter(
               (value) => value === 'raaga' || value === 'sruti',
             );
-      if (
-        !owners.includes(inst) ||
-        owners.some((value) => !permittedInstitutions(claims).includes(value))
-      )
-        throw httpError(403, 'A venue administrator for every linked academy is required.');
+      if (!owners.includes(inst))
+        throw httpError(403, 'Venue is not available to this institution.');
     }
     if (current.version !== expectedVersion)
       throw httpError(409, 'This venue was changed elsewhere. Refresh and try again.');
@@ -501,11 +497,7 @@ export class SadhanaRepository {
         : [owner, ...(current.institutionIds || [])].filter(
             (value) => value === 'raaga' || value === 'sruti',
           );
-    if (
-      !owners.includes(inst) ||
-      owners.some((value) => !permittedInstitutions(claims).includes(value))
-    )
-      throw httpError(403, 'A venue administrator for every linked academy is required.');
+    if (!owners.includes(inst)) throw httpError(403, 'Venue is not available to this institution.');
     if (current.version !== body.expectedVersion)
       throw httpError(409, 'Venue changed. Refresh and retry.');
     if (await venueHasReferences(id, String(current.name || '')))

@@ -3,14 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import { DynamoDBDocumentClient, GetCommand, TransactWriteCommand } from '@aws-sdk/lib-dynamodb';
 import { entityTable } from './entityTables.mjs';
-import {
-  demandInstitution,
-  httpError,
-  newId,
-  permittedInstitutions,
-  validate,
-  ALLOWED_FIELDS,
-} from './model.ts';
+import { demandInstitution, httpError, newId, validate, ALLOWED_FIELDS } from './model.ts';
 import type { Claims, InstitutionId } from './model.ts';
 import { venueHasReferences } from './venueReferences.ts';
 
@@ -117,8 +110,6 @@ export function makeFinalVenueWriter(db: DB, now = () => new Date().toISOString(
           );
     if (!owners.includes(institution))
       throw httpError(403, 'Venue is not available to this institution.');
-    if (owners.some((value) => !permittedInstitutions(claims).includes(value)))
-      throw httpError(403, 'A dual-academy administrator is required to edit this shared venue.');
     const priorEntry = [
       ['legacyPayload', previous.legacyPayload],
       ['calendarRecord', previous.calendarRecord],
@@ -270,8 +261,6 @@ export function makeFinalVenueRemover(db: DB, now = () => new Date().toISOString
           );
     if (!owners.includes(institution))
       throw httpError(403, 'Venue is not available to this institution.');
-    if (owners.some((owner) => !permittedInstitutions(claims).includes(owner)))
-      throw httpError(403, 'A dual-academy administrator is required to remove this shared venue.');
     const currentVersion = Number.isSafeInteger(current.version)
       ? current.version
       : (current.legacyPayload?.version ?? current.calendarRecord?.version);
@@ -280,6 +269,9 @@ export function makeFinalVenueRemover(db: DB, now = () => new Date().toISOString
     if (await venueHasReferences(id, String(current.name || current.legacyPayload?.name || '')))
       throw httpError(409, 'This venue is linked to a class or session. Archive it instead.');
     const timestamp = now();
+    const legacyVersionField = Number.isSafeInteger(current.legacyPayload?.version)
+      ? 'legacyPayload'
+      : 'calendarRecord';
     await db.send(
       new TransactWriteCommand({
         TransactItems: [
@@ -289,7 +281,7 @@ export function makeFinalVenueRemover(db: DB, now = () => new Date().toISOString
               Key: { venueId: id },
               ConditionExpression: Number.isSafeInteger(current.version)
                 ? 'attribute_exists(venueId) AND #version=:expected'
-                : 'attribute_exists(venueId) AND attribute_not_exists(#version) AND legacyPayload.#version=:expected',
+                : `attribute_exists(venueId) AND attribute_not_exists(#version) AND ${legacyVersionField}.#version=:expected`,
               ExpressionAttributeNames: { '#version': 'version' },
               ExpressionAttributeValues: { ':expected': body.expectedVersion },
             },
