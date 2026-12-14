@@ -151,6 +151,13 @@ export function makeM10FrontendAcademyRoutes(dependencies: () => Dependencies = 
       const previous = await dependencies().get(entity, id);
       if (!previous) return json(404, { error: 'Record not found.' });
       const before = publicLegacy(previous);
+      if (
+        entity === 'venues' &&
+        !previous.institutionId &&
+        !before.institution &&
+        !previous.institutionIds?.includes(inst)
+      )
+        return json(403, { error: 'Venue ownership must be reconciled before it can be changed.' });
       const owner = previous.institutionId || before.institution || 'shared';
       const owners =
         owner === 'shared'
@@ -235,6 +242,12 @@ export function makeM10FrontendAcademyRoutes(dependencies: () => Dependencies = 
       const previous = await dependencies().get('venues', id);
       if (!previous) return json(404, { error: 'Venue not found.' });
       const previousLegacy = publicLegacy(previous);
+      if (
+        !previous.institutionId &&
+        !previousLegacy.institution &&
+        !previous.institutionIds?.includes(inst)
+      )
+        return json(403, { error: 'Venue ownership must be reconciled before it can be removed.' });
       const owner = previous.institutionId || previousLegacy.institution || 'shared';
       const owners =
         owner === 'shared'
