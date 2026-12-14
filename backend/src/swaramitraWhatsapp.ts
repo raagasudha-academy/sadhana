@@ -26,6 +26,7 @@ export type SwaraMitraStaffRead =
         | 'students'
         | 'enrolments'
         | 'attendance'
+        | 'rsvps'
         | 'schedule'
         | 'events'
         | 'families'
@@ -140,6 +141,7 @@ function cleanDashboard(dashboard: Record<string, any>, classDetails: Record<str
           startTime: entry.startTime,
           endTime: entry.endTime,
           status: entry.status,
+          intention: entry.intention,
         }))
       : [],
     practice: Array.isArray(dashboard.practice)
@@ -271,6 +273,7 @@ export async function swaraMitraWhatsappRoute(
       action === 'students' ||
       action === 'enrolments' ||
       action === 'attendance' ||
+      action === 'rsvps' ||
       action === 'schedule' ||
       action === 'events' ||
       action === 'families' ||
