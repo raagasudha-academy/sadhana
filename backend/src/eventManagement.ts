@@ -115,13 +115,12 @@ function data(input: Record<string, unknown>, inst: InstitutionId) {
     if (
       input.programme !== 'Event' ||
       input.mode !== 'Event' ||
-      input.location !== '' ||
       input.venueId !== '' ||
       input.teacherId !== undefined
     )
       throw httpError(
         400,
-        'Events must use the Event programme without a teacher, delivery or venue.',
+        'Events must use the Event programme without a teacher or directory venue.',
       );
   } else {
     const allowed =

@@ -93,6 +93,7 @@ export function ManagedEvents({
   const [endTime, setEndTime] = useState('11:00');
   const [mode, setMode] = useState('In person');
   const [venueId, setVenueId] = useState('');
+  const [eventVenue, setEventVenue] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [venueRows, setVenueRows] = useState<any[]>([]);
@@ -328,13 +329,27 @@ export function ManagedEvents({
     setEndTime(entry?.endTime || '11:00');
     setMode(entry?.mode || 'In person');
     setVenueId(entry?.venueId || '');
+    setEventVenue(
+      entry?.eventKind === 'event' || entry?.programme === 'Event' ? entry?.location || '' : '',
+    );
     setTeacherId(entry?.teacherId || '');
     setTeacherPickerOpen(false);
     setError('');
   }, [openRequest]);
   useEffect(() => {
     setRecurringPreview(null);
-  }, [name, programme, teacherId, mode, venueId, date, startTime, endTime, selectedInstitution]);
+  }, [
+    name,
+    programme,
+    teacherId,
+    mode,
+    venueId,
+    eventVenue,
+    date,
+    startTime,
+    endTime,
+    selectedInstitution,
+  ]);
   if (!openRequest || !cloud) return null;
   const locations = venueRows.length ? venueRows : venues || [];
   const chosenVenue = locations.find((v: any) => v.id === venueId);
@@ -476,7 +491,11 @@ export function ManagedEvents({
         endTime,
         mode: eventKind === 'event' ? 'Event' : mode,
         location:
-          eventKind === 'event' ? '' : mode === 'Online' ? 'Online' : chosenVenue?.name || '',
+          eventKind === 'event'
+            ? eventVenue.trim()
+            : mode === 'Online'
+              ? 'Online'
+              : chosenVenue?.name || '',
         venueId: eventKind === 'event' || mode === 'Online' ? '' : chosenVenue?.id || '',
         ...(eventKind === 'event' || isTeacher ? {} : { teacherId }),
       };
@@ -1295,6 +1314,17 @@ export function ManagedEvents({
                   />
                 </label>
               </div>
+              {eventKind === 'event' && (
+                <label className="sadhana-edit-field">
+                  <span>Venue</span>
+                  <input
+                    value={eventVenue}
+                    maxLength={300}
+                    placeholder="Add event venue (optional)"
+                    onChange={(e) => setEventVenue(e.target.value)}
+                  />
+                </label>
+              )}
               {eventKind !== 'event' && (
                 <div className="sadhana-edit-field">
                   <label id="sadhana-event-teacher-label" className="sadhana-required-label">
