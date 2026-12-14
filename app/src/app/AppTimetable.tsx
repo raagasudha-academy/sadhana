@@ -40,6 +40,7 @@ import { CommsPage } from './AppRecords';
 import { WhatsAppIcon } from './WhatsAppIcon';
 import { SwaraMitraAudience } from './SwaraMitraAudience';
 import { classTimeZone, classTimeZoneLabel, ukCalendarTime } from '../classTimeZones';
+import { calendarFilterValue, matchesCalendarFilter } from './calendarFilter';
 
 const masterNoticeLabels: Record<string, string> = {
   name: 'Class name',
@@ -439,6 +440,14 @@ export function Timetable({
       String(a.name || '').localeCompare(String(b.name || ''), 'en-GB') ||
       String(a.institution || '').localeCompare(String(b.institution || '')),
   );
+  const orderedCalendarEvents = activeCalendarRecords
+    .filter((record: any) => record.recordType === 'special-event')
+    .sort(
+      (a: any, b: any) =>
+        String(a.name || '').localeCompare(String(b.name || ''), 'en-GB') ||
+        String(a.date || '').localeCompare(String(b.date || '')) ||
+        String(a.institution || '').localeCompare(String(b.institution || '')),
+    );
   // A workspace change must not leave an inaccessible class filter selected.
   useEffect(() => {
     setSelectedCalendarClass('');
@@ -577,9 +586,9 @@ export function Timetable({
         a.name.localeCompare(b.name),
     );
   // Display-only filter. All records, master classes and API responses remain untouched.
-  const visibleSessions = selectedCalendarClass
-    ? sessions.filter((s: any) => s.classId === selectedCalendarClass)
-    : sessions;
+  const visibleSessions = sessions.filter((session: any) =>
+    matchesCalendarFilter(session, selectedCalendarClass),
+  );
   const shift = (dir: number) =>
     setAnchor((value: Date) =>
       view === 'week'
@@ -982,14 +991,43 @@ export function Timetable({
                     }}
                   >
                     <option value="">All classes &amp; events</option>
-                    {orderedCalendarClasses.map((c: any) => (
-                      <option key={`${c.institution}:${c.id}`} value={c.id}>
-                        {workspace === 'combined'
-                          ? `${institutions[c.institution]?.name || c.institution} · `
-                          : ''}
-                        {c.name}
-                      </option>
-                    ))}
+                    <optgroup label="Classes">
+                      {orderedCalendarClasses.map((c: any) => (
+                        <option
+                          key={calendarFilterValue('class', c.institution, c.id)}
+                          value={calendarFilterValue('class', c.institution, c.id)}
+                        >
+                          {workspace === 'combined'
+                            ? `${institutions[c.institution]?.name || c.institution} · `
+                            : ''}
+                          {c.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                    {orderedCalendarEvents.length > 0 && (
+                      <optgroup label="Events">
+                        {orderedCalendarEvents.map((event: any) => (
+                          <option
+                            key={calendarFilterValue('event', event.institution, event.id)}
+                            value={calendarFilterValue('event', event.institution, event.id)}
+                          >
+                            {workspace === 'combined'
+                              ? `${institutions[event.institution]?.name || event.institution} · `
+                              : ''}
+                            {event.name}
+                            {orderedCalendarEvents.filter(
+                              (candidate: any) => candidate.name === event.name,
+                            ).length > 1 && event.date
+                              ? ` · ${ukDate(new Date(`${event.date}T12:00:00Z`), {
+                                  day: 'numeric',
+                                  month: 'short',
+                                  year: 'numeric',
+                                })}`
+                              : ''}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
                   </select>
                 </label>
                 <div className="sadhana-calendar-actions">
