@@ -923,6 +923,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
         setVenues((prev) =>
           [...prev, result.record].sort((a, b) => String(a.name).localeCompare(String(b.name))),
         );
+        venueDialog?.onCreated?.(result.record);
       }
       setVenueDialog(null);
       setVenueSuccess(
@@ -1817,6 +1818,12 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                       cloud={cloud}
                       revision={scheduleRevision}
                       venues={venues}
+                      onAddVenue={
+                        person.admin && !teacherMode
+                          ? (onCreated: (venue: any) => void) =>
+                              setVenueDialog({ record: null, onCreated })
+                          : undefined
+                      }
                     />
                   ) : activePage === 'Syllabus & Resources' && cloud ? (
                     <SyllabusLibrary

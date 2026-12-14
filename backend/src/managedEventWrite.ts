@@ -90,12 +90,11 @@ export function validateM95ManagedEvent(input: Record<string, unknown>, inst: In
     if (
       input.programme !== 'Event' ||
       input.mode !== 'Event' ||
-      input.venueId !== '' ||
       input.teacherId !== undefined
     )
       throw httpError(
         400,
-        'Events must use the Event programme without a teacher or directory venue.',
+        'Events must use the Event programme without a teacher.',
       );
   } else {
     const programmes = inst === 'raaga' ? ['Singing'] : ['Vedam', 'Vedanta'];

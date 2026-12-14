@@ -59,6 +59,7 @@ export function ManagedEvents({
   onChanged,
   openRequest,
   onClose,
+  onAddVenue,
 }: any) {
   const allowed = (cloud?.staff.institutions || []).filter(
     (i: string) => i === 'sruti' || i === 'raaga',
@@ -351,7 +352,10 @@ export function ManagedEvents({
     selectedInstitution,
   ]);
   if (!openRequest || !cloud) return null;
-  const locations = venueRows.length ? venueRows : venues || [];
+  const locations = [...(venueRows || []), ...(venues || [])].filter(
+    (venue: any, index: number, all: any[]) =>
+      all.findIndex((candidate) => candidate.id === venue.id) === index,
+  );
   const chosenVenue = locations.find((v: any) => v.id === venueId);
   const save = async () => {
     setBusy(true);
@@ -492,11 +496,11 @@ export function ManagedEvents({
         mode: eventKind === 'event' ? 'Event' : mode,
         location:
           eventKind === 'event'
-            ? eventVenue.trim()
+            ? chosenVenue?.name || eventVenue.trim()
             : mode === 'Online'
               ? 'Online'
               : chosenVenue?.name || '',
-        venueId: eventKind === 'event' || mode === 'Online' ? '' : chosenVenue?.id || '',
+        venueId: mode === 'Online' ? '' : chosenVenue?.id || '',
         ...(eventKind === 'event' || isTeacher ? {} : { teacherId }),
       };
       if (sharedEvent) {
@@ -1317,12 +1321,42 @@ export function ManagedEvents({
               {eventKind === 'event' && (
                 <label className="sadhana-edit-field">
                   <span>Venue</span>
-                  <input
-                    value={eventVenue}
-                    maxLength={300}
-                    placeholder="Add event venue (optional)"
-                    onChange={(e) => setEventVenue(e.target.value)}
-                  />
+                  <select
+                    aria-label="Venue"
+                    value={
+                      venueId ||
+                      (eventVenue
+                        ? locations.find((venue: any) => venue.name === eventVenue)?.id ||
+                          '__legacy__'
+                        : '')
+                    }
+                    onChange={(e) => {
+                      const value = e.target.value;
+                      if (value === '__add_new_venue__') {
+                        onAddVenue?.((venue: any) => {
+                          setVenueId(venue.id);
+                          setEventVenue('');
+                        });
+                        return;
+                      }
+                      setVenueId(value === '__legacy__' ? '' : value);
+                      if (value !== '__legacy__') setEventVenue('');
+                    }}
+                  >
+                    <option value="">Select venue (optional)</option>
+                    {eventVenue &&
+                      !locations.some((v: any) => v.id === venueId || v.name === eventVenue) && (
+                        <option value="__legacy__">
+                          {eventVenue} (not in venue directory)
+                        </option>
+                      )}
+                    {locations.map((venue: any) => (
+                      <option key={venue.id} value={venue.id}>
+                        {venue.name}
+                      </option>
+                    ))}
+                    {onAddVenue && <option value="__add_new_venue__">+ Add new venue</option>}
+                  </select>
                 </label>
               )}
               {eventKind !== 'event' && (
