@@ -71,6 +71,7 @@ import { finalAttendanceWriter } from './finalAttendanceWrite.ts';
 import { finalTeacherStudents } from './finalTeacherStudents.ts';
 import { finalTeacherEnrolments } from './finalTeacherEnrolments.ts';
 import { projectSwaraMitraEnrolments } from './swaramitraEnrolments.ts';
+import { scopeSwaraMitraTeacherSchedule } from './swaramitraTeacherScope.ts';
 import { finalFamilyAccessRoute } from './finalFamilyAccess.mjs';
 import { m10FinalFamilyAccessReader } from './finalFamilyAccessData.ts';
 import { finalSchedulingWriteRoute } from './finalSchedulingWrites.mjs';
@@ -332,9 +333,14 @@ export function createHandler(
           ...result,
           body: {
             ...data,
-            records: rows.filter((row) =>
-              request.action === 'classes' ? ids.has(row.id) : ids.has(row.classId ?? row.id),
-            ),
+            records:
+              request.action === 'classes'
+                ? rows.filter((row) => ids.has(row.id))
+                : scopeSwaraMitraTeacherSchedule(
+                    rows,
+                    rows.filter((row) => row.recordType === 'class'),
+                    teacher.teacherId,
+                  ),
           },
         };
       }
