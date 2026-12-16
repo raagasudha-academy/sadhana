@@ -18,9 +18,16 @@ test('Charu follows dated teacher assignments and excludes other teachers sessio
     { id: 'S7', recordType: 'class-session', classId: 'missing', teacherId: 'T1' },
     { id: 'S8', recordType: 'class', classId: 'C1', teacherId: 'T1' },
     { id: 'S9', recordType: 'class-session', classId: 'C1', sessionOverrideFields: ['teacher'] },
-    { id: 'S10', recordType: 'class-session', classId: 'C1', teacherId: 'T1', teacher: 'Teacher Two' },
+    {
+      id: 'S10',
+      recordType: 'class-session',
+      classId: 'C1',
+      teacherId: 'T1',
+      teacher: 'Teacher Two',
+    },
   ];
-  assert.deepEqual(scopeSwaraMitraTeacherSchedule(rows, classes, 'T1').map((row) => row.id), [
-    'S1', 'S3', 'S4',
-  ]);
+  assert.deepEqual(
+    scopeSwaraMitraTeacherSchedule(rows, classes, 'T1').map((row) => row.id),
+    ['S1', 'S3', 'S4'],
+  );
 });
