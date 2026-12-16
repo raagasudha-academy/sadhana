@@ -26,6 +26,8 @@ export type SwaraMitraStaffRead =
         | 'students'
         | 'enrolments'
         | 'attendance'
+        | 'rsvp'
+        | 'fees'
         | 'schedule'
         | 'events'
         | 'families'
@@ -271,6 +273,8 @@ export async function swaraMitraWhatsappRoute(
       action === 'students' ||
       action === 'enrolments' ||
       action === 'attendance' ||
+      action === 'rsvp' ||
+      action === 'fees' ||
       action === 'schedule' ||
       action === 'events' ||
       action === 'families' ||

@@ -3,6 +3,7 @@ export function projectSwaraMitraEnrolments(
   enrolments: Array<Record<string, unknown>>,
   students: Array<Record<string, unknown>>,
   classNames: ReadonlyMap<string, string>,
+  includeIds = false,
 ) {
   const studentsById = new Map(
     students.filter((row) => row.archived !== true).map((row) => [row.id, row]),
@@ -15,6 +16,7 @@ export function projectSwaraMitraEnrolments(
     return [
       {
         studentName: student.name,
+        ...(includeIds ? { studentId: row.studentId } : {}),
         ...(typeof student.rollNumber === 'string' && student.rollNumber
           ? { rollNumber: student.rollNumber }
           : {}),
