@@ -246,6 +246,105 @@ test('administrator family name edit updates primary contact and audit in one co
   assert.equal(items[2].Put.Item.action, 'ACADEMY_FAMILY_UPDATED');
 });
 
+test('family phone edits sync inherited children without changing independent or unrelated contacts', async () => {
+  const oldPhone = '+447700900111',
+    phone = '+447700900999';
+  const family = {
+    familyId: 'FAMILY-1',
+    institutionIds: ['raaga'],
+    status: 'active',
+    version: 2,
+    primaryContactPersonId: 'GUARDIAN-1',
+    phone: oldPhone,
+    legacyPayload: { id: 'FAMILY-1', createdIn: 'raaga', parentName: 'Parent', phone: oldPhone },
+  };
+  const guardian = {
+    personId: 'GUARDIAN-1',
+    familyId: 'FAMILY-1',
+    institutionIds: ['raaga'],
+    personTypes: ['guardian'],
+    status: 'active',
+    version: 3,
+    phone: oldPhone,
+  };
+  const students = [
+    {
+      personId: 'CHILD-1',
+      phone: oldPhone,
+      studentProfile: {
+        contactPreferences: { phoneSource: 'guardian', guardianPersonId: 'GUARDIAN-1' },
+      },
+    },
+    { personId: 'CHILD-2', phone: '', legacyPayload: { relationship: 'child', phone: '' } },
+    {
+      personId: 'ADULT-1',
+      phone: oldPhone,
+      studentProfile: { contactPreferences: { phoneSource: 'student' } },
+    },
+    {
+      personId: 'OTHER-1',
+      phone: oldPhone,
+      studentProfile: {
+        contactPreferences: { phoneSource: 'guardian', guardianPersonId: 'OTHER-GUARDIAN' },
+      },
+    },
+  ].map((s) => ({
+    ...s,
+    familyId: 'FAMILY-1',
+    institutionIds: ['raaga'],
+    status: 'active',
+    personTypes: ['student'],
+    version: 1,
+  }));
+  const links = students.map((s) => ({
+    linkId: `LINK-${s.personId}`,
+    familyId: 'FAMILY-1',
+    guardianPersonId: 'GUARDIAN-1',
+    studentId: s.personId,
+    institutionId: 'raaga',
+    accessStatus: 'approved',
+    relationshipVerified: true,
+  }));
+  const calls: any[] = [];
+  const db = {
+    async send(command: any) {
+      calls.push(command);
+      if (command instanceof QueryCommand) return { Items: links };
+      if (command instanceof GetCommand) {
+        const key = command.input.Key;
+        if (key.familyId) return { Item: family };
+        if (key.personId === guardian.personId) return { Item: guardian };
+        if (key.personId) return { Item: students.find((s) => s.personId === key.personId) };
+        if (key.linkId) return { Item: links.find((l) => l.linkId === key.linkId) };
+        return {};
+      }
+      if (command instanceof TransactWriteCommand) return {};
+      throw Error(`Unexpected ${command.constructor.name}`);
+    },
+  };
+  await makeM10CoreWriteService(db).update(
+    'families',
+    'raaga',
+    { sub: 'admin', 'cognito:groups': ['raagasudha-admin'] },
+    'FAMILY-1',
+    {
+      expectedVersion: 2,
+      phone,
+    },
+  );
+  const writes = calls.find((c) => c instanceof TransactWriteCommand).input.TransactItems;
+  const people = writes
+    .filter((w: any) => w.Put?.TableName.endsWith('-people'))
+    .map((w: any) => w.Put.Item);
+  assert.deepEqual(people.map((p: any) => p.personId).sort(), ['CHILD-1', 'CHILD-2', 'GUARDIAN-1']);
+  for (const p of people) assert.equal(p.phone, phone);
+  assert.equal(
+    people.find((p: any) => p.personId === 'CHILD-2').studentProfile.contactPreferences.phoneSource,
+    'guardian',
+  );
+  assert.equal(writes.filter((w: any) => w.ConditionCheck).length, 2);
+});
+
 test('family create allocates sequence and writes family, guardian, phone guard and audit atomically', async () => {
   const calls: any[] = [];
   const db = {

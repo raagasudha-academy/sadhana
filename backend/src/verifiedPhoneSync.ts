@@ -8,24 +8,13 @@ import {
 } from '@aws-sdk/lib-dynamodb';
 import { entityTable } from './entityTables.mjs';
 import { httpError } from './model.ts';
+import { contactPreferenceLocation as inheritedPhonePreferences } from './guardianPhoneInheritance.ts';
 
 type Row = Record<string, any>;
 type Db = { send(command: any): Promise<any> };
 const institutions = ['raaga', 'sruti'] as const;
 const table = (name: string) => entityTable(name);
 const iso = () => new Date().toISOString();
-const inheritedPhonePreferences = (person: Row) => {
-  const locations = [
-    ['studentProfile.contactPreferences', person.studentProfile?.contactPreferences],
-    ['contactPreferences', person.contactPreferences],
-    [
-      'legacyPayload.studentProfile.contactPreferences',
-      person.legacyPayload?.studentProfile?.contactPreferences,
-    ],
-    ['legacyPayload.contactPreferences', person.legacyPayload?.contactPreferences],
-  ] as const;
-  return locations.find(([, preferences]) => preferences && typeof preferences === 'object');
-};
 
 export function makeVerifiedPhoneSync(db: Db) {
   const queryAll = async (name: string, index: string, key: string, value: string) => {
