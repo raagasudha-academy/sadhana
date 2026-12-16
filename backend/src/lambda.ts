@@ -229,7 +229,6 @@ export function createHandler(
     else if (request.action === 'students') parts = ['operations', 'student'];
     else if (request.action === 'enrolments') parts = ['operations', 'enrolment'];
     else if (request.action === 'attendance') parts = ['operations', 'attendance'];
-    else if (request.action === 'rsvps') parts = ['operations', 'rsvp'];
     else if (request.action === 'homework' && request.classId)
       parts = ['homework', request.classId];
     else if (request.action === 'homeworkSubmissions' && request.classId && request.homeworkId)
