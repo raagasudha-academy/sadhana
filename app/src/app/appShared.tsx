@@ -34,6 +34,7 @@ export const ICONS = {
   'My Students': UsersRound,
   'Student Work': ClipboardList,
   Communications: MessageCircle,
+  'SwaraMitra group sources': MessageCircle,
   Venues: MapPin,
   Settings: Settings2,
   'My learning': BookOpen,

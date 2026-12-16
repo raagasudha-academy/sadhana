@@ -32,6 +32,7 @@ import type { InstitutionId } from './types';
 import MessagesWidget from './MessagesWidget';
 import MessagesPage from './MessagesPage';
 import SwaramitraPairing from './SwaramitraPairing';
+import SwaraMitraGroupSources from './SwaraMitraGroupSources';
 import { messageThreadNotifications } from './messageNotifications';
 import { teacherPortraitFallbackUrl } from './teacherPortraits';
 import {
@@ -529,7 +530,9 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
           ]
         : [
             ...adminSidebarPages.filter(
-              (item) => item !== 'WhatsApp pairing' || cloud?.staff.isSuperAdmin === true,
+              (item) =>
+                !['WhatsApp pairing', 'SwaraMitra group sources'].includes(item) ||
+                cloud?.staff.isSuperAdmin === true,
             ),
             ...(currentWorkspace === 'raaga' ? ['Fees'] : []),
             'My Profile',
@@ -574,7 +577,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
             'Fees',
           ].includes(activePage)
         ? 'academy'
-        : activePage === 'WhatsApp pairing'
+        : ['WhatsApp pairing', 'SwaraMitra group sources'].includes(activePage)
           ? 'systems'
           : '';
   useEffect(() => {
@@ -1400,6 +1403,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                   {adminOpenGroups.has('systems') && (
                     <nav aria-label="Systems navigation" className="admin-task-links">
                       {renderNavLink('WhatsApp pairing')}
+                      {renderNavLink('SwaraMitra group sources')}
                     </nav>
                   )}
                 </section>
@@ -1769,6 +1773,11 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                     cloud.staff.isSuperAdmin &&
                     !teacherMode ? (
                     <SwaramitraPairing cloud={cloud} />
+                  ) : activePage === 'SwaraMitra group sources' &&
+                    cloud &&
+                    cloud.staff.isSuperAdmin &&
+                    !teacherMode ? (
+                    <SwaraMitraGroupSources cloud={cloud} />
                   ) : activePage === 'Website Registrations' &&
                     person.admin &&
                     currentWorkspace === 'combined' ? (

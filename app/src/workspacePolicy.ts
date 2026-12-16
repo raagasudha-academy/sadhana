@@ -15,6 +15,7 @@ export const adminPages = [
   'Venues',
   'Administrators',
   'WhatsApp pairing',
+  'SwaraMitra group sources',
 ] as const;
 
 export const adminPeoplePages = [
@@ -41,6 +42,7 @@ export const adminSidebarPages = [
   'Venues',
   'Administrators',
   'WhatsApp pairing',
+  'SwaraMitra group sources',
 ] as const;
 
 export function adminNavigationGroup(page: string): string {
