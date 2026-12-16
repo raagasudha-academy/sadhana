@@ -70,6 +70,7 @@ import { finalAttendance } from './finalAttendance.ts';
 import { finalAttendanceWriter } from './finalAttendanceWrite.ts';
 import { finalTeacherStudents } from './finalTeacherStudents.ts';
 import { finalTeacherEnrolments } from './finalTeacherEnrolments.ts';
+import { projectSwaraMitraEnrolments } from './swaramitraEnrolments.ts';
 import { finalFamilyAccessRoute } from './finalFamilyAccess.mjs';
 import { m10FinalFamilyAccessReader } from './finalFamilyAccessData.ts';
 import { finalSchedulingWriteRoute } from './finalSchedulingWrites.mjs';
@@ -396,30 +397,10 @@ export function createHandler(
         } else {
           students = await finalTeacherStudents()(institution, classes);
         }
-        const studentsById = new Map<string, Record<string, any>>(
-          students.filter((row) => row.archived !== true).map((row) => [row.id, row]),
-        );
         return {
           ...result,
           body: {
-            records: enrolments.flatMap((row) => {
-              const student = studentsById.get(String(row.studentId));
-              const className = classNames.get(String(row.classId));
-              if (!student || typeof student.name !== 'string' || !className) return [];
-              return [
-                {
-                  studentName: student.name,
-                  ...(typeof student.rollNumber === 'string' && student.rollNumber
-                    ? { rollNumber: student.rollNumber }
-                    : {}),
-                  className,
-                  ...(typeof row.startDate === 'string' ? { startDate: row.startDate } : {}),
-                  ...(typeof row.endDate === 'string' && row.endDate
-                    ? { endDate: row.endDate }
-                    : {}),
-                },
-              ];
-            }),
+            records: projectSwaraMitraEnrolments(enrolments, students, classNames),
           },
         };
       }

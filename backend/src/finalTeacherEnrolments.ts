@@ -76,6 +76,7 @@ export function makeM10FinalTeacherEnrolments(client: Client) {
           id: row.id,
           studentId: row.studentId,
           classId: row.classId,
+          status: row.status,
           startDate: row.startDate,
           endDate: row.endDate ?? '',
           archived: row.archived === true,
