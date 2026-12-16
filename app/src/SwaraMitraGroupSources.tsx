@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useState } from 'react';
-import { FolderPlus, Pencil, Plus, Trash2 } from 'lucide-react';
+import {
+  FileText,
+  FileSpreadsheet,
+  ClipboardList,
+  FolderPlus,
+  Layers3,
+  Pencil,
+  Plus,
+  Trash2,
+  Globe,
+} from 'lucide-react';
 import type { CloudSession } from './CloudAuth';
 import './swaramitraGroupSources.css';
 
@@ -36,8 +46,22 @@ const freshGroup = (): Group => ({
   sources: [],
 });
 const freshSource = (): Source => ({ title: '', kind: 'live-doc', sourceId: '', range: '' });
+const sourceIcon = (kind: Kind) =>
+  kind === 'live-sheet' || kind === 'sheet'
+    ? FileSpreadsheet
+    : kind === 'live-form' || kind === 'form'
+      ? ClipboardList
+      : kind === 'public-only'
+        ? Globe
+        : FileText;
 
-export default function SwaraMitraGroupSources({ cloud }: { cloud: CloudSession }) {
+export default function SwaraMitraGroupSources({
+  cloud,
+  apiBaseUrl,
+}: {
+  cloud: CloudSession;
+  apiBaseUrl?: string;
+}) {
   const [registry, setRegistry] = useState<Registry | null>(null);
   const [draft, setDraft] = useState<Group | null>(null);
   const [review, setReview] = useState(false);
@@ -48,7 +72,7 @@ export default function SwaraMitraGroupSources({ cloud }: { cloud: CloudSession 
 
   const request = useCallback(
     async (method: 'GET' | 'PUT', body?: unknown) => {
-      const api = apiUrl();
+      const api = (apiBaseUrl || apiUrl()).replace(/\/+$/, '');
       if (!api) throw new Error('SwaraMitra API is not configured for this environment.');
       const response = await fetch(api + '/api/ops/group-sources', {
         method,
@@ -63,7 +87,7 @@ export default function SwaraMitraGroupSources({ cloud }: { cloud: CloudSession 
       if (!response.ok) throw new Error(result.error || 'The request could not be completed.');
       return result;
     },
-    [cloud],
+    [cloud, apiBaseUrl],
   );
 
   const load = useCallback(async () => {
@@ -115,7 +139,7 @@ export default function SwaraMitraGroupSources({ cloud }: { cloud: CloudSession 
   }
 
   return (
-    <main className="group-sources">
+    <section className="group-sources" aria-label="SwaraMitra group sources">
       <header className="group-sources__header">
         <div>
           <p className="group-sources__eyebrow">SWARAMITRA · SYSTEMS</p>
@@ -155,43 +179,62 @@ export default function SwaraMitraGroupSources({ cloud }: { cloud: CloudSession 
           {registry.groups.length === 0 && <p>No groups yet. Add a group to get started.</p>}
           {registry.groups.map((group) => (
             <article className="gs-card" key={group.groupId}>
-              <div>
-                <h2>{group.name}</h2>
-                <p>
-                  {group.institution === 'raaga'
-                    ? 'Raaga Sudha'
-                    : group.institution === 'sruti'
-                      ? 'Śruti'
-                      : 'Both academies'}
-                  {' · '}
-                  {group.sources.length} {group.sources.length === 1 ? 'source' : 'sources'}
-                  {group.includePublic ? ' · Public websites on' : ''}
-                </p>
-                {group.sources.length > 0 && (
-                  <ul>
-                    {group.sources.map((source) => (
-                      <li key={source.row}>
-                        {source.title} <span>· {kindLabels[source.kind]}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
+              <div className="gs-card__header">
+                <div className="gs-card__identity">
+                  <span className="gs-card__icon" aria-hidden="true">
+                    <Layers3 size={21} />
+                  </span>
+                  <div>
+                    <h2>{group.name}</h2>
+                    <p>
+                      {group.institution === 'raaga'
+                        ? 'Raaga Sudha'
+                        : group.institution === 'sruti'
+                          ? 'Śruti'
+                          : 'Both academies'}
+                      {' · '}
+                      {group.sources.length} {group.sources.length === 1 ? 'source' : 'sources'}
+                      {group.includePublic ? ' · Public websites on' : ''}
+                    </p>
+                  </div>
+                </div>
+                <div className="gs-actions">
+                  <button
+                    disabled={registry.writeBlocked}
+                    onClick={() => edit(group)}
+                    aria-label={'Edit ' + group.name}
+                  >
+                    <Pencil size={17} /> Edit
+                  </button>
+                  <button
+                    disabled={registry.writeBlocked}
+                    onClick={() => edit(group, true)}
+                    aria-label={'Remove ' + group.name}
+                  >
+                    <Trash2 size={17} /> Remove
+                  </button>
+                </div>
               </div>
-              <div className="gs-actions">
-                <button
-                  disabled={registry.writeBlocked}
-                  onClick={() => edit(group)}
-                  aria-label={'Edit ' + group.name}
-                >
-                  <Pencil size={17} /> Edit
-                </button>
-                <button
-                  disabled={registry.writeBlocked}
-                  onClick={() => edit(group, true)}
-                  aria-label={'Remove ' + group.name}
-                >
-                  <Trash2 size={17} /> Remove
-                </button>
+              <div className="gs-card__sources">
+                <h3>
+                  Group sources <span>{group.sources.length}</span>
+                </h3>
+                {group.sources.length ? (
+                  <ul>
+                    {group.sources.map((source) => {
+                      const Icon = sourceIcon(source.kind);
+                      return (
+                        <li key={source.row}>
+                          <Icon size={18} aria-hidden="true" />
+                          <span className="gs-source__title">{source.title}</span>
+                          <span className="gs-source__kind">{kindLabels[source.kind]}</span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                ) : (
+                  <p>No group sources added yet.</p>
+                )}
               </div>
             </article>
           ))}
@@ -398,6 +441,6 @@ export default function SwaraMitraGroupSources({ cloud }: { cloud: CloudSession 
           )}
         </section>
       )}
-    </main>
+    </section>
   );
 }
