@@ -43,11 +43,14 @@ export function FamilyDetail({
   onRestoreStudent,
   onRemoveEnrol,
 }: any) {
-  const [contactDetails, setContactDetails] = useState<any>(null);
+  const [contactResult, setContactResult] = useState<any>(null);
+  const contactDetails =
+    contactResult?.familyId === family.id && contactResult?.version === family.version
+      ? contactResult.details
+      : null;
   const [contactError, setContactError] = useState('');
   useEffect(() => {
     let current = true;
-    setContactDetails(null);
     setContactError('');
     if (!operationsApi?.getFamilyContact)
       return () => {
@@ -56,7 +59,8 @@ export function FamilyDetail({
     operationsApi
       .getFamilyContact(workspace, family.id)
       .then((value: any) => {
-        if (current) setContactDetails(value);
+        if (current)
+          setContactResult({ familyId: family.id, version: family.version, details: value });
       })
       .catch(() => {
         if (current)
@@ -67,7 +71,7 @@ export function FamilyDetail({
     return () => {
       current = false;
     };
-  }, [operationsApi, workspace, family.id]);
+  }, [operationsApi, workspace, family.id, family.version]);
   const children = members.filter((m) => m.familyId === family.id);
   return (
     <>
