@@ -13,6 +13,7 @@ import { ALLOWED_FIELDS, httpError, newId, permittedInstitutions, validate } fro
 import { guardianLinkId } from './websiteImportCore.mjs';
 import { academyRoll } from './academyRoll.mjs';
 import { makeLearnerActivityNotifications } from './learnerActivityNotifications.ts';
+import { contactPreferenceLocation, legacyInheritedPhone } from './guardianPhoneInheritance.ts';
 import type { InstitutionId, Claims } from './model.ts';
 
 export type CoreEntity = 'families' | 'students' | 'enrolments';
@@ -483,9 +484,21 @@ export function makeM10CoreWriteService(db: CoreDb) {
           actions.push(guard(`STUDENT_EMAIL#${learner.email}`, personId, 'STUDENT_EMAIL_GUARD'));
         }
         const rollNumber = academyRoll(inst, rollSeq.previous + students.length + 1);
-        const studentProfile = { rollNumber, rollNumbers: { [inst]: rollNumber } };
+        const inheritsPhone = relationship === 'child' && !learner.phone;
+        const studentProfile = {
+          rollNumber,
+          rollNumbers: { [inst]: rollNumber },
+          ...(relationship === 'child'
+            ? {
+                contactPreferences: inheritsPhone
+                  ? { phoneSource: 'guardian', guardianPersonId: guardianId }
+                  : { phoneSource: 'student' },
+              }
+            : {}),
+        };
         const row = {
           ...learner,
+          phone: inheritsPhone ? details.phone : learner.phone,
           id: personId,
           relationship,
           rollNumber,
@@ -511,7 +524,7 @@ export function makeM10CoreWriteService(db: CoreDb) {
                 personId,
                 ...names(learner.name),
                 email: learner.email,
-                phone: learner.phone,
+                phone: inheritsPhone ? details.phone : learner.phone,
                 location,
                 studentProfile,
                 personTypes: ['student'],
@@ -796,11 +809,12 @@ export function makeM10CoreWriteService(db: CoreDb) {
         const seq = await counter(db, inst, 'STUDENT_ROLL');
         const rollNumber = academyRoll(inst, seq.previous + 1);
         const personId = newId('PERSON');
+        const inheritsPhone = !body.phone;
         const student = {
           personId,
           ...names(body.name),
           email,
-          phone: body.phone || '',
+          phone: inheritsPhone ? guardian.phone : body.phone,
           personTypes: ['student'],
           institutionIds: [inst],
           familyId: family.familyId,
@@ -808,9 +822,16 @@ export function makeM10CoreWriteService(db: CoreDb) {
           createdAt: now,
           updatedAt: now,
           version: 1,
-          studentProfile: { rollNumber, rollNumbers: { [inst]: rollNumber } },
+          studentProfile: {
+            rollNumber,
+            rollNumbers: { [inst]: rollNumber },
+            contactPreferences: inheritsPhone
+              ? { phoneSource: 'guardian', guardianPersonId: guardian.personId }
+              : { phoneSource: 'student' },
+          },
           legacyPayload: {
             ...body,
+            phone: inheritsPhone ? guardian.phone : body.phone,
             email,
             id: personId,
             createdIn: inst,
@@ -1074,7 +1095,8 @@ export function makeM10CoreWriteService(db: CoreDb) {
       claims: Claims,
       id: string,
       raw: RecordValue,
-    ) {
+      expectedContactVersion?: number,
+    ): Promise<RecordValue> {
       if (!idok(id)) throw httpError(400, 'Invalid ID.');
       if (!text(claims.sub)) throw httpError(401, 'Verified administrator required.');
       if (!raw || !version(raw.expectedVersion)) throw httpError(400, 'Expected version required.');
@@ -1119,6 +1141,42 @@ export function makeM10CoreWriteService(db: CoreDb) {
             'Shared identity updates require administrator access to every linked academy.',
           );
       }
+      // A parent can also be a student. Editing their phone from the student
+      // card must use the same family transaction as the family editor.
+      if (
+        entity === 'students' &&
+        current.personTypes?.includes('guardian') &&
+        changes.phone !== undefined &&
+        changes.phone !== current.phone
+      ) {
+        const family = current.familyId
+          ? await get('families', 'familyId', current.familyId)
+          : undefined;
+        if (!family || family.primaryContactPersonId !== id || !scope(family, inst))
+          throw httpError(409, 'Primary contact requires separate review.');
+        const familyChanges: RecordValue = {
+          expectedVersion: family.version,
+          phone: changes.phone,
+        };
+        if (
+          changes.name !== undefined &&
+          changes.name !== (current.legacyPayload?.name || current.displayName)
+        )
+          familyChanges.parentName = changes.name;
+        if (changes.email !== undefined && changes.email !== (current.email || ''))
+          familyChanges.email = changes.email;
+        if (changes.location !== undefined && changes.location !== (current.location || ''))
+          familyChanges.location = changes.location;
+        await this.update(
+          'families',
+          inst,
+          claims,
+          family.familyId,
+          familyChanges,
+          expectedVersion,
+        );
+        return { ...current, ...changes, version: expectedVersion + 1 };
+      }
       if (entity === 'students' && !current.legacyPayload) {
         if (!Array.isArray(current.personTypes) || !current.personTypes.includes('student'))
           throw httpError(409, 'This person is not enrolled as a student.');
@@ -1151,6 +1209,13 @@ export function makeM10CoreWriteService(db: CoreDb) {
           )
             throw httpError(400, 'Enter a valid international phone number.');
           next.phone = changes.phone;
+          if (changes.phone !== current.phone && !current.personTypes.includes('guardian')) {
+            const prefs = contactPreferenceLocation(current)?.[1] || {};
+            next.studentProfile = {
+              ...current.studentProfile,
+              contactPreferences: { ...prefs, phoneSource: 'student' },
+            };
+          }
         }
         if (changes.location !== undefined) {
           if (typeof changes.location !== 'string' || changes.location.length > 120)
@@ -1244,6 +1309,8 @@ export function makeM10CoreWriteService(db: CoreDb) {
         const contact = await get('people', 'personId', current.primaryContactPersonId);
         if (!contact || contact.familyId !== id || !scope(contact, inst))
           throw httpError(409, 'Primary contact mismatch.');
+        if (expectedContactVersion !== undefined && contact.version !== expectedContactVersion)
+          throw httpError(409, 'This record changed after it was loaded. Refresh and retry.');
         const writable = permittedInstitutions(claims);
         if (
           Array.isArray(contact.institutionIds) &&
@@ -1277,6 +1344,19 @@ export function makeM10CoreWriteService(db: CoreDb) {
           location: updated.location || '',
           version: contact.version + 1,
           updatedAt: now,
+          ...(contact.personTypes?.includes('student') && contact.legacyPayload
+            ? {
+                legacyPayload: {
+                  ...contact.legacyPayload,
+                  name: updated.parentName,
+                  phone: updated.phone,
+                  email: requestedEmail,
+                  location: updated.location || '',
+                  version: contact.version + 1,
+                  updatedAt: now,
+                },
+              }
+            : {}),
         };
         if (updated.gender) newContact.gender = updated.gender;
         else delete newContact.gender;
@@ -1412,6 +1492,126 @@ export function makeM10CoreWriteService(db: CoreDb) {
             }
           }
         }
+        if (changes.phone !== undefined) {
+          // The family editor is separate from the signed-in phone verification
+          // flow. Update only contacts explicitly inherited from this guardian,
+          // plus older child records whose empty phone already means family contact.
+          const seenStudents = new Set<string>();
+          let linkCursor: RecordValue | undefined;
+          let linkCount = 0;
+          do {
+            const page = await db.send(
+              new QueryCommand({
+                TableName: table('family-links'),
+                IndexName: 'FamilyMembersIndex',
+                KeyConditionExpression: '#f=:f',
+                ExpressionAttributeNames: { '#f': 'familyId' },
+                ExpressionAttributeValues: { ':f': id },
+                ExclusiveStartKey: linkCursor,
+              }),
+            );
+            linkCount += (page.Items || []).length;
+            if (linkCount > 200) throw httpError(413, 'Too many family links to update safely.');
+            for (const candidate of page.Items || []) {
+              if (!candidate.linkId) continue;
+              const link = await get('family-links', 'linkId', candidate.linkId);
+              if (
+                !link ||
+                link.familyId !== id ||
+                link.guardianPersonId !== contact.personId ||
+                !current.institutionIds.includes(link.institutionId) ||
+                !writable.includes(link.institutionId) ||
+                !link.studentId ||
+                seenStudents.has(link.studentId) ||
+                !(
+                  (link.accessStatus === 'approved' && link.relationshipVerified === true) ||
+                  link.accessStatus === 'pending'
+                )
+              )
+                continue;
+              const student = await get('people', 'personId', link.studentId);
+              if (
+                !student ||
+                student.familyId !== id ||
+                student.status !== 'active' ||
+                !student.personTypes?.includes('student') ||
+                student.personTypes?.includes('guardian') ||
+                !student.institutionIds?.includes(link.institutionId) ||
+                student.institutionIds.some((i: InstitutionId) => !writable.includes(i))
+              )
+                continue;
+              const preference = contactPreferenceLocation(student);
+              const prefs = preference?.[1];
+              const inherits =
+                prefs?.phoneSource === 'guardian' &&
+                (!prefs.guardianPersonId || prefs.guardianPersonId === contact.personId);
+              // Older admin-created children had no preference flag. A blank
+              // number or the previous guardian number was displayed as the
+              // family contact. Never infer this for adults or explicit overrides.
+              const legacyFamilyChild = legacyInheritedPhone(student, currentPhone);
+              if ((!inherits && !legacyFamilyChild) || student.phone === updated.phone) continue;
+              seenStudents.add(student.personId);
+              const nextStudent = {
+                ...student,
+                phone: updated.phone,
+                studentProfile: {
+                  ...student.studentProfile,
+                  ...(legacyFamilyChild
+                    ? {
+                        contactPreferences: {
+                          ...prefs,
+                          phoneSource: 'guardian',
+                          guardianPersonId: contact.personId,
+                        },
+                      }
+                    : {}),
+                },
+                ...(student.legacyPayload && typeof student.legacyPayload === 'object'
+                  ? { legacyPayload: { ...student.legacyPayload, phone: updated.phone } }
+                  : {}),
+                version: (Number.isSafeInteger(student.version) ? student.version : 0) + 1,
+                updatedAt: now,
+              };
+              const studentVersion = Number.isSafeInteger(student.version) ? student.version : 0;
+              writes.push(
+                replace(
+                  'people',
+                  { personId: student.personId },
+                  nextStudent,
+                  '((attribute_not_exists(#v) AND :v=:zero) OR #v=:v) AND familyId=:f AND #s=:active',
+                  { '#v': 'version', '#s': 'status' },
+                  { ':v': studentVersion, ':zero': 0, ':f': id, ':active': 'active' },
+                ),
+              );
+              writes.push(
+                check(
+                  'family-links',
+                  { linkId: link.linkId },
+                  'familyId=:f AND guardianPersonId=:g AND studentId=:s AND institutionId=:i AND #a=:a AND relationshipVerified=:r',
+                  { '#a': 'accessStatus' },
+                  {
+                    ':f': id,
+                    ':g': contact.personId,
+                    ':s': student.personId,
+                    ':i': link.institutionId,
+                    ':a': link.accessStatus,
+                    ':r': link.relationshipVerified === true,
+                  },
+                ),
+              );
+              // Pending legacy links may not have a verification attribute.
+              if (link.relationshipVerified === undefined) {
+                const action = writes[writes.length - 1].ConditionCheck;
+                action.ConditionExpression = action.ConditionExpression.replace(
+                  'relationshipVerified=:r',
+                  'attribute_not_exists(relationshipVerified)',
+                );
+                delete action.ExpressionAttributeValues[':r'];
+              }
+            }
+            linkCursor = page.LastEvaluatedKey;
+          } while (linkCursor);
+        }
         writes.push(
           put(
             'audit',
@@ -1419,6 +1619,8 @@ export function makeM10CoreWriteService(db: CoreDb) {
             'auditId',
           ),
         );
+        if (writes.length > 25)
+          throw httpError(413, 'This family has too many linked contacts to update safely.');
         await tx(writes);
         return newFamily.legacyPayload;
       }
@@ -1440,6 +1642,13 @@ export function makeM10CoreWriteService(db: CoreDb) {
           phone: updated.phone || '',
           location: updated.location || '',
         });
+        if (updated.phone !== current.phone && !current.personTypes?.includes('guardian')) {
+          const prefs = contactPreferenceLocation(current)?.[1] || {};
+          next.studentProfile = {
+            ...current.studentProfile,
+            contactPreferences: { ...prefs, phoneSource: 'student' },
+          };
+        }
       }
       if (entity === 'enrolments') {
         next.startDate = updated.startDate;
