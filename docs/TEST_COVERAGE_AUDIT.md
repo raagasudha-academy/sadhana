@@ -4,7 +4,7 @@ Measured locally on 17 December 2026 on the coverage branch with these tests app
 
 | Area                                           | Executed lines                | Tests passed           |
 | ---------------------------------------------- | ----------------------------- | ---------------------- |
-| Sadhana portal TypeScript/TSX                  | 3,469 / 8,992 (38.57%)        | 175                    |
+| Sadhana portal TypeScript/TSX                  | 4,854 / 8,992 (53.98%)        | 204                    |
 | Sadhana backend TypeScript/MJS and local HTTP  | 27,306 / 46,522 (58.69%)      | 1,064                  |
 | Sadhana Python helpers and operational scripts | 747 / 1,555 (48.04%)          | 87                     |
 | Sadhana Playwright browser suite               | Not measured as line coverage | 71 in the previous run |
@@ -30,6 +30,10 @@ The following matrix points to behavior tests. Portal tests use mocked APIs, and
 | RSVP and practice entry                                        | `app/tests/shared/coverageChecks/studentController.test.tsx`, `app/tests/shared/coverageChecks/practiceReporting.test.ts`                                                         |
 | Syllabus, shared folders and resource lifecycle                | `app/tests/shared/coverageChecks/resourceWorkflows.test.tsx`, `backend/src/__tests__/resourceFoldersCoverage.test.ts`                                                             |
 | In-app conversations and marking notifications read            | `app/tests/messages/messagesPage.test.tsx`, `app/tests/shared/coverageChecks/notificationWorkflows.test.tsx`                                                                      |
+| Registration and enrolment review                             | `app/tests/shared/coverageChecks/familyRegistrationWorkflow.test.tsx`                                                                                                              |
+| Admin access, dashboards and academy operations             | `app/tests/shared/coverageChecks/adminAccessWorkflow.test.tsx`, `app/tests/shared/coverageChecks/dashboardWorkflow.test.tsx`, `app/tests/shared/coverageChecks/academyOperationsWorkflow.test.tsx` |
+| Calendar editing and reminder settings                       | `app/tests/shared/coverageChecks/timetableEditorWorkflow.test.tsx`, `app/tests/shared/coverageChecks/reminderSettingsWorkflow.test.tsx` |
+| Practice, student profiles and records                       | `app/tests/shared/coverageChecks/practiceModuleWorkflow.test.tsx`, `app/tests/shared/coverageChecks/profileScreenWorkflow.test.tsx`, `app/tests/shared/coverageChecks/recordsWorkflow.test.tsx` |
 | Family profile and cross-academy roll display                  | `app/tests/profile/familyProfiles.test.tsx`                                                                                                                                       |
 | Parent phone inheritance and identity checks                   | `backend/src/__tests__/guardianPhoneInheritanceCoverage.test.ts`, `backend/src/__tests__/verifiedPhoneSync.test.ts`                                                               |
 | WhatsApp group source management                               | `app/tests/admin/swaramitraGroupSources.test.tsx`                                                                                                                                 |
@@ -49,7 +53,7 @@ HTML and JSON reports are written under `coverage/` in each package. CI uploads 
 
 ## Remaining work
 
-1. Extend behavioral tests for large portal modules and backend services, especially role-specific permissions, profile changes, schedule conflicts, resource attachments and notification retries. Review the unexecuted lines in each report and add cases by workflow.
+1. Portal coverage improved from 38.57% to 53.98% with 204 passing tests. It remains below the 85% target. Extend behavioral tests for large portal modules and backend services, especially role-specific permissions, profile changes, schedule conflicts, resource attachments and notification retries. Review the unexecuted lines in each report and add cases by workflow.
 2. Add edge cases for stale versions, denied access, partial failures and operational scripts after the critical successful paths are covered. Some existing tests already cover these cases.
 3. Complete SwaraMitra role and worker coverage in its separate repository.
 4. Raise all three Sadhana areas to 85%, then consider making the checker a required CI gate. Track branch coverage and security paths separately.
