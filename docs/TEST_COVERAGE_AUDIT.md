@@ -4,9 +4,9 @@ Measured locally on 17 December 2026 on the coverage branch with these tests app
 
 | Area                                           | Executed lines                | Tests passed           |
 | ---------------------------------------------- | ----------------------------- | ---------------------- |
-| Sadhana portal TypeScript/TSX                  | 4,854 / 8,992 (53.98%)        | 204                    |
-| Sadhana backend TypeScript/MJS and local HTTP  | 27,306 / 46,522 (58.69%)      | 1,064                  |
-| Sadhana Python helpers and operational scripts | 747 / 1,555 (48.04%)          | 87                     |
+| Sadhana portal TypeScript/TSX                  | 5,515 / 8,992 (61.33%)        | 234                    |
+| Sadhana backend TypeScript/MJS and local HTTP  | 27,385 / 46,522 (58.86%)      | 1,071                  |
+| Sadhana Python helpers and operational scripts | 782 / 1,555 (50.29%)          | 93                     |
 | Sadhana Playwright browser suite               | Not measured as line coverage | 71 in the previous run |
 | SwaraMitra TypeScript, separate repository     | 5,493 / 8,202 (66.97%)        | 76                     |
 
@@ -39,6 +39,8 @@ The following matrix points to behavior tests. Portal tests use mocked APIs, and
 | WhatsApp group source management                               | `app/tests/admin/swaramitraGroupSources.test.tsx`                                                                                                                                 |
 | Safe academy roll planning and guarded writes                  | `backend/test/test_academy_roll_workflow.py`                                                                                                                                      |
 
+The latest additions cover registration and enrolment lifecycle, website import confirmation, student recovery, teacher homework and private attachments, sign-in authorization, WhatsApp pairing, and teacher and shared calendar event permissions. Backend route contracts and offline Python release checks are also exercised.
+
 Additional tests cover student work, shared calendar events, resource lifecycle, media runner safeguards and SwaraMitra staff workflows. The existing local HTTP suite includes five API scenarios. The existing Playwright suite uses synthetic fixtures and is tracked separately from unit line coverage. New browser end-to-end scenarios are deferred until the Sadhana and SwaraMitra PRs are merged and WhatsApp and group activation is completed as requested.
 
 ## Run locally
@@ -53,7 +55,7 @@ HTML and JSON reports are written under `coverage/` in each package. CI uploads 
 
 ## Remaining work
 
-1. Portal coverage improved from 38.57% to 53.98% with 204 passing tests. It remains below the 85% target. Extend behavioral tests for large portal modules and backend services, especially role-specific permissions, profile changes, schedule conflicts, resource attachments and notification retries. Review the unexecuted lines in each report and add cases by workflow.
+1. Portal coverage improved from 53.98% to 61.33% with 234 passing tests. Backend improved from 58.69% to 58.86%, and Python from 48.04% to 50.29%. It remains below the 85% target. Extend behavioral tests for large portal modules and backend services, especially role-specific permissions, profile changes, schedule conflicts, resource attachments and notification retries. Review the unexecuted lines in each report and add cases by workflow.
 2. Add edge cases for stale versions, denied access, partial failures and operational scripts after the critical successful paths are covered. Some existing tests already cover these cases.
 3. Complete SwaraMitra role and worker coverage in its separate repository.
 4. Raise all three Sadhana areas to 85%, then consider making the checker a required CI gate. Track branch coverage and security paths separately.
