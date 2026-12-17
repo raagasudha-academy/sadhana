@@ -65,6 +65,61 @@ test('removing a group requires a confirmation', async () => {
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+test('validates and publishes a new sheet source only after confirmation', async () => {
+  vi.stubEnv('VITE_SWARAMITRA_PAIRING_API_URL', 'https://example.test');
+  const fetchMock = vi.fn(async (_url: string, options?: RequestInit) =>
+    Response.json(options?.method === 'PUT' ? { saved: true } : registry),
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  render(<SwaraMitraGroupSources cloud={cloud} />);
+  await screen.findByText('Choti Diwali');
+  fireEvent.click(screen.getByRole('button', { name: 'Add group' }));
+  fireEvent.change(screen.getByLabelText('WhatsApp group name'), { target: { value: 'Singers' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add source' }));
+  fireEvent.change(screen.getByLabelText('Title'), { target: { value: 'Schedule' } });
+  fireEvent.change(screen.getByLabelText('Type'), { target: { value: 'live-sheet' } });
+  fireEvent.change(screen.getByLabelText('Google editor link or file ID'), {
+    target: { value: 'abcdefghijklmnopqrst' },
+  });
+  fireEvent.change(screen.getByLabelText(/Sheet tab name/), { target: { value: 'Schedule' } });
+  fireEvent.change(screen.getByLabelText(/Cell range/), { target: { value: 'A1:D10' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  expect(screen.getByText('Schedule · Schedule!A1:D10')).toBeTruthy();
+  expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false);
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and publish' }));
+  await screen.findByText('Group sources saved.');
+  const put = fetchMock.mock.calls.find(([, options]) => options?.method === 'PUT')!;
+  expect(JSON.parse(String(put[1]?.body)).group.sources).toEqual([
+    {
+      title: 'Schedule',
+      kind: 'live-sheet',
+      sourceId: 'abcdefghijklmnopqrst',
+      range: 'Schedule!A1:D10',
+      sheetTab: 'Schedule',
+      sheetCells: 'A1:D10',
+    },
+  ]);
+});
+
+test('keeps the draft open when publishing fails', async () => {
+  vi.stubEnv('VITE_SWARAMITRA_PAIRING_API_URL', 'https://example.test');
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, options?: RequestInit) =>
+      options?.method === 'PUT'
+        ? Response.json({ error: 'The registry changed. Refresh before saving.' }, { status: 409 })
+        : Response.json(registry),
+    ),
+  );
+  render(<SwaraMitraGroupSources cloud={cloud} />);
+  await screen.findByText('Choti Diwali');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Choti Diwali' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and publish' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('The registry changed');
+  expect(screen.getByRole('heading', { name: 'Review changes' })).toBeTruthy();
+});
+
 test('edits existing sheet ranges as separate fields and publishes Google A1 notation', async () => {
   const sheetRegistry = {
     ...registry,

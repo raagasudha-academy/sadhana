@@ -65,3 +65,49 @@ describe('family child profiles', () => {
     expect(await screen.findByText('Display name updated.')).toBeTruthy();
   });
 });
+
+it('shows one card with both academy roll numbers for a matching child', async () => {
+  const students = [
+    {
+      id: 'raaga-1',
+      name: 'Test Learner',
+      rollNumber: 'RS-001',
+      institution: 'raaga' as const,
+      kind: 'guardian',
+    },
+    {
+      id: 'sruti-1',
+      name: 'Test Learner',
+      rollNumber: 'SR-002',
+      institution: 'sruti' as const,
+      kind: 'guardian',
+    },
+  ];
+  const cloud = {
+    staff: { subject: 'guardian-sub', displayName: 'Test Guardian' },
+    api: {
+      getMyProfile: vi.fn().mockResolvedValue({
+        name: 'Test Guardian',
+        givenName: 'Test',
+        familyName: 'Guardian',
+        email: 'guardian@example.test',
+        emailVerified: true,
+        phone: '',
+        phoneVerified: false,
+      }),
+      learnerExtras: vi.fn().mockImplementation(async (_institution, id) => ({
+        student: { id, name: 'Test Learner' },
+        profile: { preferredName: '', phone: '', about: '', version: 1 },
+      })),
+      listLearnerMedia: vi.fn().mockResolvedValue({ records: [] }),
+    },
+  } as any;
+  render(<SadhanaMyProfile cloud={cloud} familyStudents={students} />);
+  const card = await screen.findByRole('region', { name: 'Test Learner profile' });
+  expect(card.textContent).toContain('RS-001');
+  expect(card.textContent).toContain('SR-002');
+  expect(screen.getAllByRole('heading', { name: 'Test Learner' })).toHaveLength(1);
+  expect(screen.getByText('Edit Raagasudha profile · RS-001')).toBeTruthy();
+  expect(screen.getByText('Edit Śruti Vedam profile · SR-002')).toBeTruthy();
+  await waitFor(() => expect(cloud.api.learnerExtras).toHaveBeenCalledWith('sruti', 'sruti-1'));
+});
