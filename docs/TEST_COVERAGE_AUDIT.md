@@ -2,13 +2,13 @@
 
 Measured locally on 17 December 2026 on the coverage branch with these tests applied.
 
-| Area                                           | Executed lines                               | Tests passed             |
-| ---------------------------------------------- | -------------------------------------------- | ------------------------ |
-| Sadhana portal TypeScript/TSX                  | 3,469 / 8,992 (38.57%)                       | 175                      |
-| Sadhana backend TypeScript/MJS and local HTTP  | 27,136 / 46,522 (58.33%)                     | 1,062                    |
-| Sadhana Python helpers and operational scripts | 747 / 1,555 (48.04%)                         | 87                       |
-| Sadhana Playwright browser suite               | Not measured as line coverage                | 71 in the previous run   |
-| SwaraMitra TypeScript, separate repository     | 5,493 / 8,202 (66.97%)                      | 76 |
+| Area                                           | Executed lines                | Tests passed           |
+| ---------------------------------------------- | ----------------------------- | ---------------------- |
+| Sadhana portal TypeScript/TSX                  | 3,469 / 8,992 (38.57%)        | 175                    |
+| Sadhana backend TypeScript/MJS and local HTTP  | 27,306 / 46,522 (58.69%)      | 1,064                  |
+| Sadhana Python helpers and operational scripts | 747 / 1,555 (48.04%)          | 87                     |
+| Sadhana Playwright browser suite               | Not measured as line coverage | 71 in the previous run |
+| SwaraMitra TypeScript, separate repository     | 5,493 / 8,202 (66.97%)        | 76                     |
 
 The Sadhana target is 85% per area. All three measured areas remain below target. Run `npm run check:coverage:baseline` after generating the three reports. It exits with status 1 while an area is below target. CI publishes the reports and tests the checker. The target remains advisory until the shortfall is addressed.
 
