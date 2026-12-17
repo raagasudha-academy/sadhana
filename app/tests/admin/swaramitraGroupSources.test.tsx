@@ -84,7 +84,7 @@ test('validates and publishes a new sheet source only after confirmation', async
   fireEvent.change(screen.getByLabelText(/Sheet tab name/), { target: { value: 'Schedule' } });
   fireEvent.change(screen.getByLabelText(/Cell range/), { target: { value: 'A1:D10' } });
   fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
-  expect(screen.getByText('Schedule')).toBeTruthy();
+  expect(screen.getByText('Schedule · Schedule!A1:D10')).toBeTruthy();
   expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Confirm and publish' }));
   await screen.findByText('Group sources saved.');
