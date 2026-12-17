@@ -4,11 +4,11 @@ Measured locally on 17 December 2026 on the coverage branch with these tests app
 
 | Area                                           | Executed lines                               | Tests passed             |
 | ---------------------------------------------- | -------------------------------------------- | ------------------------ |
-| Sadhana portal TypeScript/TSX                  | 3,124 / 8,974 (34.81%)                       | 166                      |
+| Sadhana portal TypeScript/TSX                  | 3,469 / 8,992 (38.57%)                       | 175                      |
 | Sadhana backend TypeScript/MJS and local HTTP  | 27,136 / 46,522 (58.33%)                     | 1,062                    |
-| Sadhana Python helpers and operational scripts | 683 / 1,555 (43.92%)                         | 82                       |
+| Sadhana Python helpers and operational scripts | 747 / 1,555 (48.04%)                         | 87                       |
 | Sadhana Playwright browser suite               | Not measured as line coverage                | 71 in the previous run   |
-| SwaraMitra TypeScript, separate repository     | 5,426 / 8,149 (66.58%) in the previous audit | 68 in the previous audit |
+| SwaraMitra TypeScript, separate repository     | 5,493 / 8,202 (66.97%)                      | 76 |
 
 The Sadhana target is 85% per area. All three measured areas remain below target. Run `npm run check:coverage:baseline` after generating the three reports. It exits with status 1 while an area is below target. CI publishes the reports and tests the checker. The target remains advisory until the shortfall is addressed.
 
@@ -35,7 +35,7 @@ The following matrix points to behavior tests. Portal tests use mocked APIs, and
 | WhatsApp group source management                               | `app/tests/admin/swaramitraGroupSources.test.tsx`                                                                                                                                 |
 | Safe academy roll planning and guarded writes                  | `backend/test/test_academy_roll_workflow.py`                                                                                                                                      |
 
-The existing local HTTP suite includes five API scenarios. The existing Playwright suite uses synthetic fixtures and is tracked separately from unit line coverage. New browser end-to-end scenarios are deferred until the Sadhana and SwaraMitra PRs are merged and WhatsApp and group activation is completed as requested.
+Additional tests cover student work, shared calendar events, resource lifecycle, media runner safeguards and SwaraMitra staff workflows. The existing local HTTP suite includes five API scenarios. The existing Playwright suite uses synthetic fixtures and is tracked separately from unit line coverage. New browser end-to-end scenarios are deferred until the Sadhana and SwaraMitra PRs are merged and WhatsApp and group activation is completed as requested.
 
 ## Run locally
 
