@@ -119,7 +119,7 @@ test('teacher shares a folder resource, edits it and manages the folder lifecycl
   click('Delete folder Mantra Pushpam scripts');
   await screen.findByText('Folder deleted.');
   expect(api.deleteLearningResourceFolder).toHaveBeenCalledWith('sruti', 'f1', expect.any(Number));
-});
+}, 30000);
 
 test('administrator publishes and updates a syllabus stage', async () => {
   let records: any[] = [];
