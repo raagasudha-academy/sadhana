@@ -159,7 +159,11 @@ export default function SwaraMitraGroupSources({
     try {
       const group = {
         ...draft,
-        sources: draft.sources.map(({ sheetTab: _tab, sheetCells: _cells, ...source }) => source),
+        sources: draft.sources.map((source) => {
+          if (source.kind === 'live-sheet') return source;
+          const { sheetTab: _tab, sheetCells: _cells, ...rest } = source;
+          return rest;
+        }),
       };
       await request('PUT', { version: registry.version, group, remove });
       const updated = await request('GET');

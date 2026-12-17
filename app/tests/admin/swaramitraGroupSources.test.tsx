@@ -105,6 +105,6 @@ test('edits existing sheet ranges as separate fields and publishes Google A1 not
   const put = fetchMock.mock.calls.find(([, options]) => options?.method === 'PUT')!;
   const source = JSON.parse(String(put[1]?.body)).group.sources[0];
   expect(source.range).toBe("'Teacher''s Schedule'!A2:D11");
-  expect(source).not.toHaveProperty('sheetTab');
-  expect(source).not.toHaveProperty('sheetCells');
+  expect(source.sheetTab).toBe("Teacher's Schedule");
+  expect(source.sheetCells).toBe('A2:D11');
 });
