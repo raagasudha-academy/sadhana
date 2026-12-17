@@ -531,7 +531,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
         : [
             ...adminSidebarPages.filter(
               (item) =>
-                !['WhatsApp pairing', 'SwaraMitra group sources'].includes(item) ||
+                !['WhatsApp pairing', 'WhatsApp Group Sources'].includes(item) ||
                 cloud?.staff.isSuperAdmin === true,
             ),
             ...(currentWorkspace === 'raaga' ? ['Fees'] : []),
@@ -577,7 +577,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
             'Fees',
           ].includes(activePage)
         ? 'academy'
-        : ['WhatsApp pairing', 'SwaraMitra group sources'].includes(activePage)
+        : ['WhatsApp pairing', 'WhatsApp Group Sources'].includes(activePage)
           ? 'systems'
           : '';
   useEffect(() => {
@@ -1403,7 +1403,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                   {adminOpenGroups.has('systems') && (
                     <nav aria-label="Systems navigation" className="admin-task-links">
                       {renderNavLink('WhatsApp pairing')}
-                      {renderNavLink('SwaraMitra group sources')}
+                      {renderNavLink('WhatsApp Group Sources')}
                     </nav>
                   )}
                 </section>
@@ -1773,7 +1773,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                     cloud.staff.isSuperAdmin &&
                     !teacherMode ? (
                     <SwaramitraPairing cloud={cloud} />
-                  ) : activePage === 'SwaraMitra group sources' &&
+                  ) : activePage === 'WhatsApp Group Sources' &&
                     cloud &&
                     cloud.staff.isSuperAdmin &&
                     !teacherMode ? (
