@@ -90,3 +90,42 @@ test('rejects a duplicate venue name before saving', () => {
   expect(screen.getByRole('alert').textContent).toContain('already in the directory');
   expect(save).not.toHaveBeenCalled();
 });
+
+test('creates a venue with a normalized postcode and saves an edit', async () => {
+  const save = vi.fn().mockResolvedValue(undefined);
+  const close = vi.fn();
+  const view = render(<VenueFormDialog venues={[]} onSave={save} onClose={close} />);
+  change('Venue name *', 'Town Hall');
+  change('Town or city *', 'Durham');
+  change('Street address *', '1 High Street');
+  change('Postcode (optional separate field)', 'dh1 5bl');
+  fireEvent.click(screen.getByRole('button', { name: 'Add venue' }));
+  await waitFor(() =>
+    expect(save).toHaveBeenCalledWith(
+      expect.objectContaining({
+        name: 'Town Hall',
+        location: 'Durham',
+        address: '1 High Street',
+        postcode: 'DH1 5BL',
+      }),
+      undefined,
+    ),
+  );
+  view.unmount();
+  render(
+    <VenueFormDialog
+      record={{ ...venue, location: 'Durham', address: '1 High Street' }}
+      venues={[venue]}
+      onSave={save}
+      onClose={close}
+    />,
+  );
+  change('Town or city *', 'Gateshead');
+  fireEvent.click(screen.getByRole('button', { name: 'Save venue' }));
+  await waitFor(() =>
+    expect(save).toHaveBeenLastCalledWith(
+      expect.objectContaining({ name: 'Town Hall', location: 'Gateshead' }),
+      'v1',
+    ),
+  );
+});

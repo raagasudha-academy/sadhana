@@ -1,41 +1,56 @@
 # Test coverage audit
 
-Measured locally on 17 December 2026 against the group-source-manager branch, with the tests in this change applied.
+Measured locally on 17 December 2026 on the coverage branch with these tests applied.
 
-| Area                                                     | Executed lines                | Tests passed |
-| -------------------------------------------------------- | ----------------------------- | ------------ |
-| Sadhana portal TypeScript/TSX unit tests                 | 2,175 / 8,974 (24.24%)        | 151          |
-| Sadhana backend TypeScript/MJS unit and local HTTP tests | 26,005 / 46,522 (55.89%)      | 1,056        |
-| Sadhana browser tests                                    | Not measured as line coverage | 71           |
-| Sadhana Python helpers and operational scripts           | 620 / 1,555 (39.87%)          | 79           |
-| SwaraMitra TypeScript tests                              | 5,426 / 8,149 (66.58%)        | 68           |
+| Area                                           | Executed lines                               | Tests passed             |
+| ---------------------------------------------- | -------------------------------------------- | ------------------------ |
+| Sadhana portal TypeScript/TSX                  | 3,124 / 8,974 (34.81%)                       | 166                      |
+| Sadhana backend TypeScript/MJS and local HTTP  | 27,136 / 46,522 (58.33%)                     | 1,062                    |
+| Sadhana Python helpers and operational scripts | 683 / 1,555 (43.92%)                         | 82                       |
+| Sadhana Playwright browser suite               | Not measured as line coverage                | 71 in the previous run   |
+| SwaraMitra TypeScript, separate repository     | 5,426 / 8,149 (66.58%) in the previous audit | 68 in the previous audit |
 
-The requested Sadhana baseline is 85% for each area. All three are below target. Run `npm run check:coverage:baseline` after generating all three reports to check the target. It exits with status 1 while any area is below 85%. CI publishes the reports and tests the checker. The baseline is not yet a required deployment gate because the existing code is below target.
+The Sadhana target is 85% per area. All three measured areas remain below target. Run `npm run check:coverage:baseline` after generating the three reports. It exits with status 1 while an area is below target. CI publishes the reports and tests the checker. The target remains advisory until the shortfall is addressed.
 
-The reports include unimported production source files and exclude test files and TypeScript declarations. Python coverage includes all scripts under `backend/scripts`, including operational scripts that require separately controlled integration tests. Portal browser tests exercise additional UI paths. Their results are not included in the portal unit percentage. The browser run used local fixtures. CSS, infrastructure, live AWS, real WhatsApp delivery and external websites are outside these line figures. Line coverage does not establish correctness or security.
+Reports include unimported production source files and exclude test files and TypeScript declarations. Python coverage includes all scripts under `backend/scripts`, including operational scripts that need separately controlled integration tests. CSS, infrastructure, live AWS, real WhatsApp delivery and external websites are outside these line figures. Line coverage alone does not establish correctness or security.
+
+## Important workflows
+
+The following matrix points to behavior tests. Portal tests use mocked APIs, and the backend workflow tests use in-memory DynamoDB doubles. These tests verify application behavior and requests without sending real messages or modifying cloud data.
+
+| Workflow                                                       | Examples of behavioral coverage                                                                                                                                                   |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Sign in, password challenge, recovery and refresh              | `app/tests/shared/coverageChecks/authAndStaffWorkflows.test.tsx`                                                                                                                  |
+| Family registration, enrolment and guardian approval           | `backend/src/__tests__/coreHappyWorkflows.test.ts`, `app/tests/shared/coverageChecks/authAndStaffWorkflows.test.tsx`                                                              |
+| Website application approval and import                        | `app/tests/shared/coverageChecks/registrationWorkflow.test.tsx`, `app/tests/admin/registrations/srutiImport.test.tsx`                                                             |
+| Add sessions and apply dated weekday, teacher and time changes | `app/tests/shared/coverageChecks/calendarWorkflows.test.tsx`, `backend/src/__tests__/scheduleSeriesWorkflow.test.ts`, `backend/src/__tests__/schedulePersistenceCoverage.test.ts` |
+| Class and venue creation                                       | `app/tests/shared/coverageChecks/classAndVenueForms.test.tsx`                                                                                                                     |
+| Attendance and class notes                                     | `app/tests/shared/coverageChecks/attendanceRegister.test.tsx`, `app/tests/shared/coverageChecks/teacherWorkflows.test.tsx`, `backend/src/__tests__/coreHappyWorkflows.test.ts`    |
+| Publish homework, submit as learner and provide feedback       | `app/tests/shared/coverageChecks/teacherWorkflows.test.tsx`, `app/tests/shared/coverageChecks/studentController.test.tsx`, `backend/src/__tests__/coreHappyWorkflows.test.ts`     |
+| RSVP and practice entry                                        | `app/tests/shared/coverageChecks/studentController.test.tsx`, `app/tests/shared/coverageChecks/practiceReporting.test.ts`                                                         |
+| Syllabus, shared folders and resource lifecycle                | `app/tests/shared/coverageChecks/resourceWorkflows.test.tsx`, `backend/src/__tests__/resourceFoldersCoverage.test.ts`                                                             |
+| In-app conversations and marking notifications read            | `app/tests/messages/messagesPage.test.tsx`, `app/tests/shared/coverageChecks/notificationWorkflows.test.tsx`                                                                      |
+| Family profile and cross-academy roll display                  | `app/tests/profile/familyProfiles.test.tsx`                                                                                                                                       |
+| Parent phone inheritance and identity checks                   | `backend/src/__tests__/guardianPhoneInheritanceCoverage.test.ts`, `backend/src/__tests__/verifiedPhoneSync.test.ts`                                                               |
+| WhatsApp group source management                               | `app/tests/admin/swaramitraGroupSources.test.tsx`                                                                                                                                 |
+| Safe academy roll planning and guarded writes                  | `backend/test/test_academy_roll_workflow.py`                                                                                                                                      |
+
+The existing local HTTP suite includes five API scenarios. The existing Playwright suite uses synthetic fixtures and is tracked separately from unit line coverage. New browser end-to-end scenarios are deferred until the Sadhana and SwaraMitra PRs are merged and WhatsApp and group activation is completed as requested.
 
 ## Run locally
 
-- Portal: `npm run test:coverage`
-- Backend: `npm --prefix backend run test:coverage`
-- Browser: `npm run test:frontend:playwright`
-- Python: `npm run test:python` (requires boto3). For line coverage install `coverage` and run `npm run test:python:coverage`.
-- SwaraMitra, in its repository: `npm run test:coverage`
+- Portal `npm run test:coverage`
+- Backend `npm --prefix backend run test:coverage`
+- Browser `npm run test:frontend:playwright`
+- Python `npm run test:python` requires boto3. Install `coverage` and run `npm run test:python:coverage` for line coverage.
+- SwaraMitra, in its repository, `npm run test:coverage`
 
 HTML and JSON reports are written under `coverage/` in each package. CI uploads JSON reports as artifacts.
 
-## Added in this audit
-
-- Portal tests for time zones and daylight saving, scheduling warnings, homework media rules, phone fields, practice reporting and attendance.
-- Portal checks for family profiles, group-source editing, API retries and concurrency, authentication, class and venue forms, teacher navigation, and student controller actions.
-- Backend behavior tests for guardian phone inheritance, shared events, notification outbox leases, resource folders, learner workflows and calendar persistence.
-- Python tests for deployment preflight and permanent-roll migration safeguards using mocks.
-
 ## Remaining work
 
-1. Exercise portal routing, registration, timetable editing, teacher workspace, student controller and admin drawers with component tests. Large registration, timetable and admin modules still have substantial uncovered paths; extend browser scenarios for critical flows.
-2. Add mocked DynamoDB behavior tests for `studentLearning.ts`, `learningResources.ts`, `homework.ts`, `websiteRegistrationImport.ts`, `academyOperations.ts`, `familyAccess.ts` and `scheduleStore.ts`. Cover allowed access, denied access, stale versions, retries and failed writes.
-3. Test SwaraMitra role routing, public-page failures and worker message handling. See the SwaraMitra audit for details.
-4. Raise all three areas to 85%, then make the baseline checker a required CI gate. Track branch coverage and security paths separately from line coverage.
-
-Prefer tests of observable behavior and authorization over assertions that merely search source text.
+1. Extend behavioral tests for large portal modules and backend services, especially role-specific permissions, profile changes, schedule conflicts, resource attachments and notification retries. Review the unexecuted lines in each report and add cases by workflow.
+2. Add edge cases for stale versions, denied access, partial failures and operational scripts after the critical successful paths are covered. Some existing tests already cover these cases.
+3. Complete SwaraMitra role and worker coverage in its separate repository.
+4. Raise all three Sadhana areas to 85%, then consider making the checker a required CI gate. Track branch coverage and security paths separately.
+5. Expand end-to-end coverage in the later phase. Live integrations and destructive operations require isolated environments and explicit controls.

@@ -93,3 +93,57 @@ test('switching contextual tabs informs the parent and preserves the chosen sect
   rerender({ page: 'classes' });
   expect(result.current.tab).toBe('attendance');
 });
+
+test('student saves an RSVP and a practice entry for the selected class', async () => {
+  const { cloud, api } = fixture();
+  const { result } = renderHook(() => useStudentPortalController({ cloud }));
+  await waitFor(() => expect(result.current.activeId).toBe('s1'));
+  await act(async () => {
+    await result.current.changeRsvp('session1', 'attending');
+  });
+  expect(api.saveLearnerRsvp).toHaveBeenCalledWith('sruti', 's1', 'session1', 'attending');
+  expect(result.current.message).toBe('RSVP saved. Your teacher can see your response.');
+  act(() => result.current.setTopic('Chanting'));
+  await act(async () => {
+    await result.current.savePractice(event());
+  });
+  expect(api.saveLearnerPractice).toHaveBeenCalledWith(
+    'sruti',
+    's1',
+    expect.objectContaining({ classId: 'CLASS-ONE1', topic: 'Chanting' }),
+    undefined,
+  );
+  expect(result.current.message).toBe('Practice saved.');
+});
+
+test('student opens, edits and submits homework with the current version', async () => {
+  const { cloud, api } = fixture();
+  const submission = { text: '', attachmentIds: [], version: 3, status: 'draft' };
+  Object.assign(api, {
+    getHomeworkSubmission: vi.fn(async () => ({ record: submission, editable: true })),
+    homeworkEvidenceLinks: vi.fn(async () => ({ records: [] })),
+    saveHomeworkSubmission: vi.fn(async (_inst, _student, _id, data) => ({
+      record: { ...submission, ...data, version: 4 },
+    })),
+  });
+  const { result } = renderHook(() => useStudentPortalController({ cloud }));
+  await waitFor(() => expect(result.current.activeId).toBe('s1'));
+  await act(async () => {
+    await result.current.openAssignment('hw1');
+  });
+  expect(result.current.submissionEditable).toBe(true);
+  act(() => {
+    result.current.setHomeworkText('My practice notes');
+    result.current.setConfirmHomework({ studentId: 's1', homeworkId: 'hw1' });
+  });
+  await act(async () => {
+    expect(await result.current.saveAssignment()).toBe(true);
+  });
+  expect((api as any).saveHomeworkSubmission).toHaveBeenCalledWith('sruti', 's1', 'hw1', {
+    text: 'My practice notes',
+    status: 'submitted',
+    expectedVersion: 3,
+    attachmentIds: [],
+  });
+  expect(result.current.message).toContain('Homework submitted');
+});

@@ -74,6 +74,6 @@ npm run test:e2e:update
 
 ## Coverage status
 
-The 17 December audit measured 24.24% portal lines, 55.89% backend lines and 39.87% Python lines with unimported source included. All are below the requested 85% baseline. See [the coverage audit](../docs/TEST_COVERAGE_AUDIT.md) for commands, counts, limitations and remaining work. The 71 Playwright tests and 5 local HTTP API E2E scenarios use synthetic fixtures and do not establish live AWS coverage.
+The 17 December audit measured 34.81% portal lines, 58.33% backend lines and 43.92% Python lines with unimported source included. The audit maps important workflows to behavioral tests. All are below the requested 85% baseline. See [the coverage audit](../docs/TEST_COVERAGE_AUDIT.md) for commands, counts, limitations and remaining work. The 71 Playwright tests and 5 local HTTP API E2E scenarios use synthetic fixtures and do not establish live AWS coverage.
 
 The route audit tracks test traceability. It does not establish complete behavioral coverage or deployed AWS correctness.
