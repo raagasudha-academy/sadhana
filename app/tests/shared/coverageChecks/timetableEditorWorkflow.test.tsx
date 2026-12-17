@@ -55,11 +55,9 @@ function cloud() {
   return {
     staff: { institutions: ['sruti'], subject: 'admin' },
     api: {
-      listSchedule: vi
-        .fn()
-        .mockResolvedValue({
-          records: [master, { ...session.original, id: 'SESSION-1', classId: master.id }],
-        }),
+      listSchedule: vi.fn().mockResolvedValue({
+        records: [master, { ...session.original, id: 'SESSION-1', classId: master.id }],
+      }),
       listTeachers: vi.fn().mockResolvedValue({
         records: [
           { id: 't1', displayName: 'Anita Rao', active: true, institutions: ['sruti'] },
@@ -72,25 +70,21 @@ function cloud() {
       listSwaraMitraPreferences: vi.fn().mockResolvedValue({ records: [] }),
       updateSchedule: vi.fn().mockResolvedValue({}),
       updateScheduleSeries: vi.fn().mockResolvedValue({}),
-      previewScheduleSeries: vi
-        .fn()
-        .mockResolvedValue({
-          changedCount: 2,
-          totalSessions: 2,
-          protectedCount: 0,
-          protectedSessionIds: [],
-          overlappingRules: [],
-        }),
+      previewScheduleSeries: vi.fn().mockResolvedValue({
+        changedCount: 2,
+        totalSessions: 2,
+        protectedCount: 0,
+        protectedSessionIds: [],
+        overlappingRules: [],
+      }),
       setMasterLifecycle: vi.fn().mockResolvedValue({}),
-      previewDeleteMasterClass: vi
-        .fn()
-        .mockResolvedValue({
-          name: 'Chanting',
-          sessionCount: 2,
-          ruleCount: 1,
-          dates: ['2099-12-15'],
-          signature: 'signed',
-        }),
+      previewDeleteMasterClass: vi.fn().mockResolvedValue({
+        name: 'Chanting',
+        sessionCount: 2,
+        ruleCount: 1,
+        dates: ['2099-12-15'],
+        signature: 'signed',
+      }),
       deleteMasterClass: vi.fn().mockResolvedValue({}),
     },
   };
