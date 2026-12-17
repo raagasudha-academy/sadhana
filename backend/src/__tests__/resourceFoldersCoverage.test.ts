@@ -8,6 +8,8 @@ import {
   setLearningResourceFolderArchived,
   deleteLearningResourceFolder,
   createLearningResource,
+  updateLearningResource,
+  deleteLearningResource,
   listLearningResources,
 } from '../learningResources.ts';
 
@@ -153,4 +155,100 @@ test('resources inherit folder sharing and prevent deleting a populated folder',
   assert.equal(listing.folders[0].resourceCount, 1);
   assert.equal((await listLearningResources('sruti', admin)).records[0].title, 'Script');
   await assert.rejects(deleteLearningResourceFolder('sruti', admin, folder.id, 1), /resources/);
+});
+
+test('resource publication, archival and deletion honor folder scope and versions', async (t) => {
+  const { audits } = fixture(t);
+  const { folder } = await createLearningResourceFolder('sruti', admin, {
+    name: 'Chants',
+    classIds: [classId],
+  });
+  const details = {
+    folderId: folder.id,
+    title: 'Opening chant',
+    description: 'Read and listen',
+    category: 'practice',
+    audience: 'students',
+    url: 'https://example.test/chant',
+    status: 'draft',
+  };
+  const { record } = await createLearningResource('sruti', admin, details);
+  await assert.rejects(
+    updateLearningResource('sruti', admin, record.id, {
+      ...details,
+      expectedVersion: 0,
+    }),
+    /changed/,
+  );
+  await assert.rejects(
+    updateLearningResource('sruti', admin, record.id, {
+      ...details,
+      expectedVersion: 1,
+      url: 'http://example.test/chant',
+    }),
+    /HTTPS/,
+  );
+  const published = await updateLearningResource('sruti', admin, record.id, {
+    ...details,
+    status: 'published',
+    expectedVersion: 1,
+    classIds: ['CLASS-OTHER'],
+  });
+  assert.equal(published.record.status, 'published');
+  assert.equal(published.record.version, 2);
+  assert.deepEqual(published.record.classIds, [classId]);
+  assert.ok(audits.includes('LEARNING_RESOURCE_PUBLISHED'));
+  const archived = await updateLearningResource('sruti', admin, record.id, {
+    ...details,
+    status: 'archived',
+    expectedVersion: 2,
+  });
+  assert.equal(archived.record.version, 3);
+  await assert.rejects(deleteLearningResource('sruti', admin, record.id, 2), /changed/);
+  assert.deepEqual(await deleteLearningResource('sruti', admin, record.id, 3), {
+    deleted: true,
+    id: record.id,
+  });
+  assert.deepEqual((await listLearningResources('sruti', admin)).records, []);
+});
+
+test('syllabus requires complete curriculum details and rejects class-specific sharing', async (t) => {
+  fixture(t);
+  const base = {
+    title: 'Entry stage',
+    category: 'syllabus',
+    audience: 'all',
+    description: 'Foundations',
+  };
+  await assert.rejects(createLearningResource('sruti', admin, base), /programme, stage/);
+  await assert.rejects(
+    createLearningResource('sruti', admin, {
+      ...base,
+      programme: 'Vedam',
+      stage: 'Entry',
+      levelNumber: 0,
+      classIds: [classId],
+    }),
+    /not individual classes/,
+  );
+  const { record } = await createLearningResource('sruti', admin, {
+    ...base,
+    programme: 'Vedam',
+    stage: 'Entry',
+    levelNumber: 0,
+    status: 'published',
+  });
+  assert.equal(record.programme, 'Vedam');
+  assert.equal(record.levelNumber, 0);
+  const result = await listLearningResources('sruti', admin);
+  assert.equal(result.stages[0]?.stage, 'Entry');
+  await assert.rejects(
+    deleteLearningResource(
+      'raaga',
+      { sub: 'other', 'cognito:groups': ['raagasudha-admin'] },
+      record.id,
+      1,
+    ),
+    /not found/,
+  );
 });
