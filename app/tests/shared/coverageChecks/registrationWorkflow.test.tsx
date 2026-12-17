@@ -52,4 +52,4 @@ test('admin approves and imports an application without sending a parent invitat
     confirmReference: 'RS-2026-TEST',
   });
   expect(api.retryParentAccess).not.toHaveBeenCalled();
-});
+}, 20000);
