@@ -264,3 +264,14 @@
     margin-left: 0;
   }
 }
+.gs-sheet-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 12px;
+}
+.gs-sheet-fields small {
+  color: var(--gs-muted);
+  font-size: 0.78rem;
+  font-weight: 400;
+  line-height: 1.4;
+}

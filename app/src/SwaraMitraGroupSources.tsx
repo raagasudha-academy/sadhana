@@ -15,7 +15,34 @@ import './swaramitraGroupSources.css';
 
 type Kind =
   'live-doc' | 'live-sheet' | 'live-form' | 'doc' | 'sheet' | 'form' | 'inline' | 'public-only';
-type Source = { row?: number; title: string; kind: Kind; sourceId: string; range: string };
+type Source = {
+  row?: number;
+  title: string;
+  kind: Kind;
+  sourceId: string;
+  range: string;
+  sheetTab?: string;
+  sheetCells?: string;
+};
+
+// Keep the editor fields separate while retaining the registry's A1 notation.
+function sheetFields(range: string): { sheetTab: string; sheetCells: string } {
+  const separator = range.lastIndexOf('!');
+  if (separator < 0) return { sheetTab: '', sheetCells: range };
+  let sheetTab = range.slice(0, separator).trim();
+  if (sheetTab.startsWith("'") && sheetTab.endsWith("'"))
+    sheetTab = sheetTab.slice(1, -1).replaceAll("''", "'");
+  return { sheetTab, sheetCells: range.slice(separator + 1).trim() };
+}
+
+function sheetRange(tab: string, cells: string): string {
+  const name = tab.trim();
+  if (!name || !cells.trim()) return '';
+  const title = /^[A-Za-z_][A-Za-z0-9_]*$/.test(name)
+    ? name
+    : "'" + name.replaceAll("'", "''") + "'";
+  return title + '!' + cells.trim();
+}
 type Group = {
   groupId: string;
   name: string;
@@ -106,7 +133,13 @@ export default function SwaraMitraGroupSources({
   }, [load]);
 
   function edit(group: Group, deleting = false) {
-    setDraft({ ...group, sources: group.sources.map((source) => ({ ...source })) });
+    setDraft({
+      ...group,
+      sources: group.sources.map((source) => ({
+        ...source,
+        ...(source.kind === 'live-sheet' ? sheetFields(source.range) : {}),
+      })),
+    });
     setRemove(deleting);
     setReview(deleting);
     setError('');
@@ -124,7 +157,15 @@ export default function SwaraMitraGroupSources({
     setBusy(true);
     setError('');
     try {
-      await request('PUT', { version: registry.version, group: draft, remove });
+      const group = {
+        ...draft,
+        sources: draft.sources.map((source) => {
+          if (source.kind === 'live-sheet') return source;
+          const { sheetTab: _tab, sheetCells: _cells, ...rest } = source;
+          return rest;
+        }),
+      };
+      await request('PUT', { version: registry.version, group, remove });
       const updated = await request('GET');
       setRegistry(updated);
       setDraft(null);
@@ -276,7 +317,13 @@ export default function SwaraMitraGroupSources({
                     <dt>Group sources</dt>
                     <dd>
                       {draft.sources.length
-                        ? draft.sources.map((source) => source.title).join(', ')
+                        ? draft.sources
+                            .map((source) =>
+                              source.kind === 'live-sheet'
+                                ? source.title + ' · ' + source.range
+                                : source.title,
+                            )
+                            .join(', ')
                         : 'None'}
                     </dd>
                   </>
@@ -365,6 +412,8 @@ export default function SwaraMitraGroupSources({
                           kind: e.target.value as Kind,
                           sourceId: '',
                           range: '',
+                          sheetTab: '',
+                          sheetCells: '',
                         })
                       }
                     >
@@ -396,15 +445,49 @@ export default function SwaraMitraGroupSources({
                     </label>
                   )}
                   {source.kind === 'live-sheet' && (
-                    <label>
-                      Sheet tab and range
-                      <input
-                        required
-                        placeholder="Sheet1!A1:D50"
-                        value={source.range}
-                        onChange={(e) => updateSource(index, { range: e.target.value })}
-                      />
-                    </label>
+                    <div className="gs-sheet-fields">
+                      <label>
+                        Sheet tab name
+                        <input
+                          required
+                          maxLength={100}
+                          placeholder="Arrival Schedule"
+                          value={source.sheetTab ?? ''}
+                          aria-describedby={'gs-tab-help-' + index}
+                          onChange={(e) => {
+                            const sheetTab = e.target.value;
+                            updateSource(index, {
+                              sheetTab,
+                              range: sheetRange(sheetTab, source.sheetCells ?? ''),
+                            });
+                          }}
+                        />
+                        <small id={'gs-tab-help-' + index}>
+                          The exact tab name shown at the bottom of the Google Sheet.
+                        </small>
+                      </label>
+                      <label>
+                        Cell range
+                        <input
+                          required
+                          maxLength={40}
+                          pattern="[A-Za-z]+[0-9]+:[A-Za-z]+[0-9]+"
+                          placeholder="A1:C20"
+                          value={source.sheetCells ?? ''}
+                          aria-describedby={'gs-range-help-' + index}
+                          onChange={(e) => {
+                            const sheetCells = e.target.value;
+                            updateSource(index, {
+                              sheetCells,
+                              range: sheetRange(source.sheetTab ?? '', sheetCells),
+                            });
+                          }}
+                        />
+                        <small id={'gs-range-help-' + index}>
+                          Cells to read, for example A1:C20. Include row numbers, up to 500 rows.
+                        </small>
+                      </label>
+                    </div>
                   )}
                   <button
                     type="button"

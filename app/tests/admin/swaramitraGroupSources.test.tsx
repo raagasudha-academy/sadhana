@@ -81,9 +81,8 @@ test('validates and publishes a new sheet source only after confirmation', async
   fireEvent.change(screen.getByLabelText('Google editor link or file ID'), {
     target: { value: 'abcdefghijklmnopqrst' },
   });
-  fireEvent.change(screen.getByLabelText('Sheet tab and range'), {
-    target: { value: 'Schedule!A1:D10' },
-  });
+  fireEvent.change(screen.getByLabelText(/Sheet tab name/), { target: { value: 'Schedule' } });
+  fireEvent.change(screen.getByLabelText(/Cell range/), { target: { value: 'A1:D10' } });
   fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
   expect(screen.getByText('Schedule')).toBeTruthy();
   expect(fetchMock.mock.calls.some(([, options]) => options?.method === 'PUT')).toBe(false);
@@ -96,6 +95,8 @@ test('validates and publishes a new sheet source only after confirmation', async
       kind: 'live-sheet',
       sourceId: 'abcdefghijklmnopqrst',
       range: 'Schedule!A1:D10',
+      sheetTab: 'Schedule',
+      sheetCells: 'A1:D10',
     },
   ]);
 });
@@ -117,4 +118,48 @@ test('keeps the draft open when publishing fails', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Confirm and publish' }));
   expect((await screen.findByRole('alert')).textContent).toContain('The registry changed');
   expect(screen.getByRole('heading', { name: 'Review changes' })).toBeTruthy();
+});
+
+test('edits existing sheet ranges as separate fields and publishes Google A1 notation', async () => {
+  const sheetRegistry = {
+    ...registry,
+    groups: [
+      {
+        ...registry.groups[0]!,
+        sources: [
+          {
+            row: 2,
+            title: 'Schedule',
+            kind: 'live-sheet',
+            sourceId: 'abcdefghijklmnopqrst',
+            range: "'Arrival Schedule'!A1:C20",
+          },
+        ],
+      },
+    ],
+  };
+  const fetchMock = vi.fn(async (_url: string, options?: RequestInit) =>
+    Response.json(options?.method === 'PUT' ? { saved: true } : sheetRegistry),
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  render(<SwaraMitraGroupSources cloud={cloud} apiBaseUrl="https://example.test" />);
+  await screen.findByText('Choti Diwali');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Choti Diwali' }));
+  expect((screen.getByLabelText(/Sheet tab name/) as HTMLInputElement).value).toBe(
+    'Arrival Schedule',
+  );
+  expect((screen.getByLabelText(/Cell range/) as HTMLInputElement).value).toBe('A1:C20');
+  fireEvent.change(screen.getByLabelText(/Sheet tab name/), {
+    target: { value: "Teacher's Schedule" },
+  });
+  fireEvent.change(screen.getByLabelText(/Cell range/), { target: { value: 'A2:D11' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  expect(screen.getByText(/Schedule · 'Teacher''s Schedule'!A2:D11/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and publish' }));
+  await screen.findByText('Group sources saved.');
+  const put = fetchMock.mock.calls.find(([, options]) => options?.method === 'PUT')!;
+  const source = JSON.parse(String(put[1]?.body)).group.sources[0];
+  expect(source.range).toBe("'Teacher''s Schedule'!A2:D11");
+  expect(source.sheetTab).toBe("Teacher's Schedule");
+  expect(source.sheetCells).toBe('A2:D11');
 });
