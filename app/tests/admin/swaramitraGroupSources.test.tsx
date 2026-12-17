@@ -64,3 +64,47 @@ test('removing a group requires a confirmation', async () => {
   expect(screen.getByText('Review group removal')).toBeTruthy();
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
+
+test('edits existing sheet ranges as separate fields and publishes Google A1 notation', async () => {
+  const sheetRegistry = {
+    ...registry,
+    groups: [
+      {
+        ...registry.groups[0]!,
+        sources: [
+          {
+            row: 2,
+            title: 'Schedule',
+            kind: 'live-sheet',
+            sourceId: 'abcdefghijklmnopqrst',
+            range: "'Arrival Schedule'!A1:C20",
+          },
+        ],
+      },
+    ],
+  };
+  const fetchMock = vi.fn(async (_url: string, options?: RequestInit) =>
+    Response.json(options?.method === 'PUT' ? { saved: true } : sheetRegistry),
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  render(<SwaraMitraGroupSources cloud={cloud} apiBaseUrl="https://example.test" />);
+  await screen.findByText('Choti Diwali');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Choti Diwali' }));
+  expect((screen.getByLabelText(/Sheet tab name/) as HTMLInputElement).value).toBe(
+    'Arrival Schedule',
+  );
+  expect((screen.getByLabelText(/Cell range/) as HTMLInputElement).value).toBe('A1:C20');
+  fireEvent.change(screen.getByLabelText(/Sheet tab name/), {
+    target: { value: "Teacher's Schedule" },
+  });
+  fireEvent.change(screen.getByLabelText(/Cell range/), { target: { value: 'A2:D11' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  expect(screen.getByText(/Schedule · 'Teacher''s Schedule'!A2:D11/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and publish' }));
+  await screen.findByText('Group sources saved.');
+  const put = fetchMock.mock.calls.find(([, options]) => options?.method === 'PUT')!;
+  const source = JSON.parse(String(put[1]?.body)).group.sources[0];
+  expect(source.range).toBe("'Teacher''s Schedule'!A2:D11");
+  expect(source).not.toHaveProperty('sheetTab');
+  expect(source).not.toHaveProperty('sheetCells');
+});
