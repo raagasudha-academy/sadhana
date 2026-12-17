@@ -44,7 +44,7 @@ npm run test:backend:e2e
 
 Playwright tests are organized by page/feature under `test/playwrighttests/pages/<feature>/`, with role cases grouped inside each page suite. Examples include `dashboard/`, `classes-timetable/`, `families-students/`, `my-learning/` and `my-profile/`. Shared synthetic sessions and network restrictions are in `test/playwrighttests/fixtures/`. Family deletion verifies source registration history and roll reservation retention; website registration covers a second academy family for a parent with an existing Sruti login and linking that verified account.
 
-Each role/page navigation spec has screenshot baselines beside it in `*-snapshots/` folders. The suite now has 148 screenshots across administrator, teacher, student and guardian views, plus interaction and responsive checks. The full Playwright run passes 66 tests. All role fixtures use synthetic data and block requests outside the local Vite server.
+Each role/page navigation spec has screenshot baselines beside it in `*-snapshots/` folders. The suite now has 148 screenshots across administrator, teacher, student and guardian views, plus interaction and responsive checks. The full Playwright run passes 71 tests. All role fixtures use synthetic data and block requests outside the local Vite server.
 
 The exhaustive navigation matrix is in [`pages/navigation-matrix.spec.ts`](playwrighttests/pages/navigation-matrix.spec.ts). It opens every primary page for administrator, teacher, student and guardian views, covers the administrator tabs in both academy workspaces, and snapshots the visible ARIA, registration, operations and teacher-workspace tabs. A separate scenario supplies synthetic records to reach student and class detail tabs that are hidden in the empty-state fixture. All requests remain on the local Vite fixture.
 
@@ -74,4 +74,6 @@ npm run test:e2e:update
 
 ## Coverage status
 
-The current baseline has 103 passing frontend unit/component tests, 514 passing backend TypeScript/MJS tests, 5 local HTTP API E2E scenarios, 60 passing Playwright tests, and 69 passing Python helper tests. Frontend unit coverage is 53.35% statements, 51.91% branches, 41.57% functions and 54.00% lines. Backend coverage is not yet measured by the current runner. Coverage is not yet strong enough to call the production gate satisfied; continue adding focused tests for untested API/client and profile/upload paths, plus backend route behavior. The route audit has a regression gate: every one of its 158 unique method/path rows must point to an existing test file, all referenced files must resolve, and no row may claim its route execution test is missing. This proves traceability, not complete behavioral coverage. Deployed AWS behavior remains separately verified.
+The 17 December audit measured 24.24% portal lines, 55.89% backend lines and 39.87% Python lines with unimported source included. All are below the requested 85% baseline. See [the coverage audit](../docs/TEST_COVERAGE_AUDIT.md) for commands, counts, limitations and remaining work. The 71 Playwright tests and 5 local HTTP API E2E scenarios use synthetic fixtures and do not establish live AWS coverage.
+
+The route audit tracks test traceability. It does not establish complete behavioral coverage or deployed AWS correctness.

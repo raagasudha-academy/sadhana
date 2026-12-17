@@ -18,7 +18,8 @@
     "import:calendar": "tsx scripts/importOneTimeSchedule.ts",
     "link:venues": "tsx scripts/linkThreeVenues.ts",
     "verify:venues": "tsx scripts/verifyVenueLinks.ts",
-    "migrate:table-prefix": "node scripts/migrateEntityTablesToStagePrefix.mjs"
+    "migrate:table-prefix": "node scripts/migrateEntityTablesToStagePrefix.mjs",
+    "test:coverage": "c8 --all --src src --extension .ts --extension .mjs --include 'src/**/*.{ts,mjs}' --exclude 'src/__tests__/**' --exclude '**/*.d.ts' --exclude '**/*.d.mts' --reporter=text --reporter=json --reporter=html node --import tsx --test src/__tests__/*.test.ts src/__tests__/*.test.mjs ../test/e2e-tests/backend/*.test.ts"
   },
   "dependencies": {
     "@aws-crypto/client-node": "^5.0.2",
@@ -37,8 +38,17 @@
   "devDependencies": {
     "@types/aws-lambda": "^8.10.0",
     "@types/node": "^22.0.0",
+    "c8": "^12.0.0",
     "esbuild": "^0.25.0",
     "tsx": "^4.19.0",
     "typescript": "^5.8.3"
+  },
+  "overrides": {
+    "c8": {
+      "test-exclude": {
+        "glob": "15.0.5",
+        "minimatch": "11.0.13"
+      }
+    }
   }
 }
