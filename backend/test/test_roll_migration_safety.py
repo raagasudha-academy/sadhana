@@ -61,10 +61,21 @@ class RollMigrationSafetyTests(unittest.TestCase):
         lambdas = Mock()
         lambdas.get_function_concurrency.return_value = {"ReservedConcurrentExecutions": 0}
         roll.verify_writers_frozen(lambdas)
-        self.assertEqual(lambdas.get_function_concurrency.call_count, 3)
-        lambdas.get_function_concurrency.return_value = {}
-        with self.assertRaisesRegex(RuntimeError, "maintenance freeze"):
+        lambdas.get_function_concurrency.assert_called_once_with(FunctionName="dev-sadhana-api")
+        for concurrency in [{}, {"ReservedConcurrentExecutions": 1}]:
+            lambdas.get_function_concurrency.return_value = concurrency
+            with self.assertRaisesRegex(RuntimeError, "maintenance freeze"):
+                roll.verify_writers_frozen(lambdas)
+        lambdas.get_function_concurrency.side_effect = RuntimeError("function unavailable")
+        with self.assertRaisesRegex(RuntimeError, "function unavailable"):
             roll.verify_writers_frozen(lambdas)
+
+    def test_transaction_uses_canonical_dev_tables(self):
+        roll.transaction(self.client, self.table, self.entry, {})
+        actions = self.client.transact_write_items.call_args.kwargs["TransactItems"]
+        self.assertEqual(actions[0]["Update"]["TableName"], "dev-sadhana-people")
+        self.assertEqual(actions[1]["Put"]["TableName"], "dev-sadhana-audit-records")
+        self.assertEqual(actions[2]["Put"]["TableName"], "dev-sadhana-counters")
 
     def test_scan_paginates_and_origin_does_not_guess(self):
         table = Mock()
