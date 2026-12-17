@@ -19,6 +19,12 @@ from boto3.dynamodb.types import TypeSerializer
 
 ACCOUNT = '627821644317'
 REGION = 'us-east-1'
+# The canonical Dev API is the only deployed Lambda writer to these tables.
+# Public intake functions write their separate source registration tables.
+DEV_ROLL_WRITERS = ('dev-sadhana-api',)
+PEOPLE_TABLE = 'dev-sadhana-people'
+COUNTERS_TABLE = 'dev-sadhana-counters'
+AUDIT_TABLE = 'dev-sadhana-audit-records'
 PREFIX = {'raaga': 'RS', 'sruti': 'SR'}
 ROLL = re.compile(r'^(RS|SR)-(\d{3,})$')
 SER = TypeSerializer()
@@ -130,13 +136,10 @@ def encode(obj):
 
 
 def verify_writers_frozen(lambda_client):
-    names = ['sadhana-dev-SadhanaApiLambda-r891ZvuYQfPh',
-             'sadhana-m91-sruti-public-intake-IntakeFunction-884pdnifrObm',
-             'sadhana-m9-isolated-e2e']
-    for name in names:
+    for name in DEV_ROLL_WRITERS:
         response = lambda_client.get_function_concurrency(FunctionName=name)
         if response.get('ReservedConcurrentExecutions') != 0:
-            raise RuntimeError(f'Apply requires the existing three-function maintenance freeze: {name}')
+            raise RuntimeError(f'Apply requires the existing Dev writer maintenance freeze: {name}')
 
 
 def transaction(client, people_table, entry, existing_guards):
@@ -155,12 +158,12 @@ def transaction(client, people_table, entry, existing_guards):
         'legacyRollNumbers':{**(profile.get('legacyRollNumbers') or {}), **entry['oldRollNumbers']}})
     key = f'ROLL_GLOBAL#{roll}'
     actions = [{ 'Update': {
-        'TableName': 'sadhana-dev-people', 'Key': encode({'personId': pid}),
+        'TableName': PEOPLE_TABLE, 'Key': encode({'personId': pid}),
         'UpdateExpression': 'SET #profile=:profile, #v=:next, #updated=:now',
         'ConditionExpression': '#v=:old AND attribute_exists(personId)',
         'ExpressionAttributeNames': {'#profile':'studentProfile','#v':'version','#updated':'updatedAt'},
         'ExpressionAttributeValues': encode({':profile':profile,':next':entry['version']+1,':old':entry['version'],':now':now})}},
-        {'Put': {'TableName':'sadhana-dev-audit-records',
+        {'Put': {'TableName':AUDIT_TABLE,
          'Item':encode({'auditId': 'roll_'+hashlib.sha256(f'{pid}:{roll}'.encode()).hexdigest(),
           'institutionId':entry['origin'],'actorCognitoSub':'migration:permanent-roll',
           'action':'PERMANENT_STUDENT_ROLL_ASSIGNED','resourceType':'person','resourceId':pid,
@@ -169,7 +172,7 @@ def transaction(client, people_table, entry, existing_guards):
                       'oldRollNumbers':entry['oldRollNumbers']}}),
          'ConditionExpression':'attribute_not_exists(auditId)'}}]
     if key not in existing_guards:
-        actions.append({'Put':{'TableName':'sadhana-dev-counters',
+        actions.append({'Put':{'TableName':COUNTERS_TABLE,
                        'Item':encode({'counterId':key,'personId':pid,'institutionId':entry['origin'],
                          'sequenceType':'ROLL_GLOBAL','createdAt':now}),
                        'ConditionExpression':'attribute_not_exists(counterId)'}})
@@ -187,10 +190,10 @@ def main():
     if boto3.client('sts', region_name=REGION).get_caller_identity()['Account'] != ACCOUNT:
         raise RuntimeError('Wrong AWS account')
     db = boto3.resource('dynamodb', region_name=REGION)
-    people = scan(db.Table('sadhana-dev-people'))
+    people = scan(db.Table(PEOPLE_TABLE))
     counters = {}
     for inst in PREFIX:
-        item = db.Table('sadhana-dev-counters').get_item(Key={'counterId':f'{inst}#STUDENT_ROLL'},ConsistentRead=True).get('Item')
+        item = db.Table(COUNTERS_TABLE).get_item(Key={'counterId':f'{inst}#STUDENT_ROLL'},ConsistentRead=True).get('Item')
         counters[inst] = integer((item or {}).get('lastAllocated', 0), f'counter {inst}')
     plan = choose_plan(people, counters)
     if not args.apply:
@@ -210,7 +213,7 @@ def main():
         raise RuntimeError('Preview changed. Re-run without --apply.')
     client = boto3.client('dynamodb', region_name=REGION)
     verify_writers_frozen(boto3.client('lambda', region_name=REGION))
-    all_counters = scan(db.Table('sadhana-dev-counters'))
+    all_counters = scan(db.Table(COUNTERS_TABLE))
     guards = {x['counterId']:x.get('personId') for x in all_counters if x.get('counterId','').startswith('ROLL_GLOBAL#')}
     # Do not jump counters or overwrite historical guard records without an approved plan.
     # Advance high-water counters BEFORE allocating labels, under the writer freeze.
@@ -219,13 +222,13 @@ def main():
         current = counters[inst]
         target = plan['counterFloor'][inst]
         if target > current:
-            client.update_item(TableName='sadhana-dev-counters',Key=encode({'counterId':f'{inst}#STUDENT_ROLL'}),
+            client.update_item(TableName=COUNTERS_TABLE,Key=encode({'counterId':f'{inst}#STUDENT_ROLL'}),
                 UpdateExpression='SET lastAllocated=:new, institutionId=:inst, sequenceType=:kind, updatedAt=:now',
-                ConditionExpression='lastAllocated=:old' if db.Table('sadhana-dev-counters').get_item(Key={'counterId':f'{inst}#STUDENT_ROLL'},ConsistentRead=True).get('Item') else 'attribute_not_exists(counterId)',
+                ConditionExpression='lastAllocated=:old' if db.Table(COUNTERS_TABLE).get_item(Key={'counterId':f'{inst}#STUDENT_ROLL'},ConsistentRead=True).get('Item') else 'attribute_not_exists(counterId)',
                 ExpressionAttributeValues=encode({':new':target,':old':current,':inst':inst,
                 ':kind':'STUDENT_ROLL',':now':dt.datetime.now(dt.timezone.utc).isoformat()}))
     for entry in plan['changes']:
-        transaction(client,db.Table('sadhana-dev-people'),entry,guards)
+        transaction(client,db.Table(PEOPLE_TABLE),entry,guards)
         print('UPDATED:', entry['personId'], entry['roll'])
     print('MIGRATION PASS:',len(plan['changes']),'students updated. Person and family IDs unchanged.')
 
