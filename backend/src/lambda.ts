@@ -389,18 +389,29 @@ export function createHandler(
         { admin: demandInstitution },
       );
       if (!result) return { status: 503, body: { error: 'Registration read unavailable.' } };
+      if (result.status < 200 || result.status >= 300) return result;
       const body = result.body as {
-        records?: unknown[];
+        records?: Array<{ institutionId?: string; reviewStatus?: string }>;
         registrations?: unknown[];
         more?: boolean;
       };
-      const records = body.records ?? body.registrations ?? [];
+      const records = body.records ?? body.registrations;
+      if (!Array.isArray(records))
+        return { status: 503, body: { error: 'Registration read unavailable.' } };
+      // Match the review queue for Sruti, even if a reader returns mixed statuses.
+      const count =
+        institution === 'sruti'
+          ? records.filter((record) => {
+              const row = record as { institutionId?: string; reviewStatus?: string } | null;
+              return row?.institutionId === 'sruti' && row.reviewStatus === 'pending';
+            }).length
+          : records.length;
       return {
-        status: result.status,
+        status: 200,
         body: {
           status: 'pending_registrations',
-          count: records.length,
-          more: body.more === true || records.length >= 100,
+          count,
+          more: body.more === true || (institution === 'raaga' && records.length >= 100),
         },
       };
     }
