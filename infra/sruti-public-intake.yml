@@ -13,11 +13,27 @@ Parameters:
     Type: String
     Default: disabled
     AllowedValues: [disabled, enabled]
+  DevWafEnabled:
+    Type: String
+    Default: enabled
+    AllowedValues: [disabled, enabled]
+    Description: Dev only. Production and staging always retain their WAF.
   SourceTableName:
     Type: String
     Default: dev-sruti-student-registrations
+Rules:
+  RequireDevWafForEnabledIntake:
+    Assertions:
+      - Assert: !Or
+          - !Not [!Equals [!Ref Stage, dev]]
+          - !Equals [!Ref IntakeEnabled, disabled]
+          - !Equals [!Ref DevWafEnabled, enabled]
+        AssertDescription: Dev intake can only be enabled with its WAF enabled.
 Conditions:
   UseProdLambdaBoundary: !Equals [!Ref Stage, prod]
+  UseIntakeWebAcl: !Or
+    - !Not [!Equals [!Ref Stage, dev]]
+    - !Equals [!Ref DevWafEnabled, enabled]
 Resources:
   IntakeRole:
     Type: AWS::IAM::Role
@@ -145,6 +161,7 @@ Resources:
       SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${IntakeApi}/*/*/register'
   WebACL:
     Type: AWS::WAFv2::WebACL
+    Condition: UseIntakeWebAcl
     Properties:
       Name: !Sub '${Stage}-sadhana-sruti-intake-waf'
       Scope: REGIONAL
@@ -183,6 +200,7 @@ Resources:
             SampledRequestsEnabled: false
   WebACLAssociation:
     Type: AWS::WAFv2::WebACLAssociation
+    Condition: UseIntakeWebAcl
     DependsOn: [ApiStage]
     Properties:
       ResourceArn: !Sub 'arn:aws:apigateway:${AWS::Region}::/restapis/${IntakeApi}/stages/${ApiStage}'
@@ -194,4 +212,5 @@ Outputs:
   IntakeFunctionName:
     Value: !Ref IntakeFunction
   WebACLArn:
+    Condition: UseIntakeWebAcl
     Value: !GetAtt WebACL.Arn
