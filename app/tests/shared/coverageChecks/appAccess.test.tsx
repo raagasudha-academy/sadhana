@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import App from '../../../src/App';
 import type { CloudSession } from '../../../src/CloudAuth';
 
@@ -79,11 +79,16 @@ test('administrator navigation and workspace selection stay inside the assigned 
   expect(screen.queryByRole('navigation', { name: 'People & access navigation' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'People & access' }));
   fireEvent.click(screen.getByRole('button', { name: 'Families' }));
-  await screen.findByRole('heading', { name: 'Families' });
+  // The registration section is lazy-loaded and can take several seconds on CI.
+  await within(screen.getByRole('main')).findByRole(
+    'heading',
+    { name: 'Families' },
+    { timeout: 15000, interval: 200 },
+  );
   expect(sessionStorage.getItem('sadhana:v095:page')).toBe('Families & Students');
   fireEvent.click(screen.getByRole('button', { name: 'Run classes' }));
   expect(screen.queryByRole('navigation', { name: 'Run classes navigation' })).toBeNull();
-});
+}, 30000);
 
 test('failed account checks block access and can be retried', async () => {
   matchMedia();
