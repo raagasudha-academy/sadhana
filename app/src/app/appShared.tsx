@@ -34,6 +34,7 @@ export const ICONS = {
   'My Students': UsersRound,
   'Student Work': ClipboardList,
   Communications: MessageCircle,
+  'WhatsApp Group Sources': MessageCircle,
   Venues: MapPin,
   Settings: Settings2,
   'My learning': BookOpen,

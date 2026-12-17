@@ -14,5 +14,11 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['app/tests/**/*.{test,spec}.{ts,tsx,mjs}'],
     clearMocks: true,
+    coverage: {
+      provider: 'v8',
+      include: ['app/src/**/*.{ts,tsx}'],
+      exclude: ['**/*.d.ts'],
+      reporter: ['text', 'json', 'html'],
+    },
   },
 });

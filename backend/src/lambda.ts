@@ -70,6 +70,11 @@ import { finalAttendance } from './finalAttendance.ts';
 import { finalAttendanceWriter } from './finalAttendanceWrite.ts';
 import { finalTeacherStudents } from './finalTeacherStudents.ts';
 import { finalTeacherEnrolments } from './finalTeacherEnrolments.ts';
+import { projectSwaraMitraEnrolments } from './swaramitraEnrolments.ts';
+import { makeSwaraMitraStaffWorkReader } from './swaramitraStaffWork.ts';
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import { DynamoDBDocumentClient } from '@aws-sdk/lib-dynamodb';
+import { scopeSwaraMitraTeacherSchedule } from './swaramitraTeacherScope.ts';
 import { finalFamilyAccessRoute } from './finalFamilyAccess.mjs';
 import { m10FinalFamilyAccessReader } from './finalFamilyAccessData.ts';
 import { finalSchedulingWriteRoute } from './finalSchedulingWrites.mjs';
@@ -208,7 +213,8 @@ export function createHandler(
     subject: string,
     cognitoGroups: string[],
     request: SwaraMitraStaffRead,
-  ) => {
+    internalIds = false,
+  ): Promise<{ status: number; body: unknown }> => {
     const claims = { sub: subject, 'cognito:groups': cognitoGroups } as Claims;
     let parts: string[];
     let query: Record<string, string> = { institution };
@@ -237,6 +243,101 @@ export function createHandler(
       claims,
       groups: [institution],
     };
+    if (request.action === 'fees') {
+      // Sadhana has no implemented fee ledger. Keep this within the verified
+      // staff route and never substitute public pricing for private balances.
+      return { status: 200, body: { records: [], available: false } };
+    }
+    if (
+      request.action === 'rsvp' ||
+      request.action === 'homeworkSubmissions' ||
+      (request.action === 'homework' && !request.classId)
+    ) {
+      const [directory, roster] = await Promise.all([
+        readOnlySwaraMitraStaffData(institution, subject, cognitoGroups, { action: 'classes' }),
+        readOnlySwaraMitraStaffData(
+          institution,
+          subject,
+          cognitoGroups,
+          { action: 'enrolments' },
+          true,
+        ),
+      ]);
+      if (directory.status !== 200 || roster.status !== 200)
+        return { status: 503, body: { error: 'Staff scope unavailable.' } };
+      const classRows = (directory.body as { records?: Array<Record<string, any>> }).records ?? [];
+      const enrolments = (roster.body as { records?: Array<Record<string, any>> }).records ?? [];
+      const classes = new Map<string, string>(
+        classRows.map((row) => [row.id, row.name ?? row.className]),
+      );
+      if (request.action !== 'rsvp') {
+        const read = makeSwaraMitraStaffWorkReader(
+          DynamoDBDocumentClient.from(
+            new DynamoDBClient({ region: process.env.AWS_REGION || 'us-east-1' }),
+          ),
+        );
+        return {
+          status: 200,
+          body: await read(
+            institution,
+            classes,
+            request.action === 'homeworkSubmissions',
+            new Map(enrolments.map((row) => [String(row.studentId), String(row.studentName)])),
+          ),
+        };
+      }
+      const [schedule, history] = await Promise.all([
+        readOnlySwaraMitraStaffData(institution, subject, cognitoGroups, { action: 'schedule' }),
+        finalOperationsRoute(
+          { ...context, parts: ['operations', 'rsvp'] },
+          {
+            ...getFinalReads(),
+            teacherStudents: finalTeacherStudents(),
+            teacherEnrolments: finalTeacherEnrolments(),
+            attendance: finalAttendance(),
+            attendanceCreate: finalAttendanceWriter(),
+            history: finalOperationsHistory(),
+            feedback: finalOperationsFeedback(),
+            classNotes: finalClassNotes(),
+          },
+          finalAccess,
+        ),
+      ]);
+      if (schedule.status !== 200 || !history || history.status !== 200)
+        return { status: 503, body: { error: 'RSVP records unavailable.' } };
+      const sessions = (schedule.body as { records?: Array<Record<string, any>> }).records ?? [];
+      const responses = (history.body as { records?: Array<Record<string, any>> }).records ?? [];
+      const byResponse = new Map(
+        responses.map((row) => [`${row.sessionId}:${row.studentId}`, row.intention]),
+      );
+      const records = sessions
+        .filter(
+          (s) =>
+            s.recordType === 'class-session' && s.status !== 'cancelled' && classes.has(s.classId),
+        )
+        .flatMap((s) =>
+          enrolments
+            .filter(
+              (e) =>
+                e.classId === s.classId &&
+                (!e.startDate || e.startDate <= s.date) &&
+                (!e.endDate || e.endDate >= s.date),
+            )
+            .map((e) => ({
+              classId: s.classId,
+              className: classes.get(s.classId),
+              sessionId: s.id,
+              date: s.date,
+              startTime: s.startTime,
+              studentName: e.studentName,
+              intention: byResponse.get(`${s.id}:${e.studentId}`) ?? 'unknown',
+            })),
+        );
+      return {
+        status: 200,
+        body: { records: records.slice(-10000), more: records.length > 10000 },
+      };
+    }
     if (request.action === 'pendingWebsiteRegistrations') {
       const result = await finalRegistrationRoute(
         context,
@@ -331,9 +432,14 @@ export function createHandler(
           ...result,
           body: {
             ...data,
-            records: rows.filter((row) =>
-              request.action === 'classes' ? ids.has(row.id) : ids.has(row.classId ?? row.id),
-            ),
+            records:
+              request.action === 'classes'
+                ? rows.filter((row) => ids.has(row.id))
+                : scopeSwaraMitraTeacherSchedule(
+                    rows,
+                    rows.filter((row) => row.recordType === 'class'),
+                    teacher.teacherId,
+                  ),
           },
         };
       }
@@ -396,30 +502,10 @@ export function createHandler(
         } else {
           students = await finalTeacherStudents()(institution, classes);
         }
-        const studentsById = new Map<string, Record<string, any>>(
-          students.filter((row) => row.archived !== true).map((row) => [row.id, row]),
-        );
         return {
           ...result,
           body: {
-            records: enrolments.flatMap((row) => {
-              const student = studentsById.get(String(row.studentId));
-              const className = classNames.get(String(row.classId));
-              if (!student || typeof student.name !== 'string' || !className) return [];
-              return [
-                {
-                  studentName: student.name,
-                  ...(typeof student.rollNumber === 'string' && student.rollNumber
-                    ? { rollNumber: student.rollNumber }
-                    : {}),
-                  className,
-                  ...(typeof row.startDate === 'string' ? { startDate: row.startDate } : {}),
-                  ...(typeof row.endDate === 'string' && row.endDate
-                    ? { endDate: row.endDate }
-                    : {}),
-                },
-              ];
-            }),
+            records: projectSwaraMitraEnrolments(enrolments, students, classNames, internalIds),
           },
         };
       }
@@ -480,76 +566,6 @@ export function createHandler(
     };
     const readLearning = (learningParts: string[]) =>
       finalLearningRoute({ ...context, parts: learningParts }, learningDependencies);
-    if (request.action === 'homework' && !request.classId) {
-      const classResult = await finalReadRoute(context, getFinalReads(), finalAccess);
-      const classRows =
-        (classResult?.body as { records?: Array<{ id?: string }> } | undefined)?.records ?? [];
-      const rows = await Promise.all(
-        classRows
-          .slice(0, 25)
-          .filter((row) => typeof row.id === 'string')
-          .map((row) => readLearning(['homework', row.id!])),
-      );
-      const records = rows.flatMap((row) =>
-        row && row.status === 200 && Array.isArray((row.body as any)?.records)
-          ? (row.body as any).records
-          : [],
-      );
-      return {
-        status: 200,
-        body: {
-          records: records.slice(0, 100),
-          more: records.length > 100 || classRows.length > 25,
-        },
-      };
-    }
-    if (request.action === 'homeworkSubmissions' && !request.homeworkId) {
-      const classResult = await finalReadRoute(context, getFinalReads(), finalAccess);
-      const classRows =
-        (classResult?.body as { records?: Array<{ id?: string }> } | undefined)?.records?.filter(
-          (row) => !request.classId || row.id === request.classId,
-        ) ?? [];
-      let moreAssignments = false;
-      const work = await Promise.all(
-        classRows
-          .slice(0, 10)
-          .filter((row) => typeof row.id === 'string')
-          .map(async (row) => {
-            const assignments = await readLearning(['homework', row.id!]);
-            const homeworkRows =
-              (assignments?.body as { records?: Array<{ id?: string }> } | undefined)?.records ??
-              [];
-            if (homeworkRows.length > 5) moreAssignments = true;
-            const submissions = await Promise.all(
-              homeworkRows
-                .slice(0, 5)
-                .filter((homework) => typeof homework.id === 'string')
-                .map((homework) =>
-                  readLearning(['homework', row.id!, 'submissions', homework.id!]),
-                ),
-            );
-            return submissions.flatMap((result, index) => {
-              const records =
-                result?.status === 200 && Array.isArray((result.body as any)?.records)
-                  ? (result.body as any).records
-                  : [];
-              return records.map((record: Record<string, unknown>) => ({
-                ...record,
-                classId: row.id,
-                homeworkId: homeworkRows[index]?.id,
-              }));
-            });
-          }),
-      );
-      const records = work.flat();
-      return {
-        status: 200,
-        body: {
-          records: records.slice(0, 100),
-          more: records.length > 100 || classRows.length > 10 || moreAssignments,
-        },
-      };
-    }
     const result = await readLearning(parts);
     return result ?? { status: 503, body: { error: 'Homework read unavailable.' } };
   };
