@@ -23,6 +23,25 @@ export type RegistrationReader = {
   ) => Promise<{ items: M9RegistrationRow[]; more: boolean }>;
   get: (registrationId: string) => Promise<M9RegistrationRow | null>;
 };
+// A pending review means the application still needs an administrator decision.
+// Import status can remain pending after approval or dismissal.
+function srutiRegistrationStatusFilter(institution: string, status: string) {
+  const reviewDecision = ['pending', 'approved', 'discarded'].includes(status);
+  return {
+    FilterExpression: reviewDecision
+      ? '#source=:source AND #review=:status'
+      : '#source=:source AND #importStatus=:status',
+    ExpressionAttributeNames: {
+      '#source': 'source',
+      ...(reviewDecision ? { '#review': 'reviewStatus' } : { '#importStatus': 'importStatus' }),
+    },
+    ExpressionAttributeValues: {
+      ':inst': institution,
+      ':source': 'sruti-website',
+      ':status': status,
+    },
+  };
+}
 let db: DynamoDBDocumentClient | undefined;
 const client = () =>
   (db ??= DynamoDBDocumentClient.from(
@@ -43,19 +62,7 @@ const defaultReader: RegistrationReader = {
           KeyConditionExpression: 'institutionId = :inst',
           ...(status
             ? {
-                FilterExpression:
-                  '#source=:source AND (#review=:status OR #recordStatus=:status OR #importStatus=:status)',
-                ExpressionAttributeNames: {
-                  '#source': 'source',
-                  '#review': 'reviewStatus',
-                  '#recordStatus': 'status',
-                  '#importStatus': 'importStatus',
-                },
-                ExpressionAttributeValues: {
-                  ':inst': inst,
-                  ':source': 'sruti-website',
-                  ':status': status,
-                },
+                ...srutiRegistrationStatusFilter(inst, status),
               }
             : { ExpressionAttributeValues: { ':inst': inst } }),
           ExclusiveStartKey: cursor,
