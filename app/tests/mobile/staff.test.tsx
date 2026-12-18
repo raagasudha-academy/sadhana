@@ -100,6 +100,35 @@ describe('mobile staff workspaces', () => {
     expect(save).toHaveBeenCalledWith('raaga', 'class-1', 'hw-1', 'student-1', 'Well done', 1);
     expect(await screen.findByRole('status')).toHaveTextContent('Feedback saved.');
   });
+  it('shows Fees only for Raaga Sudha administrators when switching academies', async () => {
+    const { api, staff } = previewStaff('admin', true);
+    render(<MobileStaff api={api} staff={staff} onSignOut={async () => {}} />);
+    await screen.findByText('Hello, Mohana Kamanooru');
+    await userEvent.click(screen.getByRole('button', { name: 'Manage' }));
+    await userEvent.click(screen.getByRole('button', { name: /Fees/ }));
+    expect(screen.getByRole('heading', { name: 'Fees' })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: /Academy Raaga Sudha/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Śruti' }));
+    await screen.findByRole('button', { name: /Academy Śruti/ });
+    await userEvent.click(screen.getByRole('button', { name: 'Manage' }));
+    await screen.findByRole('button', { name: /Venues/ });
+    expect(screen.queryByRole('button', { name: /Fees/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Fees' })).not.toBeInTheDocument();
+  });
+  it('does not show Fees for a Śruti-only administrator', async () => {
+    const { api, staff } = previewStaff('admin');
+    render(
+      <MobileStaff
+        api={api}
+        staff={{ ...staff, adminInstitutions: ['sruti'] }}
+        onSignOut={async () => {}}
+      />,
+    );
+    await screen.findByText('Hello, Mohana Kamanooru');
+    await userEvent.click(screen.getByRole('button', { name: 'Manage' }));
+    await screen.findByRole('button', { name: /Venues/ });
+    expect(screen.queryByRole('button', { name: /Fees/ })).not.toBeInTheDocument();
+  });
   it('shows admin calendar and management views', async () => {
     const { api, staff } = previewStaff('admin');
     render(<MobileStaff api={api} staff={staff} onSignOut={async () => {}} />);

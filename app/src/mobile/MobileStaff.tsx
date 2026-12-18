@@ -525,7 +525,7 @@ export function MobileStaff({
                       <span>ADMINISTRATION</span>
                       <h1>Manage</h1>
                     </div>
-                    {manageView === 'menu' ? (
+                    {manageView === 'menu' || (manageView === 'fees' && institution !== 'raaga') ? (
                       <>
                         <LinkRow
                           title="Venues"
@@ -542,11 +542,13 @@ export function MobileStaff({
                           description="Class and event responses"
                           onClick={() => setManageView('rsvp')}
                         />
-                        <LinkRow
-                          title="Fees"
-                          description="Fee workspace"
-                          onClick={() => setManageView('fees')}
-                        />
+                        {institution === 'raaga' && (
+                          <LinkRow
+                            title="Fees"
+                            description="Fee workspace"
+                            onClick={() => setManageView('fees')}
+                          />
+                        )}
                       </>
                     ) : (
                       <>
