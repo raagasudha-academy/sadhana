@@ -74,6 +74,32 @@ export function previewStaff(
     { id: 'en-3', classId: 'class-2', studentId: 'student-3' },
   ];
   let feedback = '';
+  const applications = {
+    raaga: {
+      registrationId: 'RS-DEMO-01',
+      institutionId: 'raaga',
+      reviewStatus: 'pending',
+      submittedAt: today,
+      registrationType: 'family',
+      primaryName: 'Kavya Rao',
+      primaryContactPersonId: 'contact-1',
+      people: [{ personId: 'contact-1', fullName: 'Kavya Rao', email: 'kavya@example.test' }],
+      students: [{ personId: 'contact-1', studentType: 'Adult', preferredClassId: 'class-1' }],
+    },
+    sruti: {
+      registrationId: 'SR-DEMO-01',
+      institutionId: 'sruti',
+      reviewStatus: 'pending',
+      submittedAt: today,
+      registrationType: 'family',
+      primaryName: 'Nila Menon',
+      version: 1,
+      submission: {
+        guardian: { firstName: 'Nila', lastName: 'Menon', email: 'nila@example.test' },
+        students: [{ firstName: 'Arun', lastName: 'Menon', applicantType: 'child' }],
+      },
+    },
+  };
   const api: MobileStaffApi = {
     myTeacherIdentity: async () => ({ linked: true, teacherId: 'demo-teacher' }),
     listSchedule: async (institution) => ({
@@ -91,7 +117,28 @@ export function previewStaff(
       source: 'demo',
     }),
     listOperations: async (kind) => ({
-      records: kind === 'student' ? students : kind === 'enrolment' ? enrolments : [],
+      records:
+        kind === 'student'
+          ? students
+          : kind === 'enrolment'
+            ? enrolments
+            : kind === 'rsvp'
+              ? [
+                  {
+                    id: 'rsvp-1',
+                    studentId: 'student-1',
+                    sessionId: 'session-1',
+                    intention: 'attending',
+                    note: 'Joining online',
+                  },
+                  {
+                    id: 'rsvp-2',
+                    studentId: 'student-2',
+                    sessionId: 'session-1',
+                    intention: 'not_attending',
+                  },
+                ]
+              : [],
     }),
     listTeachers: async () => ({ records: [], more: false }),
     listAdministrators: async () => ({ records: [], canManage: true }),
@@ -127,8 +174,22 @@ export function previewStaff(
       feedback = text;
       return { saved: true };
     },
-    listWebsiteRegistrations: async () => ({ records: [] }),
-    listSrutiWebsiteRegistrations: async () => ({ records: [] }),
+    listWebsiteRegistrations: async () => ({ records: [{ ...applications.raaga }] }),
+    listSrutiWebsiteRegistrations: async () => ({ records: [{ ...applications.sruti }] }),
+    getWebsiteRegistration: async () => ({ ...applications.raaga }),
+    getSrutiWebsiteRegistration: async () => ({
+      record: { ...applications.sruti },
+      reviewAvailable: true,
+    }),
+    reviewWebsiteRegistration: async (_id, reviewStatus) => {
+      applications.raaga.reviewStatus = reviewStatus;
+      return {};
+    },
+    reviewSrutiWebsiteRegistration: async (registrationId, reviewStatus, version) => {
+      applications.sruti.reviewStatus = reviewStatus;
+      applications.sruti.version = version + 1;
+      return { registrationId, reviewStatus, version: version + 1, guardianAccessGranted: false };
+    },
   };
   const staff: StaffResponse = {
     subject: 'demo',

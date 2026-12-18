@@ -102,3 +102,25 @@ test('keeps content, cards and navigation inside the viewport at responsive widt
     expect(measurements.textInset).toBeGreaterThanOrEqual(16);
   }
 });
+
+test('admin reviews registrations and sees RSVP details on mobile', async ({ page }) => {
+  await page.goto('/?preview=admin-multi');
+  await page.getByRole('button', { name: 'Manage', exact: true }).click();
+  await page.getByRole('button', { name: /Registrations/ }).click();
+  await page.getByRole('button', { name: /Kavya Rao/ }).click();
+  await expect(page.getByRole('heading', { name: 'Kavya Rao' })).toBeVisible();
+  await expect(page).toHaveScreenshot('admin-registration-review.png');
+  await page.getByRole('button', { name: 'Approve application' }).click();
+  await expect(page.getByRole('alertdialog', { name: 'Approve application?' })).toBeVisible();
+  await page.getByRole('button', { name: 'Confirm approval' }).click();
+  await expect(page.getByRole('status')).toContainText('Application approved');
+  await page.getByRole('button', { name: /Back to Manage/ }).click();
+  await page.getByRole('button', { name: /RSVPs/ }).click();
+  await expect(page.getByText('Asha Rao')).toBeVisible();
+  await expect(page.getByText('RSVP · Attending')).toBeVisible();
+  await expect(page.getByText('Note · Joining online')).toBeVisible();
+  await expect(page).toHaveScreenshot('admin-rsvp-details.png');
+  await page.getByRole('combobox', { name: 'Response', exact: true }).selectOption('not_attending');
+  await expect(page.getByText('Ravi Menon')).toBeVisible();
+  await expect(page.getByText('Asha Rao')).toHaveCount(0);
+});

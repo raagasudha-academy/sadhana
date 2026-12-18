@@ -15,6 +15,8 @@ import { academyName, formatSessionDate, sessionTimeZoneLabel, ukDate } from './
 import { enrolledStudentIds, type OpsRow } from '../operationsSelectors';
 import { MobileAccount } from './MobileAuthUI';
 import { MobileAcademyPicker } from './MobileAcademyPicker';
+import { MobileRegistrations } from './MobileRegistrations';
+import { MobileRsvps } from './MobileRsvps';
 
 export type MobileStaffApi = Pick<
   SadhanaApiClient,
@@ -29,6 +31,10 @@ export type MobileStaffApi = Pick<
   | 'teacherHomeworkFeedback'
   | 'listWebsiteRegistrations'
   | 'listSrutiWebsiteRegistrations'
+  | 'getWebsiteRegistration'
+  | 'getSrutiWebsiteRegistration'
+  | 'reviewWebsiteRegistration'
+  | 'reviewSrutiWebsiteRegistration'
 >;
 export type StaffRole = 'admin' | 'teacher';
 type Tab = 'home' | 'classes' | 'students' | 'work' | 'calendar' | 'people' | 'manage' | 'account';
@@ -553,12 +559,28 @@ export function MobileStaff({
                     ) : (
                       <>
                         <button onClick={() => setManageView('menu')}>← Back to Manage</button>
-                        <ManagePanel
-                          key={institution + manageView}
-                          api={api}
-                          institution={institution}
-                          view={manageView}
-                        />
+                        {manageView === 'registrations' ? (
+                          <MobileRegistrations
+                            key={institution}
+                            api={api}
+                            institution={institution}
+                          />
+                        ) : manageView === 'rsvp' ? (
+                          <MobileRsvps
+                            key={institution}
+                            api={api}
+                            institution={institution}
+                            students={current.students}
+                            schedule={current.schedule}
+                          />
+                        ) : (
+                          <ManagePanel
+                            key={institution + manageView}
+                            api={api}
+                            institution={institution}
+                            view={manageView}
+                          />
+                        )}
                       </>
                     )}
                   </>
@@ -746,20 +768,6 @@ function HomeworkPanel({
   );
 }
 
-function registrationRows(value: unknown): Row[] {
-  if (Array.isArray(value)) return value as Row[];
-  if (!value || typeof value !== 'object') return [];
-  const obj = value as Record<string, unknown>;
-  for (const key of ['registrations', 'records', 'items', 'results', 'data']) {
-    if (Array.isArray(obj[key])) return obj[key] as Row[];
-    if (obj[key] && typeof obj[key] === 'object') {
-      const rows = registrationRows(obj[key]);
-      if (rows.length) return rows;
-    }
-  }
-  return [];
-}
-
 function ManagePanel({
   api,
   institution,
@@ -767,7 +775,7 @@ function ManagePanel({
 }: {
   api: MobileStaffApi;
   institution: InstitutionId;
-  view: 'venues' | 'registrations' | 'rsvp' | 'fees';
+  view: 'venues' | 'fees';
 }) {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [error, setError] = useState('');
@@ -776,44 +784,22 @@ function ManagePanel({
     let active = true;
     setRows(null);
     setError('');
-    if (view === 'fees') return;
-    const load = async () => {
-      if (view === 'venues') return (await api.list('venues', institution)).records;
-      if (view === 'rsvp') return (await api.listOperations('rsvp', institution)).records as Row[];
-      const result =
-        institution === 'sruti'
-          ? await api.listSrutiWebsiteRegistrations()
-          : await api.listWebsiteRegistrations({ status: 'pending' });
-      const rows = registrationRows(result);
-      if (
-        institution === 'sruti' &&
-        rows.some((r) => r.institutionId !== 'sruti' || typeof r.registrationId !== 'string')
-      )
-        throw new Error('Unexpected Śruti registration response. Please check the web portal.');
-      return rows.filter(
-        (r) => String(r.reviewStatus || r.status || 'pending').toLowerCase() === 'pending',
-      );
-    };
-    void load()
-      .then((result) => {
-        if (active) setRows(result);
-      })
-      .catch((e) => {
-        if (active) setError(errorText(e));
-      });
+    if (view === 'venues')
+      void api
+        .list('venues', institution)
+        .then((result) => {
+          if (active) setRows(result.records);
+        })
+        .catch((e) => {
+          if (active) setError(errorText(e));
+        });
     return () => {
       active = false;
     };
   }, [api, institution, view, revision]);
-  const title = {
-    venues: 'Venues',
-    registrations: 'Pending registrations',
-    rsvp: 'RSVP responses',
-    fees: 'Fees',
-  }[view];
   return (
     <section className="mobile-card">
-      <h2>{title}</h2>
+      <h2>{view === 'venues' ? 'Venues' : 'Fees'}</h2>
       {view === 'fees' ? (
         <p>Fee management is not available in this mobile release.</p>
       ) : error ? (
@@ -825,17 +811,12 @@ function ManagePanel({
       ) : (
         <>
           <p>{rows.length} records returned</p>
-          {rows.slice(0, 5).map((r, index) => (
-            <div className="mobile-list-row" key={r.id || String(r.registrationId || index)}>
-              {view === 'registrations'
-                ? String(r.registrationId || 'Registration')
-                : view === 'rsvp'
-                  ? String(r.intention || r.status || 'Response')
-                  : String(r.name || 'Venue')}
-              {view === 'venues' && typeof r.location === 'string' && <p>{r.location}</p>}
+          {rows.map((r, i) => (
+            <div className="mobile-list-row" key={r.id || i}>
+              {String(r.name || 'Venue')}
+              {typeof r.location === 'string' && <p>{r.location}</p>}
             </div>
           ))}
-          {rows.length > 5 && <p>Showing the first 5. Open the web portal for the full list.</p>}
         </>
       )}
     </section>
