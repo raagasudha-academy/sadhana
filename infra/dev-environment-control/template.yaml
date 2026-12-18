@@ -149,6 +149,10 @@ Resources:
                 [
                   lambda:GetFunction,
                   lambda:GetFunctionConfiguration,
+                  lambda:GetFunctionCodeSigningConfig,
+                  lambda:GetFunctionRecursionConfig,
+                  lambda:GetRuntimeManagementConfig,
+                  lambda:GetFunctionScalingConfig,
                   lambda:UpdateFunctionConfiguration,
                   lambda:ListTags,
                   lambda:TagResource,
@@ -161,13 +165,18 @@ Resources:
             - Effect: Allow
               Action: wafv2:GetWebACL
               Resource: !Sub 'arn:${AWS::Partition}:wafv2:us-east-1:${AWS::AccountId}:regional/webacl/dev-sadhana-sruti-intake-waf/*'
+            # WAF also authorizes CreateWebACL against the managed rule set
+            # referenced by the ACL. Request tags apply to the new ACL only.
             - Effect: Allow
               Action: wafv2:CreateWebACL
-              Resource: '*'
+              Resource: !Sub 'arn:${AWS::Partition}:wafv2:us-east-1:${AWS::AccountId}:regional/webacl/dev-sadhana-sruti-intake-waf/*'
               Condition:
                 StringEquals:
                   aws:RequestTag/Project: Sadhana
                   aws:RequestTag/Environment: dev
+            - Effect: Allow
+              Action: wafv2:CreateWebACL
+              Resource: !Sub 'arn:${AWS::Partition}:wafv2:us-east-1:${AWS::AccountId}:regional/managedruleset/*/*'
             - Effect: Allow
               Action:
                 [
@@ -182,6 +191,9 @@ Resources:
             - Effect: Allow
               Action: [apigateway:GET, apigateway:SetWebACL]
               Resource: !Sub 'arn:${AWS::Partition}:apigateway:us-east-1::/restapis/${IntakeApiId}/stages/dev'
+            - Effect: Allow
+              Action: iam:GetRole
+              Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/dev-sadhana-sruti-public-intake-IntakeRole-*'
             - Effect: Allow
               Action: iam:PassRole
               Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/dev-sadhana-sruti-public-intake-IntakeRole-*'
