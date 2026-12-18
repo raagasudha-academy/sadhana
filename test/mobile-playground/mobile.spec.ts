@@ -71,3 +71,34 @@ test('authentication screens and sign-out confirmation', async ({ page }) => {
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in to Sadhana' })).toBeVisible();
 });
+
+test('keeps content, cards and navigation inside the viewport at responsive widths', async ({
+  page,
+}) => {
+  for (const width of [320, 390, 768, 1024]) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto('/?preview=admin-multi');
+    await expect(page.getByRole('heading', { name: 'Hello, Mohana Kamanooru' })).toBeVisible();
+    await page.getByRole('button', { name: 'People' }).click();
+    const card = page.locator('.mobile-card.mobile-list-row').first();
+    await expect(card).toBeVisible();
+    const measurements = await card.evaluate((element) => {
+      const card = element.getBoundingClientRect();
+      const heading = element.querySelector('h2')!.getBoundingClientRect();
+      const content = element.closest('.mobile-content')!.getBoundingClientRect();
+      return {
+        cardLeft: card.left,
+        cardRight: card.right,
+        textInset: heading.left - card.left,
+        contentLeft: content.left,
+        contentRight: content.right,
+        pageWidth: document.documentElement.scrollWidth,
+        viewportWidth: window.innerWidth,
+      };
+    });
+    expect(measurements.pageWidth).toBeLessThanOrEqual(measurements.viewportWidth);
+    expect(measurements.cardLeft - measurements.contentLeft).toBeGreaterThanOrEqual(16);
+    expect(measurements.contentRight - measurements.cardRight).toBeGreaterThanOrEqual(16);
+    expect(measurements.textInset).toBeGreaterThanOrEqual(16);
+  }
+});
