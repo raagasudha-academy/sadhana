@@ -87,3 +87,13 @@ images or logs are deleted. To pause one component, use `off --only intake` or
 - The WAF is recreated on startup and incurs charges while enabled. The EC2
   instance and public IPv4 can incur charges while running. No automatic timer
   pauses them. Run `off` when finished.
+
+## Portal controls
+
+In the Dev portal, sign in as a super administrator and open **Systems → WhatsApp pairing**. The Dev environment card offers all-resources, WhatsApp worker, and Śruti intake/WAF switches. Confirm a change in the dialog and wait for the status to settle. The card reads AWS state on refresh. A partially running environment can be controlled with the individual switches.
+
+Starting all resources checks the worker's auth mount and service before restoring the WAF and opening intake. Pausing all closes intake before removing the WAF and stopping the worker. The linked auth volume is retained. Other Dev infrastructure may still incur charges. Production has no switch on this page.
+
+The controls use the separate `dev-sadhana-environment-control` stack in account `627821644317`, region `us-east-1`. It provides a Cognito-protected API, a state machine, a worker function and an on-demand operation lock. The portal build reads `VITE_DEV_ENVIRONMENT_API_URL` from the GitHub `github-pages` environment. The API accepts only fixed Dev actions and requires a Sadhana super administrator. The intake stack must retain its `DevWafEnabled` parameter and have no CloudFormation execution role. Review IAM and target checks before changing either condition.
+
+To rebuild the control stack, install AWS SAM CLI and Node 22, run `npm ci --prefix infra/dev-environment-control`, then build with `sam build --template-file infra/dev-environment-control/template.yaml --build-dir /tmp/sadhana-dev-control-build`. Review a change set before executing it. Use the existing Dev Cognito issuer and client ID from the `github-pages` environment, the Dev portal origin, and the verified Dev intake API ID from the intake stack output. The stack output `ControlApiUrl` supplies the portal variable. Changes to this stack are deployed separately from the portal workflow. Keep production deployment and intake parameters unchanged.

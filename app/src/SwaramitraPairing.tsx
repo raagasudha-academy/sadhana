@@ -9,6 +9,7 @@ import {
   Wifi,
 } from 'lucide-react';
 import type { CloudSession } from './CloudAuth';
+import DevEnvironmentControls from './DevEnvironmentControls';
 import './swaramitraPairing.css';
 
 type PairingStatus = {
@@ -38,6 +39,7 @@ const labels: Record<PairingStatus['status'], string> = {
 };
 
 export default function SwaramitraPairing({ cloud }: { cloud: CloudSession }) {
+  const [devWorkerState, setDevWorkerState] = useState('unknown');
   const [pairing, setPairing] = useState<PairingStatus | null>(null);
   const [error, setError] = useState('');
   const [checking, setChecking] = useState(false);
@@ -49,7 +51,7 @@ export default function SwaramitraPairing({ cloud }: { cloud: CloudSession }) {
   );
 
   useEffect(() => {
-    if (!apiUrl) return;
+    if (!apiUrl || (stage === 'dev' && devWorkerState === 'stopped')) return;
     let active = true;
     let pending = false;
     const refresh = async () => {
@@ -82,7 +84,7 @@ export default function SwaramitraPairing({ cloud }: { cloud: CloudSession }) {
       active = false;
       window.clearInterval(timer);
     };
-  }, [cloud]);
+  }, [cloud, devWorkerState]);
 
   useEffect(() => {
     if (!apiUrl || !workerRestart?.commandId || !restarting) return;
@@ -150,8 +152,10 @@ export default function SwaramitraPairing({ cloud }: { cloud: CloudSession }) {
       );
     }
   };
-  const ready = pairing?.status === 'ready';
-  const showQr = pairing?.status === 'waiting-for-scan' && Boolean(pairing.qrDataUrl);
+  const workerStopped = stage === 'dev' && devWorkerState === 'stopped';
+  const ready = !workerStopped && pairing?.status === 'ready';
+  const showQr =
+    !workerStopped && pairing?.status === 'waiting-for-scan' && Boolean(pairing.qrDataUrl);
 
   return (
     <main className="swaramitra-pairing">
@@ -166,10 +170,13 @@ export default function SwaramitraPairing({ cloud }: { cloud: CloudSession }) {
         </div>
         <span className={`swaramitra-pairing__badge${ready ? ' is-ready' : ''}`} role="status">
           {ready ? <CheckCircle2 size={18} /> : <Wifi size={18} />}
-          {labels[pairing?.status || 'starting']}
+          {workerStopped ? 'Worker is offline' : labels[pairing?.status || 'starting']}
         </span>
       </header>
 
+      {stage === 'dev' && (
+        <DevEnvironmentControls cloud={cloud} onWorkerState={setDevWorkerState} />
+      )}
       <section className="swaramitra-pairing__worker-control" aria-label="WhatsApp worker controls">
         <div>
           <strong>WhatsApp worker</strong>
@@ -195,7 +202,7 @@ export default function SwaramitraPairing({ cloud }: { cloud: CloudSession }) {
           className="swaramitra-pairing__restart-button"
           type="button"
           onClick={() => void restartWorker()}
-          disabled={!apiUrl || restarting}
+          disabled={!apiUrl || restarting || workerStopped}
         >
           {restarting ? <LoaderCircle className="is-spinning" size={17} /> : <RotateCw size={17} />}
           {restarting ? 'Restarting…' : 'Restart worker'}
@@ -211,6 +218,12 @@ export default function SwaramitraPairing({ cloud }: { cloud: CloudSession }) {
               portal.
             </p>
           </div>
+        </section>
+      ) : workerStopped ? (
+        <section className="swaramitra-pairing__waiting" role="status">
+          <Wifi size={26} />
+          <h2>Worker is offline</h2>
+          <p>Start the Dev WhatsApp worker to check its pairing status.</p>
         </section>
       ) : error ? (
         <section className="swaramitra-pairing__notice" role="alert">
@@ -253,7 +266,7 @@ export default function SwaramitraPairing({ cloud }: { cloud: CloudSession }) {
       ) : (
         <section className="swaramitra-pairing__waiting" role="status">
           {checking ? <LoaderCircle className="is-spinning" size={30} /> : <RefreshCw size={26} />}
-          <h2>{labels[pairing?.status || 'starting']}</h2>
+          <h2>{workerStopped ? 'Worker is offline' : labels[pairing?.status || 'starting']}</h2>
           <p>
             {pairing?.status === 'verifying'
               ? 'The worker is confirming the linked account.'

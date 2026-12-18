@@ -7,6 +7,7 @@ interface ImportMetaEnv {
   readonly VITE_SADHANA_EMAIL_LOGIN_PROXY?: string;
   readonly VITE_SWARAMITRA_HEALTH_URL?: string;
   readonly VITE_SWARAMITRA_PAIRING_API_URL?: string;
+  readonly VITE_DEV_ENVIRONMENT_API_URL?: string;
   readonly VITE_SWARAMITRA_PAIRING_STAGE?: 'dev' | 'prod';
 }
 interface ImportMeta {
