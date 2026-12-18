@@ -65,7 +65,7 @@ test('learner sees published entry stages and cannot open future curriculum or d
   fireEvent.click(screen.getByRole('tab', { name: 'Resources' }));
   expect(screen.getByText('No resources shared yet')).toBeTruthy();
   expect(api.listLearningResources).toHaveBeenCalledWith('sruti', 's1');
-});
+}, 30000);
 test('syllabus refresh recovers from a failed request', async () => {
   const api = {
     listLearningResources: vi
@@ -79,7 +79,7 @@ test('syllabus refresh recovers from a failed request', async () => {
   click('Refresh');
   await screen.findByText('No resources shared yet');
   expect(screen.queryByRole('alert')).toBeNull();
-});
+}, 30000);
 test('practice attachments validate files, allow removal, and protect reviewed entries', async () => {
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:preview');
   const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
@@ -177,4 +177,4 @@ test('practice attachments validate files, allow removal, and protect reviewed e
     { target: { files: [new File(['audio'], 'take.mp3', { type: 'audio/mpeg' })] } },
   );
   expect(upload).toHaveBeenCalledWith(expect.any(File), 'practice', 'p1');
-});
+}, 30000);

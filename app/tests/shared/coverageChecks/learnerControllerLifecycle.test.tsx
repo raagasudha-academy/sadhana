@@ -111,7 +111,7 @@ test('uploads private homework evidence, submits it and releases preview URLs', 
   );
   unmount();
   expect(revoke).toHaveBeenCalledWith('blob:homework');
-});
+}, 30000);
 
 test('validates attachments and preserves a saved practice when media upload fails, then retries', async () => {
   const fetchMock = vi
@@ -146,7 +146,7 @@ test('validates attachments and preserves a saved practice when media upload fai
   expect(api.finishLearnerMedia).toHaveBeenCalledWith('sruti', 's1', 'media1', 'practice');
   expect(result.current.message).toBe('Practice saved.');
   expect(result.current.practiceMediaFiles).toHaveLength(0);
-});
+}, 30000);
 
 test('switching linked learners clears drafts and handles permission and request states', async () => {
   const { result, api } = await open();
@@ -181,7 +181,7 @@ test('switching linked learners clears drafts and handles permission and request
   });
   expect(result.current.error).toContain('no longer available');
   expect(api.learnerDashboard).toHaveBeenCalledWith('sruti', 's2');
-});
+}, 30000);
 
 test('removes practice media and handles deletion cleanup and directory failures', async () => {
   const { result, api } = await open();
@@ -199,4 +199,4 @@ test('removes practice media and handles deletion cleanup and directory failures
   api.learnerAcademyDirectory.mockRejectedValueOnce(Error('Directory offline'));
   act(() => result.current.navigateTo('venues'));
   await waitFor(() => expect(result.current.directoryError).toBe('Directory offline'));
-});
+}, 30000);

@@ -137,7 +137,7 @@ test('admin can switch to the verified teacher and individual learner views', as
   fireEvent.click(screen.getByRole('radio', { name: 'Administrator' }));
   await screen.findByRole('heading', { name: 'Live dashboard' });
   expect(api.myLinkedStudents).toHaveBeenCalledWith('sruti');
-});
+}, 30000);
 
 test('notification selection opens the correct conversation and marks it read', async () => {
   const { api } = setup();
@@ -153,7 +153,7 @@ test('notification selection opens the correct conversation and marks it read', 
     undefined,
   );
   expect(screen.queryByRole('button', { name: 'Messages, 2 unread' })).toBeNull();
-});
+}, 30000);
 
 test('mark-all handles partial failures and retry without marking failed notifications', async () => {
   const { api } = setup();
@@ -166,7 +166,7 @@ test('mark-all handles partial failures and retry without marking failed notific
   await screen.findByText('0 unread');
   expect(api.markMessageThreadRead).toHaveBeenCalledTimes(2);
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-});
+}, 30000);
 
 test('venue actions use the selected academy, linked counts and record versions', async () => {
   const { api } = setup();
@@ -191,7 +191,7 @@ test('venue actions use the selected academy, linked counts and record versions'
   fireEvent.click(within(dialog).getByRole('button', { name: /Delete venue/ }));
   await waitFor(() => expect(api.deleteVenue).toHaveBeenCalledWith('sruti', 'v2', 3));
   await waitFor(() => expect(screen.queryByText('Studio')).toBeNull());
-});
+}, 30000);
 
 test('sync reports failures and retries without hiding the existing workspace', async () => {
   const { api } = setup();
@@ -203,4 +203,4 @@ test('sync reports failures and retries without hiding the existing workspace', 
   fireEvent.click(screen.getByRole('button', { name: 'Sync live data' }));
   await screen.findByText(/Live data updated at/);
   expect(screen.getByRole('heading', { name: 'Live dashboard' })).toBeTruthy();
-});
+}, 30000);

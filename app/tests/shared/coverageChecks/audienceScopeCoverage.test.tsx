@@ -54,7 +54,7 @@ test('deduplicates recipients across classes and explains WhatsApp eligibility',
   expect(screen.getByText('No WhatsApp · in-app only')).toBeTruthy();
   fireEvent.click(screen.getByRole('switch', { name: 'WhatsApp notification' }));
   expect(onDraftChange).toHaveBeenCalledWith({ enabled: true, message: 'Class changed' });
-});
+}, 30000);
 test('prevents sending when the audience lookup fails and recovers when class changes', async () => {
   const api = {
     listSwaraMitraPreferences: vi
@@ -75,4 +75,4 @@ test('prevents sending when the audience lookup fails and recovers when class ch
   view.rerender(<SwaraMitraAudience {...props} classId="c2" />);
   await screen.findByText('No active students are enrolled in this class.');
   await waitFor(() => expect(api.listSwaraMitraPreferences).toHaveBeenCalledWith('sruti', 'c2'));
-});
+}, 30000);

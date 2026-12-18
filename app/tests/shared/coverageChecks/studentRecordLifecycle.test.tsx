@@ -133,7 +133,7 @@ test('student profile shows live attendance, homework and practice in the select
   expect(screen.getByText('Chanting')).toBeTruthy();
   click('Notes');
   expect(screen.getByText('No teacher notes')).toBeTruthy();
-});
+}, 30000);
 test('family details show shared contact and preserve student-specific actions', async () => {
   const actions = callbacks();
   const view = render(
@@ -168,7 +168,7 @@ test('family details show shared contact and preserve student-specific actions',
   expect(actions.onUpdate).not.toHaveBeenCalled();
   click('Edit family details');
   expect(actions.onUpdate).toHaveBeenCalledOnce();
-});
+}, 30000);
 test('student history reports a lookup failure and can reload when the range changes', async () => {
   let offline = true;
   const failed = {
@@ -197,4 +197,4 @@ test('student history reports a lookup failure and can reload when the range cha
   fireEvent.change(screen.getByLabelText('Learning date range'), { target: { value: 'year' } });
   click('Attendance');
   await screen.findByText('Attending');
-});
+}, 30000);

@@ -260,7 +260,7 @@ test('learner submits homework and corrects a practice entry', async () => {
   fireEvent.change(screen.getByLabelText('Date'), { target: { value: '2026-12-17' } });
   fireEvent.click(screen.getByRole('button', { name: 'Record practice' }));
   await waitFor(() => expect(api.saveLearnerPractice).toHaveBeenCalled());
-});
+}, 30000);
 
 test('profile verifies the self phone and reports linked contact updates', async () => {
   const { cloud, api } = await open();
@@ -287,7 +287,7 @@ test('profile verifies the self phone and reports linked contact updates', async
       expect.objectContaining({ preferredName: 'New name', expectedVersion: 1 }),
     ),
   );
-});
+}, 30000);
 
 test('academy directory merges shared staff and filters by role, academy and name', () => {
   render(

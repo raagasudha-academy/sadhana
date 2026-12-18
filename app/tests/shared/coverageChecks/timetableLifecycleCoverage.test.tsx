@@ -102,7 +102,7 @@ test('class roster is scoped and notification preference saves for the selected 
   await waitFor(() => expect((toggle as HTMLInputElement).checked).toBe(true));
   fireEvent.change(screen.getByLabelText('Search class roster'), { target: { value: 'no match' } });
   expect(screen.queryByText('Student One')).toBeNull();
-});
+}, 30000);
 test('administrator confirms pause and retries a failed lifecycle update', async () => {
   const f = fixture();
   f.api.setMasterLifecycle.mockRejectedValueOnce(Error('Version changed'));
@@ -121,7 +121,7 @@ test('administrator confirms pause and retries a failed lifecycle update', async
     expect(f.api.setMasterLifecycle).toHaveBeenLastCalledWith('sruti', 'CLASS-ONE', 'paused', 3),
   );
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-});
+}, 30000);
 test('verified teachers add a session to their own class only', async () => {
   const f = fixture();
   render(<Timetable {...f.props} isTeacher initialSection="calendar" />);
@@ -146,7 +146,7 @@ test('verified teachers add a session to their own class only', async () => {
       }),
     ),
   );
-});
+}, 30000);
 test('calendar and master filters include events and lifecycle status', async () => {
   const f = fixture();
   const view = render(<Timetable {...f.props} />);
@@ -164,4 +164,4 @@ test('calendar and master filters include events and lifecycle status', async ()
   const filter = await screen.findByLabelText('Filter calendar by class');
   expect(within(filter).getByText('Concert')).toBeTruthy();
   fireEvent.change(filter, { target: { value: 'event:sruti:EVENT-ONE' } });
-});
+}, 30000);

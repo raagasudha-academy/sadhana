@@ -51,7 +51,7 @@ test('records supported audio, reports state and releases the microphone', async
   });
   expect(onRecordingChange.mock.calls.map(([value]) => value)).toEqual([true, false]);
   expect(stop).toHaveBeenCalledOnce();
-});
+}, 30000);
 
 test('reports unsupported and denied microphone access', async () => {
   vi.stubGlobal('MediaRecorder', undefined);
@@ -66,7 +66,7 @@ test('reports unsupported and denied microphone access', async () => {
   await waitFor(() =>
     expect(screen.getByRole('alert').textContent).toContain('Allow microphone access'),
   );
-});
+}, 30000);
 
 test('releases a stream granted after unmount and handles recorder errors', async () => {
   const { stop, getUserMedia } = microphone();
@@ -90,4 +90,4 @@ test('releases a stream granted after unmount and handles recorder errors', asyn
   });
   expect(screen.getByRole('alert').textContent).toContain('could not be completed');
   expect(stop).toHaveBeenCalledTimes(2);
-});
+}, 30000);

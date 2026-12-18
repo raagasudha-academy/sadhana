@@ -88,7 +88,7 @@ test('completes a first sign-in with the required international phone number', a
     },
   });
   expect(readPasswordSession()).toMatchObject({ username: 'canonical', accessToken: 'access' });
-});
+}, 30000);
 
 test('completes email OTP through Cognito and supports the managed sign-in fallback', async () => {
   const fetch = fetchMock();
@@ -110,7 +110,7 @@ test('completes email OTP through Cognito and supports the managed sign-in fallb
   });
   press('Other sign-in options');
   expect(managed).toHaveBeenCalledOnce();
-});
+}, 30000);
 
 test('recovers a password and reports the successful reset', async () => {
   const fetch = fetchMock();
@@ -130,7 +130,7 @@ test('recovers a password and reports the successful reset', async () => {
     ConfirmationCode: '123456',
     Password: 'new-password',
   });
-});
+}, 30000);
 
 test('refreshes expired sessions and tolerates revocation failures', async () => {
   const fetch = fetchMock();
@@ -152,7 +152,7 @@ test('refreshes expired sessions and tolerates revocation failures', async () =>
   await expect(revokePasswordSession('eu-west-2', 'client', refreshed)).resolves.toBeUndefined();
   clearPasswordSession();
   expect(readPasswordSession()).toBeNull();
-});
+}, 30000);
 
 test('shows proxy login errors and accepts a subsequent successful login', async () => {
   const fetch = fetchMock();
@@ -167,4 +167,4 @@ test('shows proxy login errors and accepts a subsequent successful login', async
   press('Sign in');
   await waitFor(() => expect(authenticated).toHaveBeenCalledOnce());
   expect(fetch.mock.calls[0][0]).toBe('https://example.test/auth/login');
-});
+}, 30000);

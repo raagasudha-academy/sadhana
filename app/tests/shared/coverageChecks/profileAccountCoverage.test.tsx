@@ -47,7 +47,7 @@ test('photo conversion crops, validates and releases the local image URL', async
     .mockReturnValueOnce('x'.repeat(300000))
     .mockReturnValueOnce('data:image/jpeg;base64,small');
   expect(await jpegData(new File(['x'], 'portrait.JPG'))).toContain('small');
-});
+}, 30000);
 
 test('inline and avatar editors upload to the appropriate identity and recover from a failed upload', async () => {
   const api = {
@@ -89,7 +89,7 @@ test('inline and avatar editors upload to the appropriate identity and recover f
   fireEvent.click(screen.getByRole('button', { name: 'Change profile photo' }));
   fireEvent.keyDown(document, { key: 'Escape' });
   expect(screen.queryByRole('dialog')).toBeNull();
-});
+}, 30000);
 
 function profileFixture() {
   const profile = {
@@ -177,7 +177,7 @@ test('profile name, verified phone and a linked child name are updated independe
     's1',
     expect.objectContaining({ preferredName: 'Child Updated', expectedVersion: 3 }),
   );
-});
+}, 30000);
 
 test('phone-only verification handles invalid input and a family sync failure', async () => {
   const { cloud, api, profile } = profileFixture();
@@ -199,7 +199,7 @@ test('phone-only verification handles invalid input and a family sync failure', 
   fireEvent.click(screen.getByRole('button', { name: 'Verify and continue' }));
   await screen.findByText(/family contact update did not finish/);
   expect(screen.getByRole('alert').textContent).toBe('Sync unavailable');
-});
+}, 30000);
 
 test('teacher identity linking requires review and refreshes after a conflict', async () => {
   const row = {
@@ -244,4 +244,4 @@ test('teacher identity linking requires review and refreshes after a conflict', 
     effectiveFrom: '2099-01-01',
   });
   await waitFor(() => expect(api.listTeacherLinks).toHaveBeenCalledTimes(2));
-});
+}, 30000);

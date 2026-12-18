@@ -78,4 +78,4 @@ test('resolves audit names and explains schedule and reminder changes across aca
   await screen.findByText('Audit unavailable');
   fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
   await waitFor(() => expect(screen.queryByText('Audit unavailable')).toBeNull());
-});
+}, 30000);

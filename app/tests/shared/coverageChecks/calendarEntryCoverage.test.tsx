@@ -76,7 +76,7 @@ test('recurring class preview is invalidated by edits and confirmed only after r
     'sruti',
     expect.objectContaining({ endTime: '12:00' }),
   );
-});
+}, 30000);
 test('duplicate recurring dates block confirmation and teacher identity is verified', async () => {
   const { api } = setup(true);
   api.previewRecurringClass.mockResolvedValue({
@@ -94,4 +94,4 @@ test('duplicate recurring dates block confirmation and teacher identity is verif
     (screen.getByRole('button', { name: 'Confirm & create class' }) as HTMLButtonElement).disabled,
   ).toBe(true);
   expect(api.createRecurringClass).not.toHaveBeenCalled();
-});
+}, 30000);

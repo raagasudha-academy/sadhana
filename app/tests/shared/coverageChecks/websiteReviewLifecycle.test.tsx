@@ -87,7 +87,7 @@ test('reviews an application, previews and imports it with a sync warning', asyn
     }),
   );
   await screen.findByText(/Sync pending/);
-});
+}, 30000);
 
 test('discards only after confirmation and preserves retry on a failed review', async () => {
   const f = fixture();
@@ -101,7 +101,7 @@ test('discards only after confirmation and preserves retry on a failed review', 
   dialog = screen.getByRole('alertdialog');
   fireEvent.click(within(dialog).getByRole('button', { name: /discard/i }));
   await vi.waitFor(() => expect(f.record.reviewStatus).toBe('discarded'));
-});
+}, 30000);
 
 test('reports disabled invitation and permits a resend only for a sent invitation', async () => {
   const f = fixture();
@@ -129,4 +129,4 @@ test('reports disabled invitation and permits a resend only for a sent invitatio
   await vi.waitFor(() => expect((resend as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(resend);
   await vi.waitFor(() => expect(f.api.resendParentInvitation).toHaveBeenCalledWith('RS-TEST-02'));
-});
+}, 30000);

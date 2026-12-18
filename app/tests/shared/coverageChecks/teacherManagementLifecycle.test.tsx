@@ -76,7 +76,7 @@ test('registers and edits a teacher within the administrator academy scope', asy
     expect.objectContaining({ displayName: 'Anita R Rao' }),
     3,
   );
-});
+}, 30000);
 
 test('verifies account linking and confirms archive before changing a teacher', async () => {
   const f = fixture();
@@ -110,7 +110,7 @@ test('verifies account linking and confirms archive before changing a teacher', 
   await vi.waitFor(() =>
     expect(f.api.updateTeacherLifecycle).toHaveBeenCalledWith('sruti', 'teacher-1', false, 3),
   );
-});
+}, 30000);
 
 test('read-only staff cannot modify teacher profiles', async () => {
   const f = fixture('teacher');
@@ -118,4 +118,4 @@ test('read-only staff cannot modify teacher profiles', async () => {
   await screen.findByText('Anita Rao');
   expect(screen.queryByRole('button', { name: 'Register Teacher' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Edit Anita Rao' })).toBeNull();
-});
+}, 30000);

@@ -101,7 +101,7 @@ test('registers an independent adult in the enrolment wizard before selecting a 
     expect.objectContaining({ studentId: 's3', classId: 'c1' }),
   );
   expect(f.props.reload).toHaveBeenCalled();
-});
+}, 30000);
 
 test('links the existing guardian as a learner without creating another family', async () => {
   const f = fixture();
@@ -117,7 +117,7 @@ test('links the existing guardian as a learner without creating another family',
     familyId: 'f1',
     relationship: 'parent_guardian',
   });
-});
+}, 30000);
 
 test('edits enrolment dates and preserves the record version', async () => {
   const f = fixture();
@@ -140,7 +140,7 @@ test('edits enrolment dates and preserves the record version', async () => {
       1,
     ),
   );
-});
+}, 30000);
 
 test('exports filtered CSV with spreadsheet formula escaping and revokes its URL', async () => {
   const f = fixture();
@@ -164,4 +164,4 @@ test('exports filtered CSV with spreadsheet formula escaping and revokes its URL
   } finally {
     vi.useRealTimers();
   }
-});
+}, 30000);

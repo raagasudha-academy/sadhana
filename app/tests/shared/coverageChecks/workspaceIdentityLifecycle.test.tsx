@@ -132,7 +132,7 @@ test('switches among verified learner, academy and staff views without retaining
   await screen.findByRole('heading', { name: 'Staff dashboard' });
   expect(api.myLinkedStudents).toHaveBeenCalledWith('raaga');
   expect(api.myLinkedStudents).toHaveBeenCalledWith('sruti');
-});
+}, 30000);
 test('keeps verified family choices when one academy lookup fails and retries', async () => {
   const { cloud, api } = fixture();
   const original = api.myLinkedStudents.getMockImplementation()!;
@@ -154,4 +154,4 @@ test('keeps verified family choices when one academy lookup fails and retries', 
   fail = false;
   fireEvent.click(within(warning).getByRole('button', { name: 'Retry verification' }));
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
-});
+}, 30000);

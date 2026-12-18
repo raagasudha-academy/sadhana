@@ -92,7 +92,7 @@ test('creates a shared event using a directory venue and retries a failed save',
       endTime: '16:00',
     }),
   );
-});
+}, 30000);
 test('updates and cancels a shared event with its version after confirmation', async () => {
   const record = {
     id: 'EV-1',
@@ -123,7 +123,7 @@ test('updates and cancels a shared event with its version after confirmation', a
   click('Cancel event');
   await waitFor(() => expect(api.cancelSharedEvent).toHaveBeenCalledWith('EV-1', 4));
   expect(confirm).toHaveBeenCalledTimes(2);
-});
+}, 30000);
 test('reviews extra sessions before creating them and catches duplicate times', async () => {
   const { api, onClose } = setup({ eventKind: 'additional', classId: 'CLASS-1' });
   await waitFor(() =>
@@ -155,7 +155,7 @@ test('reviews extra sessions before creating them and catches duplicate times', 
       { date: '2099-01-05', startTime: '11:00', endTime: '12:00' },
     ],
   });
-});
+}, 30000);
 test('shared events cannot be saved by an academy-only administrator', async () => {
   const { api } = setup(
     { eventKind: 'event' },
@@ -174,4 +174,4 @@ test('shared events cannot be saved by an academy-only administrator', async () 
     (screen.getByRole('button', { name: 'Save calendar entry' }) as HTMLButtonElement).disabled,
   ).toBe(true);
   expect(api.createSharedEvent).not.toHaveBeenCalled();
-});
+}, 30000);

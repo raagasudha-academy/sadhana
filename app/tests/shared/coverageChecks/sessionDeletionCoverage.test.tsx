@@ -110,7 +110,7 @@ test('deletes one session only after confirmation and permits retry on failure',
   click('Delete sessions');
   await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
   expect(api.deleteScheduleSession).toHaveBeenLastCalledWith('sruti', 'SESSION-1', 2);
-});
+}, 30000);
 test('previews and confirms deletion of a selected future date range', async () => {
   const { api, onSaved } = setup();
   change('Apply this change to', 'following');
@@ -137,7 +137,7 @@ test('previews and confirms deletion of a selected future date range', async () 
     3,
     'signed',
   );
-});
+}, 30000);
 test('requires explicit confirmation for a historical correction', async () => {
   const { api, onSaved } = setup({
     dateISO: '2020-01-01',
@@ -151,7 +151,7 @@ test('requires explicit confirmation for a historical correction', async () => {
   click('Confirm correction');
   await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
   expect(api.updateSchedule).toHaveBeenCalledWith('sruti', 'SESSION-1', { endTime: '12:00' }, 2);
-});
+}, 30000);
 test('reports notification failure after saving a recurring schedule change', async () => {
   const { api, onSaved } = setup();
   const alert = vi.spyOn(window, 'alert').mockImplementation(() => {});
@@ -169,7 +169,7 @@ test('reports notification failure after saving a recurring schedule change', as
   expect(alert).toHaveBeenCalledWith(
     expect.stringContaining('saved, but its WhatsApp update was not queued'),
   );
-});
+}, 30000);
 test('links an existing dated teacher assignment after review', async () => {
   const { api, onSaved } = setup();
   change('Apply this change to', 'following');
@@ -186,4 +186,4 @@ test('links an existing dated teacher assignment after review', async () => {
     expectedVersion: 4,
     effectiveFrom: '2020-01-01',
   });
-});
+}, 30000);

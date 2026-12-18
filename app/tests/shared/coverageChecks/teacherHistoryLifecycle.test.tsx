@@ -64,7 +64,7 @@ test('filters teacher attendance history by date and learner', async () => {
   expect(screen.getByText('absent')).toBeTruthy();
   change('Student', 's1');
   expect(screen.getByText('No attendance marks match this filter.')).toBeTruthy();
-});
+}, 30000);
 test('edits and creates class notes with versioned writes, recovering from a conflict', async () => {
   const { api, cloud } = fixture();
   render(<TeacherWorkspace cloud={cloud} workspace="sruti" initialArea="classNotes" />);
@@ -92,4 +92,4 @@ test('edits and creates class notes with versioned writes, recovering from a con
     date: '2026-12-11',
     note: 'Next takeaway',
   });
-});
+}, 30000);

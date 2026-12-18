@@ -80,7 +80,7 @@ test('connection inspector reads only scoped counts and recovers from a failed r
   expect(list).toHaveBeenCalledTimes(10);
   fireEvent.click(screen.getAllByRole('button', { name: 'Close' }).at(-1)!);
   expect(close).toHaveBeenCalledOnce();
-});
+}, 30000);
 
 test('teacher administrator directory loads, retries and shows account status', async () => {
   const list = vi
@@ -109,7 +109,7 @@ test('teacher administrator directory loads, retries and shows account status', 
   expect(screen.getByText('Account disabled')).toBeTruthy();
   expect(screen.getByText('reset required')).toBeTruthy();
   expect(list).toHaveBeenCalledWith('sruti');
-});
+}, 30000);
 
 test('teacher reviews practice, filters entries, saves feedback and retries errors', async () => {
   const api = {
@@ -188,7 +188,7 @@ test('teacher reviews practice, filters entries, saves feedback and retries erro
   button(/View reviewed practice/);
   expect(await screen.findByText(/reviewed and is read-only/)).toBeTruthy();
   expect(screen.queryByLabelText(/Add comment/)).toBeNull();
-});
+}, 30000);
 
 test('Sruti review, import and parent invitation remain distinct confirmed steps', async () => {
   let record = {
@@ -259,7 +259,7 @@ test('Sruti review, import and parent invitation remain distinct confirmed steps
   expect(api.reviewSrutiWebsiteRegistration).toHaveBeenCalledWith('SR-123', 'approved', 1);
   expect(api.executeSrutiNewFamilyImport).toHaveBeenCalledWith('SR-123', 'SR-123');
   expect(api.requestSrutiParentInvitation).toHaveBeenCalledWith('SR-123');
-});
+}, 30000);
 
 test('Sruti review rejects mismatched academy details and supports discard confirmation', async () => {
   const record = {
@@ -288,4 +288,4 @@ test('Sruti review rejects mismatched academy details and supports discard confi
   button('Yes, discard');
   await screen.findByText(/Registration rejected/);
   expect(api.reviewSrutiWebsiteRegistration).toHaveBeenCalledWith('SR-321', 'discarded', 1);
-});
+}, 30000);

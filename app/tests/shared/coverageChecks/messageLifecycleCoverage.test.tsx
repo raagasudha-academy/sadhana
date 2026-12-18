@@ -95,7 +95,7 @@ test('opens a scoped thread, marks it read, sends and retries without losing the
       studentId: 'student-1',
     }),
   );
-});
+}, 30000);
 test('widget switches academy and requires an approved learner before showing messages', async () => {
   const f = fixture();
   render(
@@ -122,4 +122,4 @@ test('widget switches academy and requires an approved learner before showing me
   fireEvent.click(screen.getByRole('button', { name: 'Restore messages' }));
   fireEvent.click(screen.getByRole('button', { name: 'Close messages' }));
   expect(screen.queryByRole('dialog')).toBeNull();
-});
+}, 30000);

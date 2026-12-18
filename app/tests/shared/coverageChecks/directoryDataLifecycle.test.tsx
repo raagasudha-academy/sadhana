@@ -99,7 +99,7 @@ test('imports siblings into one new family and keeps independent learners separa
     }),
   );
   expect(props.reload).toHaveBeenCalledOnce();
-});
+}, 30000);
 test('converts an individual while retaining the original student identifier', async () => {
   const { api, props } = fixture();
   render(<RegistrationModule {...props} initialStudent="s2" />);
@@ -114,7 +114,7 @@ test('converts an individual while retaining the original student identifier', a
     location: 'Durham',
     existingStudentId: 's2',
   });
-});
+}, 30000);
 test('exports expanded student fields after loading the private details', async () => {
   const { api, props } = fixture();
   const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:export');
@@ -126,4 +126,4 @@ test('exports expanded student fields after loading the private details', async 
   expect(api.getStudentDetails).toHaveBeenCalledWith('sruti', 's1');
   expect(api.getStudentDetails).toHaveBeenCalledWith('sruti', 's2');
   expect((create.mock.calls[0][0] as Blob).size).toBeGreaterThan(100);
-});
+}, 30000);

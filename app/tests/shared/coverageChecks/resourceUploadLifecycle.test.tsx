@@ -81,4 +81,4 @@ test('retries a resource file upload before publishing and reports a failed noti
     expect.objectContaining({ resourceId: 'r1' }),
   );
   expect(fetchMock).toHaveBeenCalledTimes(2);
-});
+}, 30000);

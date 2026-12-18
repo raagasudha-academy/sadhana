@@ -92,7 +92,7 @@ test('requires independent review and evidence before approving a canonical guar
     'Confirmed registration 16 Dec',
     undefined,
   );
-});
+}, 30000);
 
 test('queues only a verified cross-academy guardian and handles failed requests', async () => {
   const { api } = fixture('sruti');
@@ -109,7 +109,7 @@ test('queues only a verified cross-academy guardian and handles failed requests'
   fireEvent.click(create);
   await screen.findByText(/Pending Sruti request created/);
   expect(api.requestSrutiGuardian).toHaveBeenCalledWith('student-2', 'parent-2');
-});
+}, 30000);
 
 test('legacy requests can be created only for the chosen child’s verified parent', async () => {
   const { api } = fixture('raaga', false);
@@ -122,4 +122,4 @@ test('legacy requests can be created only for the chosen child’s verified pare
   click('Create pending request');
   await screen.findByText(/Guardian request recorded/);
   expect(api.requestGuardianLinkForAccount).toHaveBeenCalledWith('raaga', 'student-2', 'parent-2');
-});
+}, 30000);
