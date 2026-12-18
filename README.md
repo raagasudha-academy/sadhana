@@ -61,6 +61,9 @@ The Python helper tests also need `boto3` installed. `npm run test:all` invokes 
 
 ## Deploy
 
+For occasional Dev testing, see [Start and pause Dev testing](docs/operations/DEV_ENVIRONMENT_START_STOP.md)
+for the guarded start, status and stop commands.
+
 | Command                                                      | Deployment                                                                                                                                                                                                                 |
 | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `npm run deploy:backend`                                     | Guarded code-only update of the dev Lambda after account/target checks, backend tests/build, rollback bundle, and typed confirmation. It does not change infrastructure, IAM, environment variables or database resources. |

@@ -113,6 +113,21 @@ jobs:
           path: ${{ runner.temp }}/sadhana-lambda/lambda.zip
           retention-days: 1
 
+  dev-control-tests:
+    name: Verify Dev environment controls
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: infra/dev-environment-control/package-lock.json
+      - run: npm ci --prefix infra/dev-environment-control
+      - run: npm --prefix infra/dev-environment-control run typecheck
+      - run: npm --prefix infra/dev-environment-control test
+
   python-helpers:
     name: Verify Python helpers
     runs-on: ubuntu-latest
@@ -133,7 +148,7 @@ jobs:
           retention-days: 7
 
   deploy-dev:
-    needs: [frontend, backend, python-helpers]
+    needs: [frontend, backend, python-helpers, dev-control-tests]
     if: >-
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       github.ref != 'refs/heads/feature/app-coverage-audit'
@@ -174,6 +189,7 @@ jobs:
           VITE_SADHANA_API_URL: ${{ vars.VITE_SADHANA_API_URL }}
           VITE_SWARAMITRA_PAIRING_API_URL: ${{ vars.VITE_SWARAMITRA_PAIRING_API_URL }}
           VITE_SWARAMITRA_PAIRING_STAGE: dev
+          VITE_DEV_ENVIRONMENT_API_URL: ${{ vars.VITE_DEV_ENVIRONMENT_API_URL }}
         run: |
           export VITE_BASE_PATH='/'
           npm run build
@@ -190,7 +206,7 @@ jobs:
           artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
 
   deploy-dev-api:
-    needs: [frontend, backend, python-helpers]
+    needs: [frontend, backend, python-helpers, dev-control-tests]
     if: >-
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       github.ref != 'refs/heads/feature/app-coverage-audit'

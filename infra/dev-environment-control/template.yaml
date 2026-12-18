@@ -1,0 +1,270 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Dev-only Sadhana testing resource controls. No production targets.
+Parameters:
+  JwtIssuer:
+    Type: String
+    AllowedPattern: 'https://cognito-idp\.us-east-1\.amazonaws\.com/us-east-1_[A-Za-z0-9]+'
+  JwtAudience:
+    Type: String
+    MinLength: 1
+  AllowedOrigins:
+    Type: CommaDelimitedList
+  IntakeApiId:
+    Type: String
+    AllowedPattern: '[a-z0-9]+'
+Globals:
+  Function:
+    Runtime: nodejs22.x
+    Timeout: 25
+    MemorySize: 256
+    Environment:
+      Variables:
+        SADHANA_DEV_CONTROL_STAGE: dev
+        DEV_INTAKE_API_ID: !Ref IntakeApiId
+        DEV_ENVIRONMENT_TABLE: !Ref OperationsTable
+Resources:
+  OperationsTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: dev-sadhana-environment-operations
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+      SSESpecification:
+        SSEEnabled: true
+  ControlApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: '$default'
+      CorsConfiguration:
+        AllowOrigins: !Ref AllowedOrigins
+        AllowHeaders: [authorization, content-type]
+        AllowMethods: [GET, POST, OPTIONS]
+        MaxAge: 300
+      Auth:
+        DefaultAuthorizer: SadhanaJwt
+        Authorizers:
+          SadhanaJwt:
+            IdentitySource: '$request.header.Authorization'
+            JwtConfiguration:
+              issuer: !Ref JwtIssuer
+              audience: [!Ref JwtAudience]
+  ControlApiFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/api.ts]
+        Format: cjs
+        Target: node22
+    Properties:
+      CodeUri: ./
+      Handler: api.handler
+      Environment:
+        Variables:
+          DEV_ENVIRONMENT_WORKER: !Ref ControlWorker
+          DEV_ENVIRONMENT_STATE_MACHINE: !Ref ControlWorkflow
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem]
+              Resource: !GetAtt OperationsTable.Arn
+            - Effect: Allow
+              Action: lambda:InvokeFunction
+              Resource: !GetAtt ControlWorker.Arn
+            - Effect: Allow
+              Action: states:StartExecution
+              Resource: !Ref ControlWorkflow
+      Events:
+        Status:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ControlApi
+            Path: /api/ops/dev-environment
+            Method: GET
+        Change:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref ControlApi
+            Path: /api/ops/dev-environment
+            Method: POST
+  ControlWorker:
+    Type: AWS::Serverless::Function
+    Metadata:
+      BuildMethod: esbuild
+      BuildProperties:
+        EntryPoints: [src/worker.ts]
+        Format: cjs
+        Target: node22
+    Properties:
+      CodeUri: ./
+      Handler: worker.handler
+      Policies:
+        - Statement:
+            - Effect: Allow
+              Action: dynamodb:UpdateItem
+              Resource: !GetAtt OperationsTable.Arn
+            - Effect: Allow
+              Action: [cloudformation:DescribeStacks, cloudformation:DescribeStackEvents]
+              Resource:
+                - !Sub 'arn:${AWS::Partition}:cloudformation:us-east-1:${AWS::AccountId}:stack/dev-swaramitra-worker/*'
+                - !Sub 'arn:${AWS::Partition}:cloudformation:us-east-1:${AWS::AccountId}:stack/dev-sadhana-sruti-public-intake/*'
+            - Effect: Allow
+              Action: cloudformation:UpdateStack
+              Resource: !Sub 'arn:${AWS::Partition}:cloudformation:us-east-1:${AWS::AccountId}:stack/dev-sadhana-sruti-public-intake/*'
+            - Effect: Allow
+              Action:
+                [ec2:DescribeInstances, ssm:DescribeInstanceInformation, ssm:GetCommandInvocation]
+              Resource: '*'
+            - Effect: Allow
+              Action: [ec2:StartInstances, ec2:StopInstances]
+              Resource: !Sub 'arn:${AWS::Partition}:ec2:us-east-1:${AWS::AccountId}:instance/*'
+              Condition:
+                StringEquals:
+                  ec2:ResourceTag/Name: dev-swaramitra-whatsapp-worker
+                  ec2:ResourceTag/Application: SwaraMitra
+                  ec2:ResourceTag/Environment: dev
+                  ec2:ResourceTag/aws:cloudformation:stack-name: dev-swaramitra-worker
+            - Effect: Allow
+              Action: ssm:SendCommand
+              Resource: !Sub 'arn:${AWS::Partition}:ssm:us-east-1::document/AWS-RunShellScript'
+            - Effect: Allow
+              Action: ssm:SendCommand
+              Resource: !Sub 'arn:${AWS::Partition}:ec2:us-east-1:${AWS::AccountId}:instance/*'
+              Condition:
+                StringEquals:
+                  ssm:resourceTag/Name: dev-swaramitra-whatsapp-worker
+                  ssm:resourceTag/Application: SwaraMitra
+                  ssm:resourceTag/Environment: dev
+            - Effect: Allow
+              Action:
+                [
+                  lambda:GetFunction,
+                  lambda:GetFunctionConfiguration,
+                  lambda:GetFunctionCodeSigningConfig,
+                  lambda:GetFunctionRecursionConfig,
+                  lambda:GetRuntimeManagementConfig,
+                  lambda:GetFunctionScalingConfig,
+                  lambda:UpdateFunctionConfiguration,
+                  lambda:ListTags,
+                  lambda:TagResource,
+                  lambda:UntagResource,
+                ]
+              Resource: !Sub 'arn:${AWS::Partition}:lambda:us-east-1:${AWS::AccountId}:function:dev-sruti-public-intake'
+            - Effect: Allow
+              Action: wafv2:GetWebACLForResource
+              Resource: '*'
+            - Effect: Allow
+              Action: wafv2:GetWebACL
+              Resource: !Sub 'arn:${AWS::Partition}:wafv2:us-east-1:${AWS::AccountId}:regional/webacl/dev-sadhana-sruti-intake-waf/*'
+            # WAF also authorizes CreateWebACL against the managed rule set
+            # referenced by the ACL. Request tags apply to the new ACL only.
+            - Effect: Allow
+              Action: wafv2:CreateWebACL
+              Resource: !Sub 'arn:${AWS::Partition}:wafv2:us-east-1:${AWS::AccountId}:regional/webacl/dev-sadhana-sruti-intake-waf/*'
+              Condition:
+                StringEquals:
+                  aws:RequestTag/Project: Sadhana
+                  aws:RequestTag/Environment: dev
+            - Effect: Allow
+              Action: wafv2:CreateWebACL
+              Resource: !Sub 'arn:${AWS::Partition}:wafv2:us-east-1:${AWS::AccountId}:regional/managedruleset/*/*'
+            - Effect: Allow
+              Action:
+                [
+                  wafv2:DeleteWebACL,
+                  wafv2:UpdateWebACL,
+                  wafv2:TagResource,
+                  wafv2:UntagResource,
+                  wafv2:ListTagsForResource,
+                  wafv2:AssociateWebACL,
+                ]
+              Resource: !Sub 'arn:${AWS::Partition}:wafv2:us-east-1:${AWS::AccountId}:regional/webacl/dev-sadhana-sruti-intake-waf/*'
+            - Effect: Allow
+              Action: [apigateway:GET, apigateway:SetWebACL]
+              Resource: !Sub 'arn:${AWS::Partition}:apigateway:us-east-1::/restapis/${IntakeApiId}/stages/dev'
+            - Effect: Allow
+              Action: iam:GetRole
+              Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/dev-sadhana-sruti-public-intake-IntakeRole-*'
+            - Effect: Allow
+              Action: iam:PassRole
+              Resource: !Sub 'arn:${AWS::Partition}:iam::${AWS::AccountId}:role/dev-sadhana-sruti-public-intake-IntakeRole-*'
+              Condition:
+                StringEquals:
+                  iam:PassedToService: lambda.amazonaws.com
+  ControlWorkflow:
+    Type: AWS::Serverless::StateMachine
+    Properties:
+      Type: STANDARD
+      Definition:
+        StartAt: Advance
+        TimeoutSeconds: 3500
+        States:
+          Advance:
+            Type: Task
+            Resource: !Sub 'arn:${AWS::Partition}:states:::lambda:invoke'
+            Parameters:
+              FunctionName: !Ref ControlWorker
+              Payload:
+                action: advance
+                operation.$: '$'
+            ResultSelector:
+              operation.$: '$.Payload'
+            ResultPath: '$'
+            Catch:
+              - ErrorEquals: [States.ALL]
+                ResultPath: '$.failure'
+                Next: MarkFailed
+            Next: Check
+          Check:
+            Type: Choice
+            Choices:
+              - And:
+                  - Variable: '$.operation.failure'
+                    IsPresent: true
+                  - Variable: '$.operation.failure'
+                    BooleanEquals: true
+                Next: Failed
+              - And:
+                  - Variable: '$.operation.done'
+                    IsPresent: true
+                  - Variable: '$.operation.done'
+                    BooleanEquals: true
+                Next: Complete
+            Default: Wait
+          Wait:
+            Type: Wait
+            Seconds: 5
+            Next: Unwrap
+          Unwrap:
+            Type: Pass
+            InputPath: '$.operation'
+            Next: Advance
+          MarkFailed:
+            Type: Task
+            Resource: !Sub 'arn:${AWS::Partition}:states:::lambda:invoke'
+            Parameters:
+              FunctionName: !Ref ControlWorker
+              Payload:
+                action: failed
+                operation.$: '$'
+            Next: Failed
+          Failed:
+            Type: Fail
+            Error: DevEnvironmentOperationFailed
+          Complete:
+            Type: Succeed
+      Policies:
+        - LambdaInvokePolicy:
+            FunctionName: !Ref ControlWorker
+Outputs:
+  ControlApiUrl:
+    Value: !Sub 'https://${ControlApi}.execute-api.us-east-1.amazonaws.com'

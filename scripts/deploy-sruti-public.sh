@@ -40,7 +40,24 @@ if [[ "$MODE" == --enable || "$MODE" == --enable-dev-test ]]; then
   aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" >/dev/null || { echo 'Deploy disabled stack before enabling' >&2; exit 1; }
 fi
 ENABLED=disabled
-[[ "$MODE" == --enable || "$MODE" == --enable-dev-test ]] && ENABLED=enabled
+[[ "$MODE" == --enable ]] && ENABLED=enabled
+# Preserve the Dev WAF switch during deployments. --apply pauses intake;
+# --enable-dev-test restores WAF before opening intake.
+DEV_WAF=enabled
+if [[ "$STAGE" == dev ]]; then
+  if STACK_JSON="$(aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" --output json 2>/dev/null)"; then
+    read -r PREVIOUS_INTAKE DEV_WAF < <(STACK_JSON="$STACK_JSON" python3 - <<'PY_PARAMS'
+import json, os
+p = {x["ParameterKey"]: x["ParameterValue"] for x in json.loads(os.environ["STACK_JSON"])["Stacks"][0]["Parameters"]}
+print(p["IntakeEnabled"], p.get("DevWafEnabled", "enabled"))
+PY_PARAMS
+    )
+  elif [[ "$MODE" != --apply ]]; then
+    echo 'Deploy the Dev stack before enabling it.' >&2; exit 1
+  fi
+  # Both modes deploy with intake disabled. The switch opens it only
+  # after the WAF association is verified.
+fi
 # Avoid stale assets by keying each immutable code bundle by hash.
 (cd "$BACKEND" && npx --no-install esbuild src/srutiIntakePublic.ts --bundle --platform=node --target=node22 --format=esm --outfile=/tmp/sadhana-sruti-intake-index.mjs --external:@aws-sdk/*)
 WORK="$(mktemp -d)"; trap 'rm -rf "$WORK"' EXIT
@@ -67,13 +84,18 @@ CFN_DEPLOY_ARGS=(
   "IntakeEnabled=$ENABLED"
   "SourceTableName=$TABLE"
 )
+if [[ "$STAGE" == dev ]]; then
+  CFN_DEPLOY_ARGS+=("DevWafEnabled=$DEV_WAF")
+fi
 if [[ -n "${SADHANA_CLOUDFORMATION_ROLE_ARN:-}" ]]; then
   CFN_DEPLOY_ARGS+=(--role-arn "$SADHANA_CLOUDFORMATION_ROLE_ARN")
 fi
 aws cloudformation deploy "${CFN_DEPLOY_ARGS[@]}"
 echo 'Intake endpoint:'
 aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" --query 'Stacks[0].Outputs[?OutputKey==`PublicIntakeUrl`].OutputValue|[0]' --output text
-printf 'IntakeEnabled=%s\n' "$ENABLED"
 if [[ "$MODE" == --enable-dev-test ]]; then
-  echo 'Dev test intake is enabled for localhost origins only; disable it with --apply after testing.'
+  python3 "$ROOT/scripts/dev-sruti-intake-switch.py" on
+  ENABLED=enabled
+  echo 'Dev test intake is enabled for localhost origins only.'
 fi
+printf 'IntakeEnabled=%s\n' "$ENABLED"
