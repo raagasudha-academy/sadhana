@@ -1,5 +1,6 @@
 /** Sadhana staff Cognito sign-in. Authorization is enforced by API Gateway + Lambda, never here alone. */
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { useMobileWebPreview } from './mobile/mobileWebPreview';
 import { AuthProvider, useAuth } from 'react-oidc-context';
 import { WebStorageStateStore } from 'oidc-client-ts';
 import {
@@ -22,6 +23,11 @@ import CognitoPassword, {
 import { createSadhanaApi } from './api/sadhanaClient';
 import type { SadhanaApiClient, StaffResponse } from './api/sadhanaClient';
 import BrandIcon from './BrandIcon';
+
+const MobileWebWorkspace =
+  import.meta.env.VITE_SADHANA_MOBILE_WEB_PREVIEW === 'enabled'
+    ? lazy(() => import('./mobile/MobileWebWorkspace'))
+    : null;
 
 const config = {
   issuer: import.meta.env.VITE_SADHANA_COGNITO_ISSUER?.trim() || '',
@@ -154,6 +160,7 @@ function learnerIdTokenProfile(idToken?: string): {
 
 function SignInGate() {
   const auth = useAuth();
+  const mobilePreview = useMobileWebPreview();
   const [staff, setStaff] = useState<StaffResponse | null>(null);
   const [apiError, setApiError] = useState('');
   const [signedOut, setSignedOut] = useState(
@@ -360,6 +367,18 @@ function SignInGate() {
     beginPhoneChange,
     verifyPhoneChange,
   };
+  if (mobilePreview && MobileWebWorkspace)
+    return (
+      <Suspense
+        fallback={
+          <AuthCard title="Loading mobile preview">
+            <p role="status">One moment…</p>
+          </AuthCard>
+        }
+      >
+        <MobileWebWorkspace cloud={session} />
+      </Suspense>
+    );
   return <App cloud={session} />;
 }
 

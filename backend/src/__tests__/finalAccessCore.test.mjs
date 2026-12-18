@@ -126,6 +126,18 @@ test('dashboard includes enrolled class only and hides unrelated sessions', () =
   assert.equal(r.calendarSessions.length, 1);
   assert.equal(r.nextSessions.length, 1);
   assert.equal(r.nextSessions[0].endTime, '11:00');
+  assert.equal(r.nextSessions[0].timezone, 'Europe/London');
+  const india = projectLearnerDashboard(
+    student,
+    enrollments,
+    classes,
+    [{ ...sessions[0], timezone: 'Asia/Kolkata' }],
+    [],
+    [],
+    [],
+    '2026-11-03',
+  );
+  assert.equal(india.nextSessions[0].timezone, 'Asia/Kolkata');
   assert.equal(r.student.rollNumber, '001-001');
 });
 test('cutover must fail closed when live integrations are not evidenced', () => {

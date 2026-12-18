@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.mobile.example
 *.pem
 *.key
 .aws/
@@ -46,3 +47,6 @@ __pycache__/
 file_structure.txt
 sadhana-revoke-audit-report.json
 samconfig.toml
+
+# Native app web bundle
+mobile-dist/

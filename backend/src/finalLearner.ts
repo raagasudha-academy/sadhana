@@ -1,4 +1,5 @@
 import { entityTable } from './entityTables.mjs';
+import { classTimeZone } from './classTimeZones.ts';
 /** Optional M9 learner dashboard read adapter. Never reads the legacy PK/SK tables.
  * No writes are offered; all access is resolved from verified Cognito subject IDs
  * and independently approved, strongly re-checked family links.
@@ -146,11 +147,16 @@ export function makeM9FinalLearner(db: M9FinalDb) {
             .map((id) => query('sessions', 'ClassSessionsIndex', 'classId', id)),
         )
       ).flat();
+      const classById = new Map(classes.map((c) => [c.classId, c]));
       const sessions = sessionRows
         .filter((x) => x.institutionId === institution && x.recordType === 'class-session')
         .map((s) => ({
           ...s,
           date: s.localDate || s.legacyPayload?.date,
+          timezone: classTimeZone({
+            name: classById.get(s.classId)?.name || '',
+            timezone: s.timezone || s.legacyPayload?.timezone || classById.get(s.classId)?.timezone,
+          }),
           startTime: s.localStartTime || s.legacyPayload?.startTime,
           endTime: s.localEndTime || s.legacyPayload?.endTime,
           status: s.legacyPayload?.status || s.status,

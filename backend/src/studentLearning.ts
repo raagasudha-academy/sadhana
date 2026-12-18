@@ -8,6 +8,7 @@ import { httpError } from './model.ts';
 import type { Claims, InstitutionId } from './model.ts';
 import { requireApprovedLearnerLink, requireActiveLearner } from './learnerAccessPolicy.ts';
 import { schedulePK, scheduleSK } from './scheduleModel.ts';
+import { classTimeZone } from './classTimeZones.ts';
 const db = makeRoutedClient();
 const table = () => {
   if (!process.env.SADHANA_TABLE_NAME) throw Error('Missing table');
@@ -130,6 +131,7 @@ export async function learnerDashboard(instRaw: string, claims: Claims, studentI
       return {
         classId: e.classId,
         className: m?.name || 'Class',
+        timezone: classTimeZone({ name: m?.name || '', timezone: m?.timezone || 'Europe/London' }),
         startDate: e.startDate,
         endDate: e.endDate || '',
       };
@@ -204,6 +206,7 @@ export async function learnerDashboard(instRaw: string, claims: Claims, studentI
   });
   const counted = marks.filter((a) => ['present', 'late', 'absent'].includes(a.status));
   const attended = counted.filter((a) => a.status === 'present' || a.status === 'late').length;
+  const classZones = new Map(currentClasses.map((c) => [c.classId, c.timezone]));
   const nextSessions = schedule
     .filter(
       (s) =>
@@ -227,6 +230,7 @@ export async function learnerDashboard(instRaw: string, claims: Claims, studentI
       className: classNames.get(s.classId) || 'Class',
       date: s.date,
       startTime: s.startTime || '',
+      timezone: classZones.get(s.classId) || 'Europe/London',
       additionalSession: s.additionalSession === true,
       status: String(s.status || 'confirmed'),
       intention:
@@ -256,6 +260,7 @@ export async function learnerDashboard(instRaw: string, claims: Claims, studentI
       className: classNames.get(s.classId) || 'Class',
       date: s.date,
       startTime: s.startTime || '',
+      timezone: classZones.get(s.classId) || 'Europe/London',
       additionalSession: s.additionalSession === true,
       status: String(s.status || 'confirmed'),
       intention:
