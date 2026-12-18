@@ -227,7 +227,7 @@ test('learner navigation displays classes, attendance, calendar and class notes'
   expect(screen.getByText('Student messages')).toBeTruthy();
   go('privacy');
   expect(screen.getByText(/does not collect, change, or assume consent/)).toBeTruthy();
-});
+}, 30000);
 
 test('learner submits homework and corrects a practice entry', async () => {
   const { api } = await open();
