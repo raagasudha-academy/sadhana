@@ -33,6 +33,10 @@
 	<string>$(MARKETING_VERSION)</string>
 	<key>CFBundleVersion</key>
 	<string>$(CURRENT_PROJECT_VERSION)</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Sadhana uses the microphone when you choose to record practice or feedback audio.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Sadhana uses the camera when you choose to attach a photo.</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

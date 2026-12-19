@@ -51,7 +51,8 @@ const cognitoDomain = (value: string) =>
 export interface CloudSession {
   staff: StaffResponse;
   api: SadhanaApiClient;
-  getAccessToken: () => string;
+  getAccessToken: () => string | Promise<string>;
+  fetcher?: typeof fetch;
   signOut: () => Promise<void>;
   beginPhoneChange: (phone: string) => Promise<void>;
   verifyPhoneChange: (code: string) => Promise<void>;
@@ -244,7 +245,10 @@ function SignInGate() {
       const url = new URL('/logout', host);
       url.searchParams.set('client_id', config.clientId);
       url.searchParams.set('logout_uri', applicationUrl());
-      window.location.assign(url.toString());
+      // End the top-level session when using the same-origin mobile preview frame.
+      const previewFrame = new URLSearchParams(window.location.search).get('mobileFrame') === '1';
+      if (previewFrame && window.parent !== window) window.parent.location.assign(url.toString());
+      else window.location.assign(url.toString());
     } catch (e) {
       sessionStorage.removeItem('sadhana_signed_out');
       setSignedOut(false);

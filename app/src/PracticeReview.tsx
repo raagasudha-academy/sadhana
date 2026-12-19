@@ -196,7 +196,7 @@ export default function PracticeReview({
           mime,
           feedbackAudio.size,
         );
-        const uploaded = await fetch(signed.uploadUrl, {
+        const uploaded = await (cloud.fetcher || fetch)(signed.uploadUrl, {
           method: 'PUT',
           headers: { ...signed.headers, 'Content-Type': mime },
           body: feedbackAudio,

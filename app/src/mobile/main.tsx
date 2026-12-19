@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, StrictMode, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App as NativeApp } from '@capacitor/app';
 import { Browser } from '@capacitor/browser';
@@ -6,11 +6,12 @@ import { createSadhanaApi, type StaffResponse } from '../api/sadhanaClient';
 import { MobileAuth } from './auth';
 import { MOBILE_CALLBACK, MOBILE_LOGOUT, mobileConfig } from './config';
 import { isNativeMobile, nativeApiFetch, nativeStorage, tokenRequest } from './native';
-import { MobileLearning } from './MobileLearning';
-import { MobileStaff } from './MobileStaff';
+import type { CloudSession } from '../CloudAuth';
+import { createPhoneActions } from './phoneActions';
 import { MobileSignIn } from './MobileAuthUI';
 import './mobile.css';
 
+const MobilePortal = lazy(() => import('./MobilePortal'));
 const config = mobileConfig(import.meta.env);
 const auth = config ? new MobileAuth(config, nativeStorage, tokenRequest) : null;
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Please try again.');
@@ -128,16 +129,42 @@ function MobileRoot() {
       throw e;
     }
   };
-  if (staff && api && staff.role === 'learner')
+  const cloud = useMemo<CloudSession | null>(() => {
+    if (!staff || !api || !auth || !config) return null;
+    const getAccessToken = () => auth.accessToken();
+    return {
+      staff,
+      api,
+      getAccessToken,
+      fetcher: nativeApiFetch,
+      signOut,
+      ...createPhoneActions(config.issuer, getAccessToken, nativeApiFetch),
+    };
+    // signOut only uses the module-level auth and stable state setters.
+  }, [staff, api]);
+  useEffect(() => {
+    if (!isNativeMobile()) return;
+    const openExternal = (event: MouseEvent) => {
+      const link = (event.target as Element | null)?.closest?.('a[target="_blank"]');
+      if (!(link instanceof HTMLAnchorElement) || !/^https?:\/\//i.test(link.href)) return;
+      event.preventDefault();
+      void Browser.open({ url: link.href }).catch(() => {});
+    };
+    document.addEventListener('click', openExternal);
+    return () => document.removeEventListener('click', openExternal);
+  }, []);
+  if (cloud)
     return (
-      <MobileLearning
-        api={api}
-        name={staff.displayName}
-        onSignOut={signOut}
-        openResource={(url) => Browser.open({ url })}
-      />
+      <Suspense
+        fallback={
+          <main className="mobile-login">
+            <p role="status">Loading your workspace…</p>
+          </main>
+        }
+      >
+        <MobilePortal cloud={cloud} />
+      </Suspense>
     );
-  if (staff && api) return <MobileStaff api={api} staff={staff} onSignOut={signOut} />;
   if (loading)
     return (
       <main className="mobile-login">

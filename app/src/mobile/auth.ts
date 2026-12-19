@@ -61,7 +61,7 @@ export class MobileAuth {
       response_type: 'code',
       client_id: this.config.clientId,
       redirect_uri: MOBILE_CALLBACK,
-      scope: 'openid email phone',
+      scope: 'openid email phone aws.cognito.signin.user.admin',
       state: pending.state,
       code_challenge: pkceChallenge(pending.verifier),
       code_challenge_method: 'S256',

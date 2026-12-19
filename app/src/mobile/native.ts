@@ -39,15 +39,48 @@ export const tokenRequest: TokenRequest = async (url, body) => {
   return { status: response.status, data };
 };
 
+// Capacitor's native HTTP bridge accepts binary bodies as base64 with dataType=file.
+function blobBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+    reader.onerror = () => reject(reader.error || new Error('Could not read the upload.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 export const nativeApiFetch: typeof fetch = async (input, init) => {
   const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
   const headers = Object.fromEntries(new Headers(init?.headers).entries());
+  const requestBody = init?.body;
+  let data: string | undefined;
+  let dataType: 'file' | undefined;
+  if (requestBody instanceof Blob) {
+    data = await blobBase64(requestBody);
+    dataType = 'file';
+    if (!headers['content-type'])
+      headers['content-type'] = requestBody.type || 'application/octet-stream';
+  } else if (requestBody instanceof ArrayBuffer || ArrayBuffer.isView(requestBody)) {
+    data = await blobBase64(new Blob([requestBody as BlobPart]));
+    dataType = 'file';
+    if (!headers['content-type']) headers['content-type'] = 'application/octet-stream';
+  } else if (typeof requestBody === 'string') {
+    data = requestBody;
+  } else if (requestBody != null) {
+    throw new Error('This upload type is not supported.');
+  }
+  // The native bridge uses the canonical header spelling to select body encoding.
+  if (headers['content-type']) {
+    headers['Content-Type'] = headers['content-type'];
+    delete headers['content-type'];
+  }
   const result = await CapacitorHttp.request({
     url,
     method: init?.method || 'GET',
     headers,
     disableRedirects: true,
-    data: typeof init?.body === 'string' ? init.body : undefined,
+    data,
+    dataType,
     responseType: 'text',
   });
   const body = typeof result.data === 'string' ? result.data : JSON.stringify(result.data);

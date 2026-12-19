@@ -72,6 +72,7 @@ describe('mobile authentication', () => {
     expect(url.searchParams.get('code_challenge')).toBe(pkceChallenge(pending.verifier));
     expect(url.searchParams.get('code_challenge_method')).toBe('S256');
     expect(url.searchParams.get('redirect_uri')).toBe(MOBILE_CALLBACK);
+    expect(url.searchParams.get('scope')?.split(' ')).toContain('aws.cognito.signin.user.admin');
     const session = await auth.finishLogin(callback);
     expect(session.accessToken).toBe('access');
     expect(new URLSearchParams(request.mock.calls[0][1]).get('code_verifier')).toBe(

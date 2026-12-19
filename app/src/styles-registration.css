@@ -994,3 +994,8 @@
     color: #29364b;
   }
 }
+
+/* Venue actions retain their accessible names in the desktop icon layout. */
+.venue-manage-card .venue-action-label {
+  display: none;
+}

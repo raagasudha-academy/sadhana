@@ -236,7 +236,7 @@ export default function TeacherWorkspace({
             file.size,
             file.name,
           );
-          const response = await fetch(signed.uploadUrl, {
+          const response = await (cloud.fetcher || fetch)(signed.uploadUrl, {
             method: 'PUT',
             headers: { ...signed.headers, 'Content-Type': mime },
             body: file,
@@ -1144,11 +1144,17 @@ export default function TeacherWorkspace({
                                                 mime,
                                                 file.size,
                                               );
-                                            const uploaded = await fetch(signed.uploadUrl, {
-                                              method: 'PUT',
-                                              headers: { ...signed.headers, 'Content-Type': mime },
-                                              body: file,
-                                            });
+                                            const uploaded = await (cloud.fetcher || fetch)(
+                                              signed.uploadUrl,
+                                              {
+                                                method: 'PUT',
+                                                headers: {
+                                                  ...signed.headers,
+                                                  'Content-Type': mime,
+                                                },
+                                                body: file,
+                                              },
+                                            );
                                             if (!uploaded.ok)
                                               throw new Error(
                                                 `Audio upload failed (${uploaded.status})`,

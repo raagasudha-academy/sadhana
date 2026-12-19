@@ -272,7 +272,7 @@ export default function SyllabusLibrary({
           classIds: form.classIds,
           folderId: form.folderId || undefined,
         });
-        const response = await fetch(upload.uploadUrl, {
+        const response = await (cloud.fetcher || fetch)(upload.uploadUrl, {
           method: 'PUT',
           headers: upload.headers,
           body: file,

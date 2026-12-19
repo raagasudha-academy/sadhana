@@ -101,10 +101,10 @@ export default function SwaraMitraGroupSources({
     async (method: 'GET' | 'PUT', body?: unknown) => {
       const api = (apiBaseUrl || apiUrl()).replace(/\/+$/, '');
       if (!api) throw new Error('SwaraMitra API is not configured for this environment.');
-      const response = await fetch(api + '/api/ops/group-sources', {
+      const response = await (cloud.fetcher || fetch)(api + '/api/ops/group-sources', {
         method,
         headers: {
-          Authorization: 'Bearer ' + cloud.getAccessToken(),
+          Authorization: 'Bearer ' + (await cloud.getAccessToken()),
           'Content-Type': 'application/json',
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),

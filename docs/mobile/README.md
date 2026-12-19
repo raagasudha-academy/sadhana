@@ -1,30 +1,30 @@
 # Sadhana mobile app
 
-The feature branch is `feature/sadhana-mobile-app`. It contains a Capacitor iOS and Android shell around a separate React mobile interface. The existing web portal remains available.
+The feature branch is `feature/sadhana-mobile-app`. The Capacitor iOS and Android shell and the authenticated Dev mobile preview use the same role-aware portal components, API client and permission checks as the desktop portal.
 
-## Current scope
+## Scope
 
-- Sign-in through Cognito Hosted UI using authorization code with PKCE, plus a sign-out confirmation for all roles.
-- Teacher workspace with assigned classes, students and written homework feedback.
-- Administrator workspace with calendar, people, venues, registrations and RSVP summaries. Fee management remains in the web portal.
-- Linked learner and academy selection, class schedule, RSVP, homework overview, learning resources and practice logging.
-- Resource links are refreshed before opening. File links are short-lived.
-- Class time labels use the class timezone, including IST and UK daylight saving time.
-
-The mobile preview uses synthetic in-memory data. It cannot access real accounts or persist changes.
+- Administrators can access the same academy workspaces, registration reviews, calendars, venues, people, resources, messages and other authorised portal operations.
+- Teachers see their assigned classes, students, homework and feedback, resources, messages and the read-only academy directory.
+- Students and guardians can switch between authorised linked learners and academies, and use the full learning, attendance, RSVP, practice, resource and profile workflows.
+- Venue creation, editing, archive, restore and eligible deletion use the existing desktop workflows. Fees appear only for Raaga Sudha.
+- Native sign-in uses Cognito authorization code with PKCE and secure device storage. Phone verification, signed media uploads and authenticated operations use the native HTTP transport.
 
 ## Preview locally
 
-Install dependencies with `npm ci`, then run `npm run mobile:preview`. Open the URL printed by Vite and append `/?preview=1`. Use /?preview=teacher, /?preview=admin, /?preview=admin-multi, /?preview=teacher-multi, /?preview=student-multi, /?preview=signin or /?preview=signout for the staff and authentication screens. No AWS configuration is needed for this preview.
+Install dependencies with `npm ci`, then run `npm run mobile:preview`. The original synthetic playground is available at `/?preview=admin`, `/?preview=teacher`, `/?preview=student-multi`, `/?preview=signin` and the other existing preview routes.
 
-Run `npx vitest run app/tests/mobile`, `npm run typecheck`, `npm --prefix backend run typecheck` and `npm run mobile:build` to check the implementation.
+The full shared portal is exercised with synthetic accounts at `/e2e-fixtures/roles.html?scenario=mobile-parity&scope=sruti&role=admin`. Change `role` to `teacher`, `student` or `guardian`. These fixtures never write to AWS.
 
-The authenticated Dev web preview is available at https://sadhana-dev.sruti.co.uk/?mobile=1. Use the Web portal link to return to the standard portal. It uses the existing Dev web Cognito client and API. The native app requires its own client configuration.\n\n## Device testing
+The authenticated Dev web preview is at https://sadhana-dev.sruti.co.uk/?mobile=1. Use the Web portal link to return to the standard portal. It uses the existing Dev web Cognito client and API. Native builds require their own client configuration.
+
+## Device testing
 
 1. Copy `.env.mobile.example` to `.env.mobile.local` and populate the public Dev values. Never put client secrets or AWS credentials in these variables.
-2. Use a dedicated public Cognito app client in the existing Dev user pool with authorization code grant, PKCE, the `openid email phone` scopes and no client secret. Configure the callback `uk.co.sadhana.academy://auth/callback` and logout URL `uk.co.sadhana.academy://auth/logout`.
+2. Use a dedicated public Cognito app client in the existing Dev user pool with authorization code grant, PKCE, the `openid email phone aws.cognito.signin.user.admin` scopes (the last scope is needed for self-service phone verification) and no client secret. Configure the callback `uk.co.sadhana.academy://auth/callback` and logout URL `uk.co.sadhana.academy://auth/logout`.
 3. The API authorizer must explicitly include that mobile client ID in its audience. The optional `CognitoMobileAppClientId` SAM parameter defaults to empty. Review a Dev changeset before applying it. The existing web client must remain in the audience.
 4. Set `VITE_MOBILE_COGNITO_ISSUER`, `VITE_MOBILE_COGNITO_CLIENT_ID`, `VITE_MOBILE_COGNITO_DOMAIN` and `VITE_MOBILE_API_URL` for the same Dev environment. Set `VITE_MOBILE_STAGE=dev`.
+   To enable the authorised SwaraMitra and Dev controls, also set `VITE_SWARAMITRA_PAIRING_API_URL`, `VITE_SWARAMITRA_PAIRING_STAGE` and `VITE_DEV_ENVIRONMENT_API_URL` to the matching environment values. Keep production and Dev configurations separate.
 5. With Xcode and iOS SDKs or Android Studio, a JDK and Android SDK installed, run `npm run mobile:ios` or `npm run mobile:android`. Configure signing in the native IDE and test on a simulator or device.
 6. Verify sign-in and sign-out, teacher assignment boundaries, admin academy switching, homework feedback, linked profile switching, class timezone and RSVP, homework, resources, practice logging, token refresh and sign-out with approved Dev accounts.
 
@@ -32,4 +32,6 @@ No mobile infrastructure is deployed by building the web bundle. Production dist
 
 ## Mobile playground
 
-Run npm run test:mobile:playground to check mobile navigation and screenshot baselines using synthetic data. Install Chromium with npx playwright install chromium first. Update baselines intentionally with npm run test:mobile:playground -- --update-snapshots and review the images.
+Run `npm run test:mobile:playground` to check mobile navigation and screenshot baselines using synthetic data. Install Chromium with npx playwright install chromium first. Update baselines intentionally with npm run test:mobile:playground -- --update-snapshots and review the images.
+
+The parity suite exercises the shared portal at mobile width, including venue lifecycle actions and role boundaries. Native microphone, file uploads and sign-in still require device or simulator verification.

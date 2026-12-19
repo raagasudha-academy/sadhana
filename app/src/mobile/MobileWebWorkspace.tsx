@@ -1,71 +1,35 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { CloudSession } from '../CloudAuth';
-import { MobileLearning } from './MobileLearning';
-import { MobileStaff } from './MobileStaff';
+import MobilePortal from './MobilePortal';
 import './mobile.css';
 
-const Profile = lazy(() => import('../SadhanaMyProfile'));
-
 export default function MobileWebWorkspace({ cloud }: { cloud: CloudSession }) {
-  const [gate, setGate] = useState<'checking' | 'required' | 'error' | 'clear'>('checking');
-  const [revision, setRevision] = useState(0);
+  const framed = new URLSearchParams(window.location.search).get('mobileFrame') === '1';
+  const [wide, setWide] = useState(() => window.innerWidth > 700);
   useEffect(() => {
-    let active = true;
-    setGate('checking');
-    void cloud.api
-      .getMyProfile()
-      .then((profile) => {
-        if (active)
-          setGate(
-            (profile.hasGuardianProfile || cloud.staff.role === 'learner') &&
-              (profile.phoneVerificationRequired || profile.phoneSyncRequired)
-              ? 'required'
-              : 'clear',
-          );
-      })
-      .catch(() => {
-        if (active) setGate('error');
-      });
-    return () => {
-      active = false;
-    };
-  }, [cloud.api, cloud.staff.role, revision]);
+    const resize = () => setWide(window.innerWidth > 700);
+    window.addEventListener('resize', resize);
+    return () => window.removeEventListener('resize', resize);
+  }, []);
+  const frameUrl = new URL(window.location.href);
+  frameUrl.searchParams.set('mobile', '1');
+  frameUrl.searchParams.set('mobileFrame', '1');
   return (
-    <div className="mobile-web-preview">
-      <div className="mobile-web-bar">
-        <span>Dev · Mobile preview</span>
-        <a href="?mobile=0">Web portal</a>
-      </div>
-      {gate === 'checking' || gate === 'error' || gate === 'required' ? (
-        <main className="mobile-login">
-          <section>
-            {gate === 'checking' && <p role="status">Checking your account…</p>}
-            {gate === 'error' && (
-              <>
-                <h1>We couldn’t check your account</h1>
-                <button onClick={() => setRevision((n) => n + 1)}>Try again</button>
-                <button onClick={() => void cloud.signOut()}>Sign out</button>
-              </>
-            )}
-            {gate === 'required' && (
-              <>
-                <h1>Verify your phone number</h1>
-                <Suspense fallback={<p role="status">Loading verification…</p>}>
-                  <Profile
-                    cloud={cloud}
-                    phoneVerificationOnly
-                    onPhoneSyncResolved={() => setGate('clear')}
-                  />
-                </Suspense>
-                <button onClick={() => void cloud.signOut()}>Sign out</button>
-              </>
-            )}
-          </section>
-        </main>
-      ) : cloud.staff.role === 'learner' ? (
-        <MobileLearning api={cloud.api} name={cloud.staff.displayName} onSignOut={cloud.signOut} />
+    <div className={`mobile-web-preview${wide && !framed ? ' mobile-web-wide' : ''}`}>
+      {!framed && (
+        <div className="mobile-web-bar">
+          <span>Dev · Mobile preview</span>
+          <a href="?mobile=0">Web portal</a>
+        </div>
+      )}
+      {wide && !framed ? (
+        <iframe
+          className="mobile-preview-frame"
+          title="Sadhana mobile preview"
+          src={frameUrl.toString()}
+        />
       ) : (
-        <MobileStaff api={cloud.api} staff={cloud.staff} onSignOut={cloud.signOut} />
+        <MobilePortal cloud={cloud} />
       )}
     </div>
   );
