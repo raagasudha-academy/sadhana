@@ -74,6 +74,45 @@ for (const role of ['student', 'guardian']) {
   });
 }
 
+for (const width of [320, 390, 616]) {
+  test(`learner homework and section tabs stay in view at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 });
+    await page.goto(url('student'));
+    await page.getByRole('button', { name: 'Toggle menu' }).click();
+    const learning = page.getByRole('button', { name: 'Learning', exact: true });
+    if ((await learning.getAttribute('aria-expanded')) !== 'true') await learning.click();
+    await page.getByRole('button', { name: 'My learning', exact: true }).click();
+    await expect(page.getByText('Sarali Varisai — Week 1')).toBeVisible();
+    const checkLayout = async () => {
+      const layout = await page.evaluate(() => ({
+        scrollWidth: document.documentElement.scrollWidth,
+        viewport: window.innerWidth,
+        scrollX: window.scrollX,
+        headingLeft: document.querySelector('.sv1277-page-heading')?.getBoundingClientRect().left,
+        contentLeft: document.querySelector('.learner-workspace')?.getBoundingClientRect().left,
+        cards: Array.from(document.querySelectorAll('.sv1278-assignment')).map((card) => {
+          const { left, right } = card.getBoundingClientRect();
+          return { left, right };
+        }),
+      }));
+      expect(layout.scrollWidth).toBeLessThanOrEqual(layout.viewport);
+      expect(layout.scrollX).toBe(0);
+      expect(layout.headingLeft).toBeGreaterThanOrEqual(0);
+      expect(layout.contentLeft).toBeGreaterThanOrEqual(0);
+      for (const card of layout.cards) {
+        expect(card.left).toBeGreaterThanOrEqual(0);
+        expect(card.right).toBeLessThanOrEqual(layout.viewport);
+      }
+    };
+    await checkLayout();
+    for (const tab of ['Practice & feedback', 'Class Notes', 'Homework']) {
+      await page.getByRole('button', { name: tab, exact: true }).click();
+      await checkLayout();
+    }
+    await expect(page.getByText('Slow practice exercise')).toBeVisible();
+  });
+}
+
 test('administrator navigation includes all authorised workspace sections', async ({ page }) => {
   await page.goto(url('admin') + '&superAdmin=true');
   await page.getByRole('button', { name: 'Toggle menu' }).click();

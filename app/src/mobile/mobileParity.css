@@ -9,6 +9,50 @@
 }
 
 @media (max-width: 980px) {
+  /* A long card or a tab strip must not widen the whole phone viewport. */
+  .mobile-parity-workspace {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .mobile-parity-workspace
+    :is(
+      .app-shell,
+      .app-main,
+      .content,
+      .sv1296-embedded-root,
+      .sv116-body,
+      .student-portal-learning,
+      .learner-workspace
+    ) {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .mobile-parity-workspace :is(.student-portal-learning, .learner-workspace) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mobile-parity-workspace .sv-nav-context {
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    flex-wrap: nowrap !important;
+  }
+
+  .mobile-parity-workspace .sv1278-homework .sv1278-assignment-grid {
+    width: 100%;
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .mobile-parity-workspace .sv1278-assignment {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
   .mobile-parity-workspace .sidebar {
     height: 100dvh;
     padding-top: max(20px, env(safe-area-inset-top));

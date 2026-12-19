@@ -352,7 +352,30 @@ const apiHandlers: Record<string, (...args: any[]) => any> = {
     records: scopedInstitutions.includes(institution) ? linked : [],
   }),
   learnerDashboard: async (institution: string, id: string) => dashboard(id, institution),
-  learnerHomework: async () => empty,
+  learnerHomework: async (_institution: string) =>
+    scenario === 'mobile-parity'
+      ? {
+          records: [
+            {
+              id: 'HOMEWORK-FIXTURE-1',
+              classId: 'E2E-SRUTI-CLASS',
+              title: 'Sarali Varisai — Week 1',
+              instructions: 'Practise the first two exercises with a steady tāla.',
+              dueDate: '2026-12-20',
+              completed: false,
+              closed: true,
+            },
+            {
+              id: 'HOMEWORK-FIXTURE-2',
+              classId: 'E2E-SRUTI-CLASS',
+              title: 'Slow practice exercise',
+              instructions: 'Practise the notes in the first speed.',
+              dueDate: '2026-12-22',
+              completed: false,
+            },
+          ],
+        }
+      : empty,
   learnerExtras: async (_institution: string, id: string) => ({
     student: {
       id,
