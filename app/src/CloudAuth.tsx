@@ -58,7 +58,7 @@ export interface CloudSession {
   verifyPhoneChange: (code: string) => Promise<void>;
 }
 
-function AuthCard({
+export function AuthCard({
   title,
   children,
   kind = 'welcome',

@@ -12,12 +12,7 @@ export default defineConfig({
       transformIndexHtml: {
         order: 'pre',
         handler(html) {
-          return html
-            .replace('/src/main.tsx', '/src/mobile/main.tsx')
-            .replace(
-              'width=device-width, initial-scale=1',
-              'width=device-width, initial-scale=1, viewport-fit=cover',
-            );
+          return html.replace('/src/main.tsx', '/src/mobile/main.tsx');
         },
       },
     },
