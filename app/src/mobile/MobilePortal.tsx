@@ -5,7 +5,13 @@ import '../portalStyles';
 import './mobileParity.css';
 
 /** The portal owns navigation, permissions and workflows for every screen size. */
-export default function MobilePortal({ cloud }: { cloud: CloudSession }) {
+export default function MobilePortal({
+  cloud,
+  confirmSignOutOnMobile = false,
+}: {
+  cloud: CloudSession;
+  confirmSignOutOnMobile?: boolean;
+}) {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -13,11 +19,12 @@ export default function MobilePortal({ cloud }: { cloud: CloudSession }) {
     () => ({
       ...cloud,
       signOut: async () => {
+        if (confirmSignOutOnMobile && window.innerWidth > 720) return cloud.signOut();
         setError('');
         setConfirm(true);
       },
     }),
-    [cloud],
+    [cloud, confirmSignOutOnMobile],
   );
   const signOut = async () => {
     setBusy(true);

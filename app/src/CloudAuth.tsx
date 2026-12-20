@@ -28,6 +28,10 @@ const MobileWebWorkspace =
   import.meta.env.VITE_SADHANA_MOBILE_WEB_PREVIEW === 'enabled'
     ? lazy(() => import('./mobile/MobileWebWorkspace'))
     : null;
+const ResponsivePortal =
+  import.meta.env.VITE_SADHANA_RESPONSIVE_PORTAL === 'enabled'
+    ? lazy(() => import('./mobile/MobilePortal'))
+    : null;
 
 const config = {
   issuer: import.meta.env.VITE_SADHANA_COGNITO_ISSUER?.trim() || '',
@@ -381,6 +385,12 @@ function SignInGate() {
         }
       >
         <MobileWebWorkspace cloud={session} />
+      </Suspense>
+    );
+  if (ResponsivePortal)
+    return (
+      <Suspense fallback={<AuthCard title="Loading your workspace" />}>
+        <ResponsivePortal cloud={session} confirmSignOutOnMobile />
       </Suspense>
     );
   return <App cloud={session} />;

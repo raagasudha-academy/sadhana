@@ -18,6 +18,8 @@ The full shared portal is exercised with synthetic accounts at `/e2e-fixtures/ro
 
 The authenticated Dev web preview is at https://sadhana-dev.sruti.co.uk/?mobile=1. Use the Web portal link to return to the standard portal. It uses the existing Dev web Cognito client and API. Native builds require their own client configuration.
 
+The production web build enables the shared responsive portal directly. Phones use the mobile layout at either production portal address, with no preview toolbar or URL parameter. Desktop screens retain the standard portal layout.
+
 ## Device testing
 
 1. Copy `.env.mobile.example` to `.env.mobile.local` and populate the public Dev values. Never put client secrets or AWS credentials in these variables.
