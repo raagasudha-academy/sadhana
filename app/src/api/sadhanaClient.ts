@@ -104,6 +104,7 @@ export interface StaffResponse {
 export interface SadhanaApiOptions {
   baseUrl: string;
   getAccessToken: () => Promise<string | null> | string | null;
+  fetcher?: typeof fetch;
 }
 interface RequestOptions {
   institution?: InstitutionId;
@@ -128,7 +129,7 @@ async function limitRead<T>(work: () => Promise<T>): Promise<T> {
 }
 const retryDelay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions) {
+export function createSadhanaApi({ baseUrl, getAccessToken, fetcher = fetch }: SadhanaApiOptions) {
   if (!/^https:\/\//.test(baseUrl) && baseUrl !== '/__sadhana_api')
     throw new Error('The API must use HTTPS or the local development proxy.');
   if (typeof getAccessToken !== 'function')
@@ -159,7 +160,7 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
       for (let attempt = 0; attempt < attempts; attempt++) {
         let res: Response;
         try {
-          res = await fetch(url, fetchOptions);
+          res = await fetcher(url, fetchOptions);
         } catch (error) {
           if (attempt + 1 < attempts) {
             await retryDelay(300 * 2 ** attempt);
@@ -1204,6 +1205,7 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
           className: string;
           date: string;
           startTime: string;
+          timezone?: 'Europe/London' | 'Asia/Kolkata';
           intention: string;
           additionalSession?: boolean;
           status?: string;
@@ -1214,6 +1216,7 @@ export function createSadhanaApi({ baseUrl, getAccessToken }: SadhanaApiOptions)
           className: string;
           date: string;
           startTime: string;
+          timezone?: 'Europe/London' | 'Asia/Kolkata';
           intention: string;
           additionalSession?: boolean;
           status?: string;

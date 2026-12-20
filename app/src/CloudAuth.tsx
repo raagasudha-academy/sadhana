@@ -1,5 +1,6 @@
 /** Sadhana staff Cognito sign-in. Authorization is enforced by API Gateway + Lambda, never here alone. */
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { useMobileWebPreview } from './mobile/mobileWebPreview';
 import { AuthProvider, useAuth } from 'react-oidc-context';
 import { WebStorageStateStore } from 'oidc-client-ts';
 import {
@@ -23,6 +24,15 @@ import { createSadhanaApi } from './api/sadhanaClient';
 import type { SadhanaApiClient, StaffResponse } from './api/sadhanaClient';
 import BrandIcon from './BrandIcon';
 
+const MobileWebWorkspace =
+  import.meta.env.VITE_SADHANA_MOBILE_WEB_PREVIEW === 'enabled'
+    ? lazy(() => import('./mobile/MobileWebWorkspace'))
+    : null;
+const ResponsivePortal =
+  import.meta.env.VITE_SADHANA_RESPONSIVE_PORTAL === 'enabled'
+    ? lazy(() => import('./mobile/MobilePortal'))
+    : null;
+
 const config = {
   issuer: import.meta.env.VITE_SADHANA_COGNITO_ISSUER?.trim() || '',
   clientId: import.meta.env.VITE_SADHANA_COGNITO_CLIENT_ID?.trim() || '',
@@ -45,13 +55,14 @@ const cognitoDomain = (value: string) =>
 export interface CloudSession {
   staff: StaffResponse;
   api: SadhanaApiClient;
-  getAccessToken: () => string;
+  getAccessToken: () => string | Promise<string>;
+  fetcher?: typeof fetch;
   signOut: () => Promise<void>;
   beginPhoneChange: (phone: string) => Promise<void>;
   verifyPhoneChange: (code: string) => Promise<void>;
 }
 
-function AuthCard({
+export function AuthCard({
   title,
   children,
   kind = 'welcome',
@@ -154,6 +165,7 @@ function learnerIdTokenProfile(idToken?: string): {
 
 function SignInGate() {
   const auth = useAuth();
+  const mobilePreview = useMobileWebPreview();
   const [staff, setStaff] = useState<StaffResponse | null>(null);
   const [apiError, setApiError] = useState('');
   const [signedOut, setSignedOut] = useState(
@@ -237,7 +249,10 @@ function SignInGate() {
       const url = new URL('/logout', host);
       url.searchParams.set('client_id', config.clientId);
       url.searchParams.set('logout_uri', applicationUrl());
-      window.location.assign(url.toString());
+      // End the top-level session when using the same-origin mobile preview frame.
+      const previewFrame = new URLSearchParams(window.location.search).get('mobileFrame') === '1';
+      if (previewFrame && window.parent !== window) window.parent.location.assign(url.toString());
+      else window.location.assign(url.toString());
     } catch (e) {
       sessionStorage.removeItem('sadhana_signed_out');
       setSignedOut(false);
@@ -360,6 +375,24 @@ function SignInGate() {
     beginPhoneChange,
     verifyPhoneChange,
   };
+  if (mobilePreview && MobileWebWorkspace)
+    return (
+      <Suspense
+        fallback={
+          <AuthCard title="Loading mobile preview">
+            <p role="status">One moment…</p>
+          </AuthCard>
+        }
+      >
+        <MobileWebWorkspace cloud={session} />
+      </Suspense>
+    );
+  if (ResponsivePortal)
+    return (
+      <Suspense fallback={<AuthCard title="Loading your workspace" />}>
+        <ResponsivePortal cloud={session} confirmSignOutOnMobile />
+      </Suspense>
+    );
   return <App cloud={session} />;
 }
 

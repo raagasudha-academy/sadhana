@@ -64,17 +64,17 @@ jobs:
           path: coverage/coverage-final.json
           retention-days: 7
       - name: Restore Playwright browser cache
-        if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
         uses: actions/cache@v4
         with:
           path: ~/Library/Caches/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - name: Install browser for frontend E2E
-        if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
         run: npx playwright install chromium
       - name: Run frontend browser tests
         if: ${{ github.event_name != 'push' || github.ref == 'refs/heads/main' }}
         run: npm run test:frontend:playwright
+      - name: Run mobile playground and screenshot tests
+        run: npm run test:mobile:playground
 
   backend:
     runs-on: ubuntu-latest
@@ -183,6 +183,7 @@ jobs:
           done
       - name: Build dev portal
         env:
+          VITE_SADHANA_MOBILE_WEB_PREVIEW: enabled
           VITE_SADHANA_COGNITO_ISSUER: ${{ vars.VITE_SADHANA_COGNITO_ISSUER }}
           VITE_SADHANA_COGNITO_CLIENT_ID: ${{ vars.VITE_SADHANA_COGNITO_CLIENT_ID }}
           VITE_SADHANA_COGNITO_DOMAIN: ${{ vars.VITE_SADHANA_COGNITO_DOMAIN }}

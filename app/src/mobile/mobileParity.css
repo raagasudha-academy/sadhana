@@ -1,0 +1,170 @@
+/* Keep the shared portal usable on small screens and around device cutouts. */
+.mobile-parity-workspace {
+  min-width: 0;
+  min-height: 100dvh;
+}
+
+.mobile-parity-workspace .app-main {
+  min-width: 0;
+}
+
+@media (max-width: 980px) {
+  /* A long card or a tab strip must not widen the whole phone viewport. */
+  .mobile-parity-workspace {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  .mobile-parity-workspace
+    :is(
+      .app-shell,
+      .app-main,
+      .content,
+      .sv1296-embedded-root,
+      .sv116-body,
+      .student-portal-learning,
+      .learner-workspace
+    ) {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+
+  .mobile-parity-workspace :is(.student-portal-learning, .learner-workspace) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mobile-parity-workspace .sv-nav-context {
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: auto;
+    flex-wrap: nowrap !important;
+  }
+
+  .mobile-parity-workspace .sv1278-homework .sv1278-assignment-grid {
+    width: 100%;
+    max-width: 100%;
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+
+  .mobile-parity-workspace .sv1278-assignment {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .mobile-parity-workspace .sidebar {
+    height: 100dvh;
+    padding-top: max(20px, env(safe-area-inset-top));
+    padding-bottom: max(16px, env(safe-area-inset-bottom));
+  }
+
+  .mobile-parity-workspace .sidebar-nav-scroll {
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  .mobile-parity-workspace .topbar {
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+  }
+
+  .mobile-parity-workspace .content {
+    padding-left: max(12px, env(safe-area-inset-left));
+    padding-right: max(12px, env(safe-area-inset-right));
+    padding-bottom: max(20px, env(safe-area-inset-bottom));
+    min-width: 0;
+  }
+
+  .mobile-parity-workspace .mobile-menu {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+.mobile-parity-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: #18263c88;
+}
+
+.mobile-parity-confirm {
+  width: min(100%, 420px);
+  border-radius: 18px;
+  background: white;
+  padding: 22px;
+  color: #24344c;
+  box-shadow: 0 14px 48px #18263c44;
+}
+
+.mobile-parity-confirm h2 {
+  margin: 0 0 8px;
+}
+
+.mobile-parity-confirm > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.mobile-parity-confirm button {
+  min-height: 44px;
+  padding: 8px 16px;
+  border: 1px solid #c5d0e0;
+  border-radius: 10px;
+  background: white;
+  color: #24344c;
+  font: inherit;
+}
+
+.mobile-parity-confirm button:last-child {
+  background: #273952;
+  color: white;
+}
+
+@media (max-width: 980px) {
+  .mobile-parity-workspace .venue-manage-card .reg-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .mobile-parity-workspace .venue-manage-card .reg-icon-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: auto;
+    min-width: 76px;
+    height: 44px;
+    padding: 0 12px;
+  }
+
+  .mobile-parity-workspace .venue-manage-card .venue-action-label {
+    display: inline;
+    font-size: 13px;
+    font-weight: 600;
+  }
+}
+
+.mobile-web-wide {
+  align-items: center;
+  background: #e8edf5;
+}
+
+.mobile-web-wide .mobile-web-bar {
+  align-self: stretch;
+}
+
+.mobile-preview-frame {
+  width: min(100%, 460px);
+  height: calc(100dvh - 48px);
+  border: 0;
+  background: #f6f7fa;
+  box-shadow: 0 8px 30px #26385322;
+}

@@ -109,6 +109,7 @@ export function projectLearnerDashboard(
       className: cName.get(s.classId) || 'Class',
       date: s.date,
       startTime: s.startTime || '',
+      timezone: s.timezone === 'Asia/Kolkata' ? 'Asia/Kolkata' : 'Europe/London',
       endTime: s.endTime || '',
       additionalSession: s.additionalSession === true,
       status: s.status || 'confirmed',

@@ -39,8 +39,8 @@ export default function DevEnvironmentControls({
   const refresh = useCallback(async () => {
     if (!endpoint) return;
     try {
-      const response = await fetch(endpoint + '/api/ops/dev-environment', {
-        headers: { Authorization: 'Bearer ' + cloud.getAccessToken() },
+      const response = await (cloud.fetcher || fetch)(endpoint + '/api/ops/dev-environment', {
+        headers: { Authorization: 'Bearer ' + (await cloud.getAccessToken()) },
         cache: 'no-store',
       });
       const body = (await response.json()) as Status & { error?: string };
@@ -80,10 +80,10 @@ export default function DevEnvironmentControls({
     setSubmitting(true);
     setError('');
     try {
-      const response = await fetch(endpoint + '/api/ops/dev-environment', {
+      const response = await (cloud.fetcher || fetch)(endpoint + '/api/ops/dev-environment', {
         method: 'POST',
         headers: {
-          Authorization: 'Bearer ' + cloud.getAccessToken(),
+          Authorization: 'Bearer ' + (await cloud.getAccessToken()),
           'Content-Type': 'application/json',
         },
         body: JSON.stringify(request),

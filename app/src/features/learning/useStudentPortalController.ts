@@ -205,7 +205,7 @@ export function useStudentPortalController({
         purpose,
         ...(practiceId ? { practiceId } : {}),
       });
-      const r = await fetch(signed.uploadUrl, {
+      const r = await (cloud.fetcher || fetch)(signed.uploadUrl, {
         method: 'PUT',
         headers: { 'Content-Type': mime },
         body: uploadFile,
@@ -328,7 +328,7 @@ export function useStudentPortalController({
           mime,
           file.size,
         );
-        const result = await fetch(signed.uploadUrl, {
+        const result = await (cloud.fetcher || fetch)(signed.uploadUrl, {
           method: 'PUT',
           headers: { ...signed.headers, 'Content-Type': mime },
           body: file,

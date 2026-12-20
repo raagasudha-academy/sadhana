@@ -2,6 +2,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import App from '../src/App';
+import MobilePortal from '../src/mobile/MobilePortal';
 import type { CloudSession } from '../src/CloudAuth';
 import type { SadhanaApiClient } from '../src/api/sadhanaClient';
 import '../src/portalStyles';
@@ -287,7 +288,47 @@ const myProfile = {
   registeredPhone: '',
 };
 let pendingPhone = '';
+const fixtureVenues = [
+  {
+    id: 'venue-linked',
+    name: 'Fixture Hall',
+    location: 'Durham',
+    address: '1 Test Street',
+    postcode: 'DH1 1AA',
+    status: 'active',
+    version: 1,
+  },
+  {
+    id: 'venue-unused',
+    name: 'Unused Hall',
+    location: 'London',
+    address: '2 Test Street',
+    postcode: 'SW1 1AA',
+    status: 'active',
+    version: 1,
+  },
+];
 const apiHandlers: Record<string, (...args: any[]) => any> = {
+  list: async (kind: string) => ({
+    records:
+      scenario === 'mobile-parity' && kind === 'venues' ? structuredClone(fixtureVenues) : [],
+  }),
+  create: async (kind: string, _institution: string, draft: any) => {
+    const record = { ...draft, id: 'venue-' + Date.now(), status: 'active', version: 1 };
+    if (kind === 'venues') fixtureVenues.push(record);
+    return { record };
+  },
+  update: async (kind: string, id: string, _institution: string, draft: any, version: number) => {
+    const index = fixtureVenues.findIndex((v) => v.id === id);
+    if (kind !== 'venues' || index < 0) throw Error('Fixture venue not found');
+    fixtureVenues[index] = { ...fixtureVenues[index], ...draft, version: version + 1 };
+    return { record: structuredClone(fixtureVenues[index]) };
+  },
+  deleteVenue: async (_institution: string, id: string) => {
+    const index = fixtureVenues.findIndex((v) => v.id === id);
+    if (index >= 0) fixtureVenues.splice(index, 1);
+    return { deleted: true };
+  },
   listOperations: async (kind: string) => {
     if (!detailScenario) return empty;
     if (kind === 'family') return { records: [structuredClone(detailFamily)] };
@@ -311,7 +352,30 @@ const apiHandlers: Record<string, (...args: any[]) => any> = {
     records: scopedInstitutions.includes(institution) ? linked : [],
   }),
   learnerDashboard: async (institution: string, id: string) => dashboard(id, institution),
-  learnerHomework: async () => empty,
+  learnerHomework: async (_institution: string) =>
+    scenario === 'mobile-parity'
+      ? {
+          records: [
+            {
+              id: 'HOMEWORK-FIXTURE-1',
+              classId: 'E2E-SRUTI-CLASS',
+              title: 'Sarali Varisai — Week 1',
+              instructions: 'Practise the first two exercises with a steady tāla.',
+              dueDate: '2026-12-20',
+              completed: false,
+              closed: true,
+            },
+            {
+              id: 'HOMEWORK-FIXTURE-2',
+              classId: 'E2E-SRUTI-CLASS',
+              title: 'Slow practice exercise',
+              instructions: 'Practise the notes in the first speed.',
+              dueDate: '2026-12-22',
+              completed: false,
+            },
+          ],
+        }
+      : empty,
   learnerExtras: async (_institution: string, id: string) => ({
     student: {
       id,
@@ -376,9 +440,23 @@ const apiHandlers: Record<string, (...args: any[]) => any> = {
     teachers: [],
     venues: [],
   }),
-  listSchedule: async () => ({
+  listSchedule: async (institution: string) => ({
     ...empty,
-    records: detailScenario ? [structuredClone(detailClass)] : [],
+    records:
+      scenario === 'mobile-parity' && institution === 'sruti'
+        ? [
+            {
+              ...structuredClone(detailClass),
+              id: 'linked-class',
+              day: 1,
+              weekday: 1,
+              time: '10:00',
+              venueId: 'venue-linked',
+            },
+          ]
+        : detailScenario
+          ? [structuredClone(detailClass)]
+          : [],
   }),
   listTeachers: async () => empty,
   listAdministrators: async () => ({ records: [], canManage: role === 'admin' }),
@@ -473,6 +551,7 @@ const staff: CloudSession['staff'] =
 const cloud: CloudSession = {
   staff,
   api,
+  getAccessToken: () => 'fixture-token',
   signOut: async () => {},
   beginPhoneChange: async (phone) => {
     pendingPhone = phone;
@@ -502,6 +581,6 @@ sessionStorage.setItem('sadhana:v095:page', 'Dashboard');
 sessionStorage.removeItem('sadhana:view-as');
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App cloud={cloud} />
+    {scenario === 'mobile-parity' ? <MobilePortal cloud={cloud} /> : <App cloud={cloud} />}
   </React.StrictMode>,
 );

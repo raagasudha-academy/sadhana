@@ -15,5 +15,11 @@
     "strict": false,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["app/src", "vite.config.ts", "scripts/*.ts"]
+  "include": [
+    "app/src",
+    "vite.config.ts",
+    "vite.mobile.config.ts",
+    "capacitor.config.ts",
+    "scripts/*.ts"
+  ]
 }

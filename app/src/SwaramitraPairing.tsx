@@ -59,8 +59,8 @@ export default function SwaramitraPairing({ cloud }: { cloud: CloudSession }) {
       pending = true;
       setChecking(true);
       try {
-        const response = await fetch(`${apiUrl}/api/ops/whatsapp/pairing`, {
-          headers: { Authorization: `Bearer ${cloud.getAccessToken()}` },
+        const response = await (cloud.fetcher || fetch)(`${apiUrl}/api/ops/whatsapp/pairing`, {
+          headers: { Authorization: `Bearer ${await cloud.getAccessToken()}` },
           cache: 'no-store',
         });
         const body = (await response.json()) as PairingStatus | { error?: string };
@@ -95,10 +95,10 @@ export default function SwaramitraPairing({ cloud }: { cloud: CloudSession }) {
       pending = true;
       try {
         const query = new URLSearchParams({ commandId: workerRestart.commandId });
-        const response = await fetch(
+        const response = await (cloud.fetcher || fetch)(
           `${apiUrl}/api/ops/whatsapp/worker/restart?${query.toString()}`,
           {
-            headers: { Authorization: `Bearer ${cloud.getAccessToken()}` },
+            headers: { Authorization: `Bearer ${await cloud.getAccessToken()}` },
             cache: 'no-store',
           },
         );
@@ -138,9 +138,9 @@ export default function SwaramitraPairing({ cloud }: { cloud: CloudSession }) {
     setRestartError('');
     setWorkerRestart(null);
     try {
-      const response = await fetch(`${apiUrl}/api/ops/whatsapp/worker/restart`, {
+      const response = await (cloud.fetcher || fetch)(`${apiUrl}/api/ops/whatsapp/worker/restart`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${cloud.getAccessToken()}` },
+        headers: { Authorization: `Bearer ${await cloud.getAccessToken()}` },
       });
       const body = (await response.json()) as WorkerRestart | { error?: string };
       if (!response.ok)

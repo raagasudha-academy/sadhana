@@ -94,19 +94,37 @@ const denied = () =>
     error: 'This Sruti registration operation is not enabled. No legacy database fallback.',
   });
 const safeId = (id: string) => /^[A-Za-z0-9_-]{1,120}$/.test(id);
-const publicRow = (item: M9RegistrationRow) => ({
-  registrationId: item.registrationId,
-  externalRegistrationId: item.externalRegistrationId,
-  institutionId: item.institutionId,
-  source: item.source,
-  status: item.status,
-  reviewStatus: item.reviewStatus,
-  importStatus: item.importStatus,
-  submittedAt: item.submittedAt,
-  updatedAt: item.updatedAt,
-  familyId: item.familyId,
-  studentIds: item.studentIds,
-});
+const formObject = (value: unknown): Record<string, unknown> =>
+  value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+const formName = (value: unknown) => {
+  const person = formObject(value);
+  return [person.firstName, person.lastName]
+    .filter((v): v is string => typeof v === 'string' && Boolean(v.trim()))
+    .join(' ');
+};
+const publicRow = (item: M9RegistrationRow) => {
+  const submission = formObject(item.submission);
+  return {
+    registrationId: item.registrationId,
+    externalRegistrationId: item.externalRegistrationId,
+    institutionId: item.institutionId,
+    source: item.source,
+    status: item.status,
+    reviewStatus: item.reviewStatus,
+    importStatus: item.importStatus,
+    submittedAt: item.submittedAt,
+    updatedAt: item.updatedAt,
+    familyId: item.familyId,
+    studentIds: item.studentIds,
+    // Administrator-only list labels from the submitted form.
+    primaryName: formName(submission.guardian),
+    studentNames: Array.isArray(submission.students)
+      ? submission.students.map(formName).filter(Boolean)
+      : [],
+  };
+};
 
 /** Sruti decisions are independent of the broader M9/M10 cutover flags.
  * No students, families or guardian access are touched. DynamoDB conditional

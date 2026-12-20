@@ -236,3 +236,30 @@ test('Sruti default reviewer rejects invalid decision payload before DynamoDB ac
       );
     }
   }));
+
+test('Sruti admin registration list provides names without returning the private form', async () =>
+  enabled(async () => {
+    const route = makeM10RegistrationCutoverRoutes({
+      list: async () => ({
+        items: [
+          {
+            registrationId: 'SR-1',
+            institutionId: 'sruti',
+            source: 'sruti-website',
+            reviewStatus: 'pending',
+            submission: {
+              guardian: { firstName: 'Nila', lastName: 'Menon', email: 'private@example.test' },
+              students: [{ firstName: 'Arun', lastName: 'Menon' }],
+            },
+          },
+        ],
+        more: false,
+      }),
+      get: async () => null,
+    });
+    const result = await route(req(['website-registrations'], 'GET', 'sruti'));
+    const row = response(result).records[0];
+    assert.equal(row.primaryName, 'Nila Menon');
+    assert.deepEqual(row.studentNames, ['Arun Menon']);
+    assert.equal(row.submission, undefined);
+  }));

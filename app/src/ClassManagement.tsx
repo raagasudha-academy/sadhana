@@ -587,6 +587,7 @@ export function VenueManager({
                     onClick={() => onEdit(v)}
                   >
                     <Pencil size={16} />
+                    <span className="venue-action-label">Edit</span>
                   </button>
                   {archived(v) ? (
                     <button
@@ -596,6 +597,7 @@ export function VenueManager({
                       onClick={() => setPendingAction({ action: 'restore', venue: v })}
                     >
                       <RotateCcw size={16} />
+                      <span className="venue-action-label">Restore</span>
                     </button>
                   ) : linked(v) ? (
                     <button
@@ -605,6 +607,7 @@ export function VenueManager({
                       onClick={() => setPendingAction({ action: 'archive', venue: v })}
                     >
                       <Archive size={16} />
+                      <span className="venue-action-label">Archive</span>
                     </button>
                   ) : null}
                   {!linked(v) && (
@@ -615,6 +618,7 @@ export function VenueManager({
                       onClick={() => setPendingAction({ action: 'delete', venue: v })}
                     >
                       <Trash2 size={16} />
+                      <span className="venue-action-label">Delete</span>
                     </button>
                   )}
                 </div>

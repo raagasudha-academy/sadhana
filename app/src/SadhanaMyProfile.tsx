@@ -169,7 +169,7 @@ function FamilyStudentProfile({
         size: blob.size,
         purpose: 'profile',
       });
-      const result = await fetch(signed.uploadUrl, {
+      const result = await (cloud.fetcher || fetch)(signed.uploadUrl, {
         method: 'PUT',
         headers: { 'Content-Type': 'image/jpeg' },
         body: blob,

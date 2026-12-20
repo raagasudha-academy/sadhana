@@ -122,7 +122,7 @@ export function TeacherHomeworkMaterials({
           file.size,
           file.name,
         );
-        const response = await fetch(signed.uploadUrl, {
+        const response = await (cloud.fetcher || fetch)(signed.uploadUrl, {
           method: 'PUT',
           headers: { ...signed.headers, 'Content-Type': mime },
           body: file,
