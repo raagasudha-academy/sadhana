@@ -182,8 +182,11 @@ test('teacher reviews practice, filters entries, saves feedback and retries erro
     undefined,
   );
   expect(reload).toHaveBeenCalledOnce();
+  await waitFor(() =>
+    expect(within(dialog).getByRole('button', { name: 'Close practice review' })).toBeEnabled(),
+  );
   fireEvent.keyDown(window, { key: 'Escape' });
-  expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   change('Student', 's2');
   button(/View reviewed practice/);
   expect(await screen.findByText(/reviewed and is read-only/)).toBeTruthy();
