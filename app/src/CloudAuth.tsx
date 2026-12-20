@@ -389,7 +389,13 @@ function SignInGate() {
     );
   if (ResponsivePortal)
     return (
-      <Suspense fallback={<AuthCard title="Loading your workspace" />}>
+      <Suspense
+        fallback={
+          <AuthCard title="Loading your workspace">
+            <p role="status">One moment…</p>
+          </AuthCard>
+        }
+      >
         <ResponsivePortal cloud={session} confirmSignOutOnMobile />
       </Suspense>
     );
