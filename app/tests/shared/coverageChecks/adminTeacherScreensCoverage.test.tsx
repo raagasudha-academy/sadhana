@@ -183,7 +183,10 @@ test('teacher reviews practice, filters entries, saves feedback and retries erro
   );
   expect(reload).toHaveBeenCalledOnce();
   await waitFor(() =>
-    expect(within(dialog).getByRole('button', { name: 'Close practice review' })).toBeEnabled(),
+    expect(
+      (within(dialog).getByRole('button', { name: 'Close practice review' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(false),
   );
   fireEvent.keyDown(window, { key: 'Escape' });
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
