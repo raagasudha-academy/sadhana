@@ -113,6 +113,51 @@ for (const width of [320, 390, 616]) {
   });
 }
 
+for (const width of [320, 390, 616]) {
+  test(`homework opens as a full screen and submits at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 780 });
+    await page.goto(url('student'));
+    await page.getByRole('button', { name: 'Toggle menu' }).click();
+    const learning = page.getByRole('button', { name: 'Learning', exact: true });
+    if ((await learning.getAttribute('aria-expanded')) !== 'true') await learning.click();
+    await page.getByRole('button', { name: 'My learning', exact: true }).click();
+    await page.getByRole('button', { name: /Slow practice exercise/ }).click();
+    const screen = page.getByRole('dialog', { name: 'Homework details' });
+    await expect(screen).toBeVisible();
+    await expect(screen.getByRole('button', { name: 'Back' })).toBeFocused();
+    const box = await screen.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x).toBe(0);
+    expect(box!.width).toBe(width);
+    expect(box!.height).toBe(780);
+    await expect(screen.getByText("Teacher's instructions")).toBeVisible();
+    await expect(screen.getByRole('button', { name: 'Submit homework' })).toBeDisabled();
+    await screen.getByLabel('Written answer').fill('My practice response');
+    await expect(screen.getByRole('button', { name: 'Submit homework' })).toBeInViewport();
+    await screen.getByRole('button', { name: 'Submit homework' }).click();
+    await page.getByRole('button', { name: 'Confirm submission' }).click();
+    await expect(screen.locator('.sv1291-homework-status')).toHaveText('Submitted');
+    await screen.getByRole('button', { name: 'Back' }).click();
+    await expect(screen).toHaveCount(0);
+  });
+}
+
+test.describe('desktop homework', () => {
+  test.use({ isMobile: false, hasTouch: false, viewport: { width: 1200, height: 800 } });
+  test('retains the side panel', async ({ page }) => {
+    await page.goto(url('student'));
+    await page.getByRole('button', { name: 'My learning', exact: true }).click();
+    await page.getByRole('button', { name: /Slow practice exercise/ }).click();
+    const screen = page.getByRole('dialog', { name: 'Homework details' });
+    await expect(screen).toBeVisible();
+    const box = await screen.boundingBox();
+    expect(box!.width).toBeLessThan(1200);
+    await expect(screen.getByRole('button', { name: 'Back' })).toBeHidden();
+    await screen.getByRole('button', { name: 'Close homework details' }).click();
+    await expect(screen).toHaveCount(0);
+  });
+});
+
 test('administrator navigation includes all authorised workspace sections', async ({ page }) => {
   await page.goto(url('admin') + '&superAdmin=true');
   await page.getByRole('button', { name: 'Toggle menu' }).click();

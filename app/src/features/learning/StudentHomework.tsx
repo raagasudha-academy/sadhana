@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Info, UploadCloud, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ChevronLeft, Info, UploadCloud, X } from 'lucide-react';
 import type { StudentPortalContext } from './useStudentPortalController';
 import { HomeworkInstructions } from './HomeworkInstructions';
 import { LearnerHomeworkMaterials, homeworkMediaKind } from '../../HomeworkMaterials';
@@ -8,6 +8,7 @@ import { homeworkMediaAccept } from '../../homeworkMediaPolicy';
 
 export function StudentHomework({ context }: { context: StudentPortalContext }) {
   const [audioRecording, setAudioRecording] = useState(false);
+  const drawerRef = useRef<HTMLElement>(null);
   const {
     cloud,
     inst,
@@ -39,6 +40,18 @@ export function StudentHomework({ context }: { context: StudentPortalContext }) 
   const assignments = [...homework].sort((a, b) =>
     (b.createdAt || `${b.dueDate}T23:59:59`).localeCompare(a.createdAt || `${a.dueDate}T23:59:59`),
   );
+  const assignment = homework.find((item) => item.id === selectedHomework);
+  useEffect(() => {
+    if (!homeworkDrawerOpen) return;
+    const previousFocus = document.activeElement;
+    const drawer = drawerRef.current;
+    const back = drawer?.querySelector<HTMLButtonElement>('.sv1291-homework-back');
+    const close = drawer?.querySelector<HTMLButtonElement>('.sv1291-homework-close');
+    (back && back.getClientRects().length ? back : close)?.focus();
+    return () => {
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) previousFocus.focus();
+    };
+  }, [homeworkDrawerOpen]);
   return (
     <section className="sv1278-homework">
       {homeworkBusy && <p role="status">Loading homework…</p>}
@@ -95,6 +108,7 @@ export function StudentHomework({ context }: { context: StudentPortalContext }) 
           }}
         >
           <section
+            ref={drawerRef}
             className="sv1291-drawer"
             role="dialog"
             aria-modal="true"
@@ -106,9 +120,18 @@ export function StudentHomework({ context }: { context: StudentPortalContext }) 
             }}
           >
             <div className="sv1291-drawer-head">
+              <button
+                type="button"
+                className="sv1291-homework-back"
+                disabled={submissionBusy || audioRecording}
+                onClick={() => void closeHomeworkDrawer()}
+              >
+                <ChevronLeft size={20} aria-hidden="true" /> Back
+              </button>
               <span>Homework details</span>
               <button
                 type="button"
+                className="sv1291-homework-close"
                 aria-label="Close homework details"
                 title={
                   audioRecording
@@ -124,159 +147,188 @@ export function StudentHomework({ context }: { context: StudentPortalContext }) 
               </button>
             </div>
             {!submission ? (
-              <p role="status">Loading assignment…</p>
+              <div className="sv1291-homework-loading">
+                {error ? (
+                  <>
+                    <p role="alert">{error}</p>
+                    <button type="button" onClick={() => void openAssignment(selectedHomework)}>
+                      Try again
+                    </button>
+                  </>
+                ) : (
+                  <p role="status">Loading assignment…</p>
+                )}
+              </div>
             ) : (
               <div className="sv1278-editor">
-                <h3>
-                  {homework.find((x) => x.id === selectedHomework)?.title || 'Homework response'}
-                </h3>
-                <p className="sv1278-editor-info">
-                  {students.find((x) => x.id === activeId)?.name} · Roll {detail.student.rollNumber}{' '}
-                  · Due {homework.find((x) => x.id === selectedHomework)?.dueDate}
-                </p>
-                <HomeworkInstructions
-                  instructions={homework.find((x) => x.id === selectedHomework)?.instructions}
-                />
-                <LearnerHomeworkMaterials
-                  cloud={cloud}
-                  inst={inst}
-                  studentId={activeId}
-                  homeworkId={selectedHomework}
-                />
-                <label>
-                  Written answer
-                  <textarea
-                    rows={7}
-                    maxLength={10000}
-                    value={homeworkText}
-                    disabled={!submissionEditable || submissionBusy}
-                    onChange={(e) => setHomeworkText(e.target.value)}
-                    placeholder="Write your response here…"
+                <div className="sv1291-homework-body">
+                  <h3>{assignment?.title || 'Homework response'}</h3>
+                  <p className="sv1278-editor-info">
+                    {students.find((x) => x.id === activeId)?.name} · Roll{' '}
+                    {detail.student.rollNumber}
+                    <span className="sv1291-homework-desktop-due">
+                      {' '}
+                      · Due {assignment?.dueDate}
+                    </span>
+                  </p>
+                  <div className="sv1291-homework-mobile-meta">
+                    <span>
+                      {detail.classes.find((item) => item.classId === assignment?.classId)
+                        ?.className || 'Assigned class'}
+                    </span>
+                    <span>Due {assignment?.dueDate || 'Not specified'}</span>
+                    <span className="sv1291-homework-status">
+                      {submission.reviewedAt
+                        ? 'Reviewed'
+                        : !submissionEditable
+                          ? 'Closed'
+                          : submission.status === 'submitted'
+                            ? 'Submitted'
+                            : 'Open'}
+                    </span>
+                  </div>
+                  <HomeworkInstructions instructions={assignment?.instructions} />
+                  <LearnerHomeworkMaterials
+                    cloud={cloud}
+                    inst={inst}
+                    studentId={activeId}
+                    homeworkId={selectedHomework}
                   />
-                </label>
-                <div className="sv1278-upload-note">
-                  <strong>Attachments · {submission.attachmentIds.length}/4</strong>
-                  <div className="sv1278-attachment-actions">
-                    <label className="sv1278-media-add">
-                      <UploadCloud size={18} />
-                      <span>{submissionBusy ? 'Uploading…' : 'Add attachments'}</span>
-                      <input
-                        aria-label="Add homework attachments"
-                        type="file"
-                        multiple
-                        accept={homeworkMediaAccept}
+                  <label>
+                    Written answer
+                    <textarea
+                      rows={7}
+                      maxLength={10000}
+                      value={homeworkText}
+                      disabled={!submissionEditable || submissionBusy}
+                      onChange={(e) => setHomeworkText(e.target.value)}
+                      placeholder="Write your response here…"
+                    />
+                  </label>
+                  <div className="sv1278-upload-note">
+                    <strong>Attachments · {submission.attachmentIds.length}/4</strong>
+                    <div className="sv1278-attachment-actions">
+                      <label className="sv1278-media-add">
+                        <UploadCloud size={18} />
+                        <span>{submissionBusy ? 'Uploading…' : 'Add attachments'}</span>
+                        <input
+                          aria-label="Add homework attachments"
+                          type="file"
+                          multiple
+                          accept={homeworkMediaAccept}
+                          disabled={
+                            !submissionEditable ||
+                            submissionBusy ||
+                            submission.attachmentIds.length >= 4
+                          }
+                          onChange={(e) => {
+                            void uploadHomeworkFiles(e.target.files);
+                            e.target.value = '';
+                          }}
+                        />
+                      </label>
+                      <AudioFeedbackRecorder
+                        label="Record an audio attachment"
+                        startText="Record audio"
                         disabled={
                           !submissionEditable ||
                           submissionBusy ||
                           submission.attachmentIds.length >= 4
                         }
-                        onChange={(e) => {
-                          void uploadHomeworkFiles(e.target.files);
-                          e.target.value = '';
-                        }}
+                        onRecording={(file) => void uploadHomeworkFiles([file])}
+                        onRecordingChange={setAudioRecording}
                       />
-                    </label>
-                    <AudioFeedbackRecorder
-                      label="Record an audio attachment"
-                      startText="Record audio"
-                      disabled={
-                        !submissionEditable ||
-                        submissionBusy ||
-                        submission.attachmentIds.length >= 4
-                      }
-                      onRecording={(file) => void uploadHomeworkFiles([file])}
-                      onRecordingChange={setAudioRecording}
-                    />
-                    {submissionBusy && (
-                      <span className="sv1278-attachment-status" role="status" aria-live="polite">
-                        Uploading attachment…
-                      </span>
+                      {submissionBusy && (
+                        <span className="sv1278-attachment-status" role="status" aria-live="polite">
+                          Uploading attachment…
+                        </span>
+                      )}
+                    </div>
+                    {error && (
+                      <p className="sv1278-attachment-error" role="alert">
+                        {error}
+                      </p>
+                    )}
+                    <ul>
+                      {attachments
+                        .filter((a) => submission.attachmentIds.includes(a.id))
+                        .map((a) => (
+                          <li key={a.id}>
+                            {a.url ? (
+                              a.mime.startsWith('image/') ? (
+                                <a href={a.url} target="_blank" rel="noreferrer">
+                                  <img
+                                    className="sadhana-homework-image"
+                                    src={a.url}
+                                    alt="Submitted homework image"
+                                    loading="lazy"
+                                  />
+                                </a>
+                              ) : a.mime.startsWith('audio/') ? (
+                                <audio
+                                  controls
+                                  preload="none"
+                                  src={a.url}
+                                  aria-label="Homework audio"
+                                />
+                              ) : a.mime.startsWith('video/') ? (
+                                <video
+                                  controls
+                                  playsInline
+                                  preload="metadata"
+                                  src={a.url}
+                                  aria-label="Homework video"
+                                />
+                              ) : (
+                                <a href={a.url} target="_blank" rel="noreferrer">
+                                  {a.name || homeworkMediaKind(a.mime)}
+                                </a>
+                              )
+                            ) : (
+                              a.name || homeworkMediaKind(a.mime)
+                            )}{' '}
+                            {submissionEditable && (
+                              <button
+                                type="button"
+                                disabled={submissionBusy}
+                                onClick={() =>
+                                  setSubmission((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          attachmentIds: prev.attachmentIds.filter(
+                                            (id) => id !== a.id,
+                                          ),
+                                        }
+                                      : prev,
+                                  )
+                                }
+                              >
+                                Remove
+                              </button>
+                            )}
+                          </li>
+                        ))}
+                    </ul>
+                    {submission.attachmentIds.length > attachments.length && (
+                      <p>
+                        {submission.attachmentIds.length - attachments.length} attachment(s) will be
+                        sent when you submit.
+                      </p>
                     )}
                   </div>
-                  {error && (
-                    <p className="sv1278-attachment-error" role="alert">
-                      {error}
+                  {submission.feedback && (
+                    <p className="sv1278-feedback">
+                      <strong>Teacher feedback:</strong> {submission.feedback}
                     </p>
                   )}
-                  <ul>
-                    {attachments
-                      .filter((a) => submission.attachmentIds.includes(a.id))
-                      .map((a) => (
-                        <li key={a.id}>
-                          {a.url ? (
-                            a.mime.startsWith('image/') ? (
-                              <a href={a.url} target="_blank" rel="noreferrer">
-                                <img
-                                  className="sadhana-homework-image"
-                                  src={a.url}
-                                  alt="Submitted homework image"
-                                  loading="lazy"
-                                />
-                              </a>
-                            ) : a.mime.startsWith('audio/') ? (
-                              <audio
-                                controls
-                                preload="none"
-                                src={a.url}
-                                aria-label="Homework audio"
-                              />
-                            ) : a.mime.startsWith('video/') ? (
-                              <video
-                                controls
-                                playsInline
-                                preload="metadata"
-                                src={a.url}
-                                aria-label="Homework video"
-                              />
-                            ) : (
-                              <a href={a.url} target="_blank" rel="noreferrer">
-                                {a.name || homeworkMediaKind(a.mime)}
-                              </a>
-                            )
-                          ) : (
-                            a.name || homeworkMediaKind(a.mime)
-                          )}{' '}
-                          {submissionEditable && (
-                            <button
-                              type="button"
-                              disabled={submissionBusy}
-                              onClick={() =>
-                                setSubmission((prev) =>
-                                  prev
-                                    ? {
-                                        ...prev,
-                                        attachmentIds: prev.attachmentIds.filter(
-                                          (id) => id !== a.id,
-                                        ),
-                                      }
-                                    : prev,
-                                )
-                              }
-                            >
-                              Remove
-                            </button>
-                          )}
-                        </li>
-                      ))}
-                  </ul>
-                  {submission.attachmentIds.length > attachments.length && (
-                    <p>
-                      {submission.attachmentIds.length - attachments.length} attachment(s) will be
-                      sent when you submit.
-                    </p>
+                  {submission.feedbackAudioUrl && (
+                    <div className="sv1278-feedback sv1278-feedback-audio">
+                      <strong>Teacher audio feedback</strong>
+                      <audio controls preload="none" src={submission.feedbackAudioUrl} />
+                    </div>
                   )}
                 </div>
-                {submission.feedback && (
-                  <p className="sv1278-feedback">
-                    <strong>Teacher feedback:</strong> {submission.feedback}
-                  </p>
-                )}
-                {submission.feedbackAudioUrl && (
-                  <div className="sv1278-feedback sv1278-feedback-audio">
-                    <strong>Teacher audio feedback</strong>
-                    <audio controls preload="none" src={submission.feedbackAudioUrl} />
-                  </div>
-                )}
                 <footer>
                   <span>
                     {submission.status === 'submitted' ? 'Submitted' : 'Not submitted'}

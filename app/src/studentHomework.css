@@ -203,6 +203,139 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+.sv1291-drawer .sv1291-homework-back,
+.sv1291-homework-mobile-meta {
+  display: none;
+}
+
+/* On phones, the assignment fills the viewport with a separately scrolling body. */
+@media (max-width: 720px) {
+  .sv1278-homework .sv1291-drawer-backdrop {
+    display: block;
+    background: #fff;
+  }
+
+  .sv1278-homework .sv1291-drawer {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    max-width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    padding: 0;
+    overflow: hidden;
+    box-shadow: none;
+  }
+
+  .sv1291-drawer .sv1291-drawer-head {
+    flex: 0 0 auto;
+    justify-content: flex-start;
+    gap: 14px;
+    min-height: 56px;
+    padding: env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-right, 0px)) 0
+      max(12px, env(safe-area-inset-left, 0px));
+    box-sizing: content-box;
+    color: #203652;
+  }
+
+  .sv1291-drawer .sv1291-homework-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    min-height: 44px;
+    border: 0;
+    padding: 8px 4px;
+    color: #244f87;
+    font: inherit;
+    background: transparent;
+  }
+
+  .sv1291-drawer .sv1291-homework-close {
+    display: none;
+  }
+
+  .sv1278-homework .sv1291-drawer .sv1278-editor {
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-height: 0;
+    width: 100%;
+    margin: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+
+  .sv1291-homework-body {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 20px max(16px, env(safe-area-inset-right, 0px)) 24px
+      max(16px, env(safe-area-inset-left, 0px));
+    overflow-wrap: anywhere;
+  }
+
+  .sv1291-homework-body h3 {
+    margin: 0 0 6px;
+    font-size: 1.4rem;
+    color: #203652;
+  }
+
+  .sv1291-homework-body textarea {
+    font-size: 16px;
+  }
+
+  .sv1291-homework-body .sv1278-editor-info {
+    margin: 0 0 12px;
+  }
+
+  .sv1291-homework-desktop-due {
+    display: none;
+  }
+
+  .sv1291-homework-mobile-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 20px;
+    color: #526681;
+    font-size: 0.9rem;
+  }
+
+  .sv1291-homework-status {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #e8f1ec;
+    color: #245b3b;
+    font-weight: 700;
+  }
+
+  .sv1278-homework .sv1291-drawer .sv1278-editor footer {
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px max(16px, env(safe-area-inset-right, 0px))
+      max(12px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px));
+    border-top: 1px solid #dce4ef;
+    background: #fff;
+    gap: 8px;
+  }
+
+  .sv1291-drawer .sv1278-editor footer > div,
+  .sv1291-drawer .sv1278-editor footer button {
+    width: 100%;
+  }
+
+  .sv1291-drawer .sv1278-editor footer button {
+    min-height: 48px;
+  }
+
+  .sv1291-homework-loading {
+    padding: 16px;
+  }
+}
 .sv1278-feedback {
   border-left: 3px solid #244f87;
   background: #f0f5fc;

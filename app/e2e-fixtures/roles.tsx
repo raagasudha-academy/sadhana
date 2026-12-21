@@ -308,6 +308,10 @@ const fixtureVenues = [
     version: 1,
   },
 ];
+const homeworkSubmissions: Record<
+  string,
+  { text: string; status: 'draft' | 'submitted'; version: number; attachmentIds: string[] }
+> = {};
 const apiHandlers: Record<string, (...args: any[]) => any> = {
   list: async (kind: string) => ({
     records:
@@ -376,6 +380,39 @@ const apiHandlers: Record<string, (...args: any[]) => any> = {
           ],
         }
       : empty,
+  getHomeworkSubmission: async (_institution: string, studentId: string, homeworkId: string) => ({
+    record: {
+      ...(homeworkSubmissions[`${studentId}:${homeworkId}`] || {
+        text: '',
+        status: 'draft',
+        version: 1,
+        attachmentIds: [],
+      }),
+    },
+    editable: homeworkId !== 'HOMEWORK-FIXTURE-1',
+    dueDate: '2026-12-22',
+  }),
+  homeworkEvidenceLinks: async () => ({ records: [] }),
+  saveHomeworkSubmission: async (
+    _institution: string,
+    studentId: string,
+    homeworkId: string,
+    data: {
+      text: string;
+      status: 'draft' | 'submitted';
+      attachmentIds: string[];
+      expectedVersion: number;
+    },
+  ) => {
+    const record = {
+      text: data.text,
+      status: data.status,
+      attachmentIds: [...data.attachmentIds],
+      version: data.expectedVersion + 1,
+    };
+    homeworkSubmissions[`${studentId}:${homeworkId}`] = record;
+    return { record };
+  },
   learnerExtras: async (_institution: string, id: string) => ({
     student: {
       id,
