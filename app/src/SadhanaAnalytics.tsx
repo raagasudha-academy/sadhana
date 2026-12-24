@@ -3,6 +3,7 @@ import './sadhanaAnalytics.css';
 
 type Academy = 'sruti' | 'raaga';
 type Preference = 'accepted' | 'declined';
+export type PortalAccessRole = 'admin' | 'teacher' | 'parent' | 'viewer';
 type Gtag = (...args: unknown[]) => void;
 declare global {
   interface Window {
@@ -121,24 +122,20 @@ function trackPage(id: string, host: string, label: string) {
 
 export default function SadhanaAnalytics({
   workspace,
-  staffRole,
+  accessRole,
   page,
 }: {
   workspace: string;
-  staffRole?: string;
+  accessRole?: PortalAccessRole;
   page: string;
 }) {
   const academy = (Object.keys(hosts) as Academy[]).find(
     (key) => hosts[key] === window.location.hostname && workspace === key,
   );
   const id = academy ? ids[academy]?.trim() : undefined;
-  // Learner and guardian proxy views never load analytics. Staff must also
-  // confirm adulthood before opting in.
-  const eligible =
-    !!academy &&
-    !!id &&
-    /^G-[A-Z0-9]+$/.test(id) &&
-    (staffRole === 'admin' || staffRole === 'viewer' || staffRole === 'teacher');
+  // The caller supplies a parent role only for a verified guardian in the
+  // guardian view. Direct learner views never receive an access role.
+  const eligible = !!academy && !!id && /^G-[A-Z0-9]+$/.test(id) && !!accessRole;
   const [choice, setChoice] = useState<Preference | null>(null);
   const [settings, setSettings] = useState(false);
   const [adult, setAdult] = useState(false);
@@ -151,13 +148,19 @@ export default function SadhanaAnalytics({
 
   useEffect(() => {
     if (!id) return;
-    if (eligible && choice === 'accepted' && academy) {
+    if (eligible && choice === 'accepted' && academy && accessRole) {
       trackPage(id, hosts[academy], pages[page] || 'Other portal page');
     } else {
       stopAnalytics(id);
     }
-    return () => stopAnalytics(id);
-  }, [academy, choice, eligible, id, page]);
+  }, [academy, accessRole, choice, eligible, id, page]);
+
+  useEffect(
+    () => () => {
+      if (id) stopAnalytics(id);
+    },
+    [id],
+  );
 
   function save(value: Preference) {
     if (!academy || !id) return;
@@ -184,9 +187,9 @@ export default function SadhanaAnalytics({
         <section className="sadhana-analytics-panel" aria-label="Analytics preferences">
           <strong>Optional usage analytics</strong>
           <p>
-            With your permission, Google Analytics uses cookies to count staff visits to portal
-            sections. We do not send names, student records or form contents. You can change your
-            choice at any time.
+            With your permission, Google Analytics uses cookies to count visits by adult staff and
+            parents to portal sections. We do not send names, student records or form contents. You
+            can change your choice at any time.
           </p>
           <label>
             <input type="checkbox" checked={adult} onChange={(e) => setAdult(e.target.checked)} /> I
