@@ -41,6 +41,24 @@ if [[ "$MODE" == --enable || "$MODE" == --enable-dev-test ]]; then
 fi
 ENABLED=disabled
 [[ "$MODE" == --enable ]] && ENABLED=enabled
+# Bootstrap must preserve the live production switch on an existing stack.
+# Only the explicit --enable operation opens a new production intake.
+if [[ "$STAGE" == prod && "$MODE" == --apply ]]; then
+  if STACK_JSON="$(aws cloudformation describe-stacks --stack-name "$STACK" --region "$REGION" --output json 2>&1)"; then
+    ENABLED="$(STACK_JSON="$STACK_JSON" python3 - <<'PY_PARAMS'
+import json, os
+params = {p['ParameterKey']: p['ParameterValue'] for p in json.loads(os.environ['STACK_JSON'])['Stacks'][0]['Parameters']}
+value = params.get('IntakeEnabled')
+if value not in ('enabled', 'disabled'):
+    raise SystemExit('Cannot determine existing production intake state')
+print(value)
+PY_PARAMS
+    )"
+  elif [[ "$STACK_JSON" != *"does not exist"* ]]; then
+    echo 'Cannot verify existing production intake state; deployment stopped.' >&2
+    exit 1
+  fi
+fi
 # Preserve the Dev WAF switch during deployments. --apply pauses intake;
 # --enable-dev-test restores WAF before opening intake.
 DEV_WAF=enabled
