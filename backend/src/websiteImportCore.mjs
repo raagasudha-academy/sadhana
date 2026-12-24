@@ -208,6 +208,18 @@ export function prepareWebsiteImport(
           guardianPersonId: contact.guardianPersonId || primary.personId,
         }
       : contact;
+    // The website can override the family-wide choice for each learner.
+    // A false override is an explicit refusal and must survive import.
+    const studentMediaConsent =
+      typeof s.mediaConsentOverride === 'boolean'
+        ? {
+            ...(mediaConsent ?? {
+              recordedAt: string(r.submittedAt),
+              institution,
+            }),
+            granted: s.mediaConsentOverride,
+          }
+        : mediaConsent;
     if (adult && (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !/^\+[1-9]\d{7,14}$/.test(phone)))
       fail('Adult learner needs valid contact details.');
     const number = String(counters.student + i + 1).padStart(3, '0');
@@ -226,7 +238,7 @@ export function prepareWebsiteImport(
       studentProfile: {
         dateOfBirth: p.dateOfBirth,
         foodAllergies: allergies,
-        ...(mediaConsent ? { mediaConsent } : {}),
+        ...(studentMediaConsent ? { mediaConsent: studentMediaConsent } : {}),
         ...(institution === 'sruti'
           ? {
               swaraMitra: {
