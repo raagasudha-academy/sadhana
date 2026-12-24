@@ -64,6 +64,47 @@ test('two children receive stable ids, distinct roll numbers and inherited conta
   assert.equal(first.address.town, 'Newcastle');
   assert.notEqual(p.studentMappings[0].rollNumber, p.studentMappings[1].rollNumber);
 });
+
+test('student photo consent overrides the family choice in both directions', () => {
+  const submittedAt = '2026-12-01T10:00:00.000Z';
+  for (const familyGranted of [true, false]) {
+    const registration = base();
+    registration.submittedAt = submittedAt;
+    registration.mediaConsent = { granted: familyGranted, recordedAt: submittedAt };
+    registration.students[0].mediaConsentOverride = !familyGranted;
+    registration.students[1].mediaConsentOverride = null;
+    const plan = prepareWebsiteImport(registration, 'raaga', 'admin', { family: 0, student: 0 });
+    const consentFor = (index) =>
+      plan.items.find(
+        (item) =>
+          item.table === 'people' && item.item.personId === plan.studentMappings[index].studentId,
+      ).item.studentProfile.mediaConsent;
+    assert.deepEqual(consentFor(0), {
+      granted: !familyGranted,
+      recordedAt: submittedAt,
+      institution: 'raaga',
+    });
+    assert.deepEqual(consentFor(1), {
+      granted: familyGranted,
+      recordedAt: submittedAt,
+      institution: 'raaga',
+    });
+  }
+});
+
+test('missing photo consent is not treated as permission', () => {
+  const registration = base();
+  registration.submittedAt = '2026-12-01T10:00:00.000Z';
+  registration.students[0].mediaConsentOverride = false;
+  const plan = prepareWebsiteImport(registration, 'raaga', 'admin', { family: 0, student: 0 });
+  const profileFor = (index) =>
+    plan.items.find(
+      (item) =>
+        item.table === 'people' && item.item.personId === plan.studentMappings[index].studentId,
+    ).item.studentProfile;
+  assert.equal(profileFor(0).mediaConsent.granted, false);
+  assert.equal(profileFor(1).mediaConsent, undefined);
+});
 test('approved web registration verifies its submitted parent-child links with audit evidence', () => {
   const p = prepareWebsiteImport(base(), 'raaga', 'admin-sub', { family: 4, student: 12 });
   const links = p.items.filter((x) => x.table === 'family-links').map((x) => x.item);
