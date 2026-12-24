@@ -168,7 +168,7 @@ test('administrator navigation includes all authorised workspace sections', asyn
       ['Calendar', 'Master classes', 'Class reminders', 'Communications', 'Student Work'],
     ],
     ['Academy setup', ['Teachers', 'Administrators', 'Venues', 'Syllabus & Resources', 'Messages']],
-    ['Systems', ['WhatsApp pairing', 'WhatsApp Group Sources']],
+    ['Systems', ['WhatsApp pairing', 'Group Resources']],
   ] as const) {
     const toggle = page.getByRole('button', { name: group, exact: true });
     if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
