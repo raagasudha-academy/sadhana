@@ -33,7 +33,7 @@ jobs:
           frontend_only=false
           if [ "$EVENT_NAME" = push ] && [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
             files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
-            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Ev '^(app/src/(App\.tsx|SadhanaAnalytics\.tsx|sadhanaAnalytics\.css|vite-env\.d\.ts)|\.github/workflows/prod-portal-deploy\.yml)$' | grep -q .; then
+            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Ev '^(app/src/(App\.tsx|SadhanaAnalytics\.tsx|sadhanaAnalytics\.css|vite-env\.d\.ts)|app/tests/shared/SadhanaAnalytics\.test\.tsx|\.github/workflows/prod-portal-deploy\.yml)$' | grep -q .; then
               frontend_only=true
             fi
           fi
