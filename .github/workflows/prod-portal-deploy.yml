@@ -23,6 +23,21 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.sha }}
+          fetch-depth: 0
+      - name: Identify analytics frontend release
+        id: analytics_scope
+        env:
+          BEFORE: ${{ github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          frontend_only=false
+          if [ "$EVENT_NAME" = push ] && [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA")
+            if [ -n "$files" ] && ! printf '%s\n' "$files" | grep -Ev '^(app/src/(App\.tsx|SadhanaAnalytics\.tsx|sadhanaAnalytics\.css|vite-env\.d\.ts)|\.github/workflows/prod-portal-deploy\.yml)$' | grep -q .; then
+              frontend_only=true
+            fi
+          fi
+          echo "frontend_only=$frontend_only" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -72,21 +87,27 @@ jobs:
           VITE_SWARAMITRA_PAIRING_API_URL: ${{ vars.VITE_SWARAMITRA_PAIRING_API_URL }}
           VITE_SWARAMITRA_PAIRING_STAGE: prod
           VITE_SADHANA_EMAIL_LOGIN_PROXY: enabled
+          VITE_SADHANA_GA_SRUTI_ID: ${{ vars.VITE_SADHANA_GA_SRUTI_ID }}
+          VITE_SADHANA_GA_RAAGA_ID: ${{ vars.VITE_SADHANA_GA_RAAGA_ID }}
         run: npm run build
       - uses: actions/download-artifact@v4
+        if: steps.analytics_scope.outputs.frontend_only != 'true'
         with:
           name: sadhana-lambda
           path: ./lambda-package
       - uses: aws-actions/configure-aws-credentials@v4
+        if: steps.analytics_scope.outputs.frontend_only != 'true'
         with:
           role-to-assume: ${{ vars.AWS_CODE_DEPLOY_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
       - name: Verify production AWS account and Lambda
+        if: steps.analytics_scope.outputs.frontend_only != 'true'
         run: |
           test "$(aws sts get-caller-identity --query Account --output text)" = 627821644317
           aws lambda get-function-configuration --function-name prod-sadhana-api --region "$AWS_REGION" \
             --query 'FunctionName' --output text | grep -Fx prod-sadhana-api
       - name: Deploy production Lambda code only
+        if: steps.analytics_scope.outputs.frontend_only != 'true'
         run: |
           expected="$(openssl dgst -sha256 -binary ./lambda-package/lambda.zip | openssl base64 -A)"
           aws lambda update-function-code --function-name prod-sadhana-api --region "$AWS_REGION" \

@@ -28,6 +28,7 @@ import { ClassFormDialog, VenueFormDialog, VenueManager } from './ClassManagemen
 import { initialEnrolments, initialFamilies, initialMembers } from './registry';
 import AcademyBrandIcon from './AcademyBrandIcon';
 import type { CloudSession } from './CloudAuth';
+import SadhanaAnalytics from './SadhanaAnalytics';
 import type { InstitutionId } from './types';
 import MessagesWidget from './MessagesWidget';
 import MessagesPage from './MessagesPage';
@@ -1950,6 +1951,11 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
             </Suspense>
           </div>
         </main>
+        <SadhanaAnalytics
+          workspace={currentWorkspace}
+          staffRole={studentMode ? undefined : cloud?.staff.role}
+          page={activePage}
+        />
         <footer className="main-footer">
           <span>Sadhana · Academy & Learning Portal</span>
           <span>
