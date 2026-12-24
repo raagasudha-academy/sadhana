@@ -15,7 +15,7 @@ const starts: Record<AnalyticsRange, string> = {
   today: 'today',
   week: '6daysAgo',
   month: '29daysAgo',
-  total: '2005-01-01',
+  total: '2015-08-14',
 };
 const ssm = new SSMClient({});
 let tokenCache: { token: string; expires: number } | undefined;
