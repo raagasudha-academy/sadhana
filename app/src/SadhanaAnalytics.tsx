@@ -84,6 +84,8 @@ function trackPage(id: string, host: string, label: string) {
   w.gtag =
     w.gtag ||
     function () {
+      // gtag expects the Arguments object used by Google's standard snippet.
+      // eslint-disable-next-line prefer-rest-params
       w.dataLayer!.push(arguments);
     };
   const slug = label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
