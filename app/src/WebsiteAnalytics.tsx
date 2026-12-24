@@ -103,8 +103,8 @@ export default function WebsiteAnalytics({ cloud }: { cloud: CloudSession }) {
       </div>
       <p className="website-analytics-note">
         Refreshes every minute while this page is open. Google Analytics may take time to process
-        recent views. Total includes available GA4 history. Sadhana counts consenting
-        adult staff and verified parents. Student activity is excluded.
+        recent views. Total includes available GA4 history. Sadhana counts consenting adult staff
+        and verified parents. Student activity is excluded.
       </p>
     </section>
   );
