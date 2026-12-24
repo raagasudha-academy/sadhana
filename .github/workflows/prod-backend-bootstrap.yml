@@ -119,7 +119,7 @@ jobs:
             --template-file "$RUNNER_TEMP/prod-sadhana-tables.json" \
             --no-fail-on-empty-changeset \
             --tags Application=Sadhana Environment=prod
-      - name: Deploy disabled production Sruti intake
+      - name: Deploy production Sruti intake preserving its current state
         env:
           SADHANA_STAGE: prod
           SADHANA_CLOUDFORMATION_ROLE_ARN: ${{ vars.CLOUDFORMATION_EXECUTION_ROLE_ARN }}
