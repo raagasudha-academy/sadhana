@@ -75,13 +75,19 @@ test('student photo consent overrides the family choice in both directions', () 
     registration.students[1].mediaConsentOverride = null;
     const plan = prepareWebsiteImport(registration, 'raaga', 'admin', { family: 0, student: 0 });
     const consentFor = (index) =>
-      plan.items.find((item) => item.table === 'people' &&
-        item.item.personId === plan.studentMappings[index].studentId).item.studentProfile.mediaConsent;
+      plan.items.find(
+        (item) =>
+          item.table === 'people' && item.item.personId === plan.studentMappings[index].studentId,
+      ).item.studentProfile.mediaConsent;
     assert.deepEqual(consentFor(0), {
-      granted: !familyGranted, recordedAt: submittedAt, institution: 'raaga',
+      granted: !familyGranted,
+      recordedAt: submittedAt,
+      institution: 'raaga',
     });
     assert.deepEqual(consentFor(1), {
-      granted: familyGranted, recordedAt: submittedAt, institution: 'raaga',
+      granted: familyGranted,
+      recordedAt: submittedAt,
+      institution: 'raaga',
     });
   }
 });
@@ -92,8 +98,10 @@ test('missing photo consent is not treated as permission', () => {
   registration.students[0].mediaConsentOverride = false;
   const plan = prepareWebsiteImport(registration, 'raaga', 'admin', { family: 0, student: 0 });
   const profileFor = (index) =>
-    plan.items.find((item) => item.table === 'people' &&
-      item.item.personId === plan.studentMappings[index].studentId).item.studentProfile;
+    plan.items.find(
+      (item) =>
+        item.table === 'people' && item.item.personId === plan.studentMappings[index].studentId,
+    ).item.studentProfile;
   assert.equal(profileFor(0).mediaConsent.granted, false);
   assert.equal(profileFor(1).mediaConsent, undefined);
 });
