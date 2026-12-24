@@ -29,6 +29,7 @@ import { initialEnrolments, initialFamilies, initialMembers } from './registry';
 import AcademyBrandIcon from './AcademyBrandIcon';
 import type { CloudSession } from './CloudAuth';
 import SadhanaAnalytics from './SadhanaAnalytics';
+import WebsiteAnalytics from './WebsiteAnalytics';
 import type { InstitutionId } from './types';
 import MessagesWidget from './MessagesWidget';
 import MessagesPage from './MessagesPage';
@@ -540,8 +541,9 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
         : [
             ...adminSidebarPages.filter(
               (item) =>
-                !['WhatsApp pairing', 'WhatsApp Group Sources'].includes(item) ||
-                cloud?.staff.isSuperAdmin === true,
+                !['WhatsApp pairing', 'WhatsApp Group Sources', 'Website analytics'].includes(
+                  item,
+                ) || cloud?.staff.isSuperAdmin === true,
             ),
             ...(currentWorkspace === 'raaga' ? ['Fees'] : []),
             'My Profile',
@@ -586,7 +588,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
             'Fees',
           ].includes(activePage)
         ? 'academy'
-        : ['WhatsApp pairing', 'WhatsApp Group Sources'].includes(activePage)
+        : ['WhatsApp pairing', 'WhatsApp Group Sources', 'Website analytics'].includes(activePage)
           ? 'systems'
           : '';
   useEffect(() => {
@@ -1413,6 +1415,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                     <nav aria-label="Systems navigation" className="admin-task-links">
                       {renderNavLink('WhatsApp pairing')}
                       {renderNavLink('WhatsApp Group Sources')}
+                      {renderNavLink('Website analytics')}
                     </nav>
                   )}
                 </section>
@@ -1777,6 +1780,10 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                     />
                   ) : activePage === 'Fees' && person.admin && !teacherMode ? (
                     <FeesComingSoon />
+                  ) : activePage === 'Website analytics' &&
+                    cloud?.staff.isSuperAdmin &&
+                    !teacherMode ? (
+                    <WebsiteAnalytics cloud={cloud} />
                   ) : activePage === 'WhatsApp pairing' &&
                     cloud &&
                     cloud.staff.isSuperAdmin &&

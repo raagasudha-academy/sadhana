@@ -1,3 +1,14 @@
+export type AnalyticsRange = 'today' | 'week' | 'month' | 'total';
+export interface WebsiteAnalyticsReport {
+  range: AnalyticsRange;
+  checkedAt: string;
+  properties: Array<{
+    key: string;
+    label: string;
+    views: number | null;
+    status: 'ok' | 'unavailable';
+  }>;
+}
 import type { CascadeTarget, CascadePreview } from '../CascadeDeleteControl';
 /** Typed client for the deployed Cognito-protected Sadhana API.
  * Requires a verified Cognito access token. Never embed AWS credentials in Vite.
@@ -192,6 +203,8 @@ export function createSadhanaApi({ baseUrl, getAccessToken, fetcher = fetch }: S
     return method === 'GET' ? limitRead(perform) : perform();
   };
   return {
+    websiteAnalytics: (range: AnalyticsRange) =>
+      request<WebsiteAnalyticsReport>('GET', '/website-analytics', { params: { range } }),
     listSwaraMitraPreferences: (institution: InstitutionId, classId: string) =>
       request<{
         records: Array<{

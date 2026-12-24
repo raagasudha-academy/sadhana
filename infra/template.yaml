@@ -569,6 +569,7 @@ Resources:
           SADHANA_FINAL_GUARDIAN_DECISIONS: !If [UseDevFamilyReads, enabled, !Ref AWS::NoValue]
           SADHANA_PROFILE_PHOTOS_BUCKET: !Ref SadhanaProfilePhotos
           MIDDLESBROUGH_CREDENTIAL_PARAMETER: !Ref MiddlesbroughCredentialParameter
+          GOOGLE_ANALYTICS_CREDENTIAL_PARAMETER: !Sub '/sadhana/${Stage}/google/analytics-reader'
       Policies:
         - Version: '2012-10-17'
           Statement:
@@ -653,6 +654,9 @@ Resources:
             - Effect: Allow
               Action: [ssm:GetParameter]
               Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${MiddlesbroughCredentialParameter}'
+            - Effect: Allow
+              Action: [ssm:GetParameter]
+              Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/sadhana/${Stage}/google/analytics-reader'
             - Effect: Allow
               Action: [ssm:GetParameter]
               Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SwaraMitraServiceCredentialParameter}'
