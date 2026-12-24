@@ -13,6 +13,12 @@ for (const width of [1280, 390]) {
     await page.getByRole('button', { name: 'Edit Choti Diwali' }).click();
     await expect(page.getByRole('heading', { name: 'Edit group' })).toBeVisible();
     await expect(page.getByLabel('WhatsApp group name')).toHaveValue('Choti Diwali');
+    const context = page.getByLabel(/Charu group context/);
+    await context.fill('Parent volunteers coordinate arrivals.');
+    await page.getByRole('button', { name: 'Review changes' }).click();
+    await expect(page.getByText('Parent volunteers coordinate arrivals.')).toBeVisible();
+    await page.getByRole('button', { name: 'Back' }).click();
+    await expect(context).toHaveValue('Parent volunteers coordinate arrivals.');
     expect(await hasOverflow()).toBe(false);
   });
 }

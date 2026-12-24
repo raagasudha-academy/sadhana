@@ -26,6 +26,33 @@ const registry = {
     },
   ],
 };
+
+test('reviews and publishes per-group Charu context', async () => {
+  const withContext = {
+    ...registry,
+    groups: [{ ...registry.groups[0]!, groupContext: 'Parent volunteers coordinate arrivals.' }],
+  };
+  const fetchMock = vi.fn(async (_url: string, options?: RequestInit) =>
+    Response.json(options?.method === 'PUT' ? { saved: true } : withContext),
+  );
+  vi.stubGlobal('fetch', fetchMock);
+  render(<SwaraMitraGroupSources cloud={cloud} apiBaseUrl="https://example.test" />);
+  await screen.findByText('Choti Diwali');
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Choti Diwali' }));
+  const context = screen.getByLabelText(/Charu group context/) as HTMLTextAreaElement;
+  expect(context.value).toBe('Parent volunteers coordinate arrivals.');
+  fireEvent.change(context, {
+    target: { value: 'Help parents find arrival times.\nKeep replies brief.' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Review changes' }));
+  expect(screen.getByText('Help parents find arrival times. Keep replies brief.')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Confirm and publish' }));
+  await screen.findByText('Group sources saved.');
+  const put = fetchMock.mock.calls.find(([, options]) => options?.method === 'PUT')!;
+  expect(JSON.parse(String(put[1]?.body)).group.groupContext).toBe(
+    'Help parents find arrival times.\nKeep replies brief.',
+  );
+});
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();

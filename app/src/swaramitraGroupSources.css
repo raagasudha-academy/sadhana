@@ -187,7 +187,8 @@
   font-weight: 650;
 }
 .gs-editor input:not([type='checkbox']),
-.gs-editor select {
+.gs-editor select,
+.gs-editor textarea {
   width: 100%;
   min-height: 42px;
   border: 1px solid #cbd6e5;
@@ -196,6 +197,19 @@
   padding: 8px 11px;
   color: var(--gs-ink);
   font: inherit;
+}
+.gs-editor textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+.gs-editor label small {
+  color: var(--gs-muted);
+  font-size: 0.78rem;
+  font-weight: 400;
+  line-height: 1.4;
+}
+.gs-context-preview {
+  white-space: pre-wrap;
 }
 .gs-check {
   display: flex;

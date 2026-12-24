@@ -48,6 +48,7 @@ type Group = {
   name: string;
   institution: 'raaga' | 'sruti' | 'shared';
   adminContact: string;
+  groupContext?: string;
   includePublic: boolean;
   sources: Source[];
 };
@@ -69,6 +70,7 @@ const freshGroup = (): Group => ({
   name: '',
   institution: 'shared',
   adminContact: '',
+  groupContext: '',
   includePublic: true,
   sources: [],
 });
@@ -314,6 +316,8 @@ export default function SwaraMitraGroupSources({
                   <>
                     <dt>Public websites</dt>
                     <dd>{draft.includePublic ? 'Enabled' : 'Disabled'}</dd>
+                    <dt>Charu group context</dt>
+                    <dd className="gs-context-preview">{draft.groupContext || 'None'}</dd>
                     <dt>Group sources</dt>
                     <dd>
                       {draft.sources.length
@@ -381,6 +385,21 @@ export default function SwaraMitraGroupSources({
                   value={draft.adminContact}
                   onChange={(e) => setDraft({ ...draft, adminContact: e.target.value })}
                 />
+              </label>
+              <label>
+                Charu group context (optional)
+                <textarea
+                  maxLength={2000}
+                  rows={5}
+                  value={draft.groupContext ?? ''}
+                  placeholder="Describe the group’s purpose, who it is for, and how Charu should respond."
+                  aria-describedby="gs-context-help"
+                  onChange={(e) => setDraft({ ...draft, groupContext: e.target.value })}
+                />
+                <small id="gs-context-help">
+                  Used to understand the group and preferred response style. Access still depends on
+                  approved sources and permissions. Avoid sensitive personal details.
+                </small>
               </label>
               <label className="gs-check">
                 <input
