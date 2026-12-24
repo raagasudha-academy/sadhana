@@ -72,7 +72,10 @@
 .website-analytics-card strong {
   display: block;
   font-size: clamp(1.7rem, 4vw, 2.6rem);
-  color: #9c3626;
+  color: #24744e;
+}
+.website-analytics-card strong.is-unavailable {
+  color: var(--text-muted, #645b54);
 }
 .website-analytics-card span,
 .website-analytics-note {

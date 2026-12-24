@@ -94,7 +94,7 @@ export default function WebsiteAnalytics({ cloud }: { cloud: CloudSession }) {
         {(current?.properties || []).map((property) => (
           <article className="website-analytics-card" key={property.key}>
             <h2>{property.label}</h2>
-            <strong>
+            <strong className={property.views === null ? 'is-unavailable' : undefined}>
               {property.views === null ? 'Unavailable' : property.views.toLocaleString('en-GB')}
             </strong>
             <span>Views</span>
