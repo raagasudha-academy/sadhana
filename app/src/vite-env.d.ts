@@ -1,5 +1,7 @@
 /// <reference types="vite/client" />
 interface ImportMetaEnv {
+  readonly VITE_SADHANA_GA_SRUTI_ID?: string;
+  readonly VITE_SADHANA_GA_RAAGA_ID?: string;
   readonly VITE_SADHANA_COGNITO_ISSUER?: string;
   readonly VITE_SADHANA_COGNITO_CLIENT_ID?: string;
   readonly VITE_SADHANA_COGNITO_DOMAIN?: string;

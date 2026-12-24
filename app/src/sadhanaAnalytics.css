@@ -1,0 +1,46 @@
+.sadhana-analytics {
+  padding: 0.5rem 1rem;
+}
+.sadhana-analytics-panel {
+  max-width: 42rem;
+  margin: 0.5rem auto;
+  padding: 1rem;
+  border: 1px solid #c9b8a1;
+  border-radius: 0.75rem;
+  background: #fffaf2;
+  color: #30241d;
+}
+.sadhana-analytics-panel p {
+  margin: 0.5rem 0;
+}
+.sadhana-analytics-panel label {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+}
+.sadhana-analytics-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+.sadhana-analytics-actions button {
+  border: 1px solid #795537;
+  border-radius: 0.5rem;
+  background: white;
+  color: #30241d;
+  padding: 0.5rem 0.8rem;
+  cursor: pointer;
+}
+.sadhana-analytics-actions button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.sadhana-analytics-link {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
