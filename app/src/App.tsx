@@ -1414,7 +1414,7 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
                   {adminOpenGroups.has('systems') && (
                     <nav aria-label="Systems navigation" className="admin-task-links">
                       {renderNavLink('WhatsApp pairing')}
-                      {renderNavLink('WhatsApp Group Sources')}
+                      {renderNavLink('WhatsApp Group Sources', 'Group Resources')}
                       {renderNavLink('Website analytics')}
                     </nav>
                   )}

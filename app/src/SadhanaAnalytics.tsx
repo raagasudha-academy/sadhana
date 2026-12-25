@@ -35,7 +35,7 @@ const pages: Record<string, string> = {
   Messages: 'Messages',
   Fees: 'Fees',
   'WhatsApp pairing': 'WhatsApp pairing',
-  'WhatsApp Group Sources': 'WhatsApp Group Sources',
+  'WhatsApp Group Sources': 'Group Resources',
   'My Classes': 'My Classes',
   'My Students': 'My Students',
   'Student Work': 'Student Work',

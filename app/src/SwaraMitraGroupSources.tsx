@@ -182,11 +182,11 @@ export default function SwaraMitraGroupSources({
   }
 
   return (
-    <section className="group-sources" aria-label="WhatsApp Group Sources">
+    <section className="group-sources" aria-label="Group Resources">
       <header className="group-sources__header">
         <div>
           <p className="group-sources__eyebrow">SWARAMITRA · SYSTEMS</p>
-          <h1>WhatsApp Group Sources</h1>
+          <h1>Group Resources</h1>
           <p>Manage what Charu can use in each WhatsApp group.</p>
         </div>
         {!draft && (
