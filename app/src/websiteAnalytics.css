@@ -2,6 +2,7 @@
   max-width: 1100px;
   margin: 0 auto;
   padding: 24px;
+  color: #26364b;
 }
 .website-analytics-header,
 .website-analytics-controls {
@@ -13,6 +14,8 @@
 }
 .website-analytics-header h1 {
   margin: 4px 0 8px;
+  color: #203858;
+  letter-spacing: -0.025em;
 }
 .website-analytics-header p,
 .website-analytics-controls p,
@@ -27,12 +30,20 @@
 }
 .website-analytics-header button,
 .website-analytics-controls select {
-  border: 1px solid #b4a69a;
-  border-radius: 9px;
-  padding: 9px 14px;
-  background: #fffaf4;
-  color: #392b25;
+  min-height: 40px;
+  border: 1px solid #c8d4e3;
+  border-radius: 10px;
+  padding: 8px 14px;
+  background: #fff;
+  color: #203858;
   font: inherit;
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgb(32 56 88 / 5%);
+}
+.website-analytics-header button:focus-visible,
+.website-analytics-controls select:focus-visible {
+  outline: 2px solid #426a9e;
+  outline-offset: 2px;
 }
 .website-analytics-header button {
   display: flex;
@@ -46,6 +57,14 @@
 }
 .website-analytics-controls {
   margin: 24px 0 16px;
+  padding: 12px 16px;
+  border: 1px solid #dce2e9;
+  border-radius: 12px;
+  background: #f8fafc;
+}
+.website-analytics-controls p {
+  margin: 0;
+  font-size: 0.875rem;
 }
 .website-analytics-controls label {
   display: flex;
@@ -59,20 +78,32 @@
   gap: 16px;
 }
 .website-analytics-card {
-  border: 1px solid #c8dfcf;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 150px;
+  border: 1px solid #d6e2db;
+  border-top: 3px solid #79a98b;
   border-radius: 16px;
-  background: #f0f7f1;
-  color: #392b25;
-  padding: 20px;
+  background: linear-gradient(180deg, #f3f8f4 0%, #fff 75%);
+  box-shadow: 0 2px 6px rgb(38 54 75 / 5%);
+  color: #26364b;
+  padding: 20px 16px;
+  text-align: center;
 }
 .website-analytics-card h2 {
-  margin: 0 0 14px;
+  margin: 0 0 8px;
   font-size: 1rem;
+  font-weight: 650;
 }
 .website-analytics-card strong {
   display: block;
   font-size: clamp(1.7rem, 4vw, 2.6rem);
+  line-height: 1.15;
   color: #24744e;
+  font-variant-numeric: tabular-nums;
 }
 .website-analytics-card strong.is-unavailable {
   color: var(--text-muted, #645b54);
@@ -81,8 +112,14 @@
 .website-analytics-note {
   font-size: 0.9rem;
 }
+.website-analytics-card span {
+  margin-top: 4px;
+  color: #53645d;
+}
 .website-analytics-note {
   margin-top: 20px;
+  padding-top: 14px;
+  border-top: 1px solid #dce2e9;
   line-height: 1.5;
 }
 .website-analytics-error {
