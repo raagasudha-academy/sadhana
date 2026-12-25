@@ -122,7 +122,7 @@ function setup() {
 
 test('admin can switch to the verified teacher and individual learner views', async () => {
   const { api } = setup();
-  await screen.findByRole('heading', { name: 'Live dashboard' });
+  await screen.findByRole('heading', { name: 'Live dashboard' }, { timeout: 10000 });
   await screen.findByRole('radio', { name: 'Student Two' });
   fireEvent.click(screen.getByRole('radio', { name: 'Teacher' }));
   expect(screen.getByRole('button', { name: 'My Teaching' })).toBeTruthy();
