@@ -66,8 +66,14 @@
   }
 
   .mobile-parity-workspace .topbar {
+    /* Keep controls below the status bar in the native WebView. */
+    min-height: calc(66px + var(--mobile-safe-area-top));
+    height: auto;
+    padding-top: var(--mobile-safe-area-top);
     padding-left: max(12px, env(safe-area-inset-left));
     padding-right: max(12px, env(safe-area-inset-right));
+    position: relative;
+    z-index: 2;
   }
 
   .mobile-parity-workspace .content {
@@ -80,6 +86,29 @@
   .mobile-parity-workspace .mobile-menu {
     min-width: 44px;
     min-height: 44px;
+  }
+}
+
+.mobile-parity-workspace {
+  --mobile-safe-area-top: env(safe-area-inset-top, 0px);
+}
+
+@media (max-width: 480px) {
+  .mobile-parity-workspace .topbar-account-name {
+    display: none;
+  }
+
+  .mobile-parity-workspace .topbar-account,
+  .mobile-parity-workspace .topbar-account-tools {
+    gap: 4px;
+  }
+
+  .mobile-parity-workspace .topbar-account .user-avatar,
+  .mobile-parity-workspace .topbar-account-tools .topbar-tool {
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
   }
 }
 
