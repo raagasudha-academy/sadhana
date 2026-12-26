@@ -856,11 +856,12 @@
     width: 100%;
     max-width: 100%;
     min-width: 0;
-    height: 46px;
+    box-sizing: border-box;
+    height: auto;
     min-height: 46px;
-    padding: 0 12px;
+    padding: 12px;
     text-align: left;
-    line-height: normal;
+    line-height: 20px;
   }
 
   .student-portal-v119
