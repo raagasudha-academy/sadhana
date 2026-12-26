@@ -59,7 +59,9 @@ test('authentication screens and sign-out confirmation', async ({ page }) => {
   await page.goto('/?preview=signin');
   await expect(page.getByRole('heading', { name: 'Sign in to Sadhana' })).toBeVisible();
   await expect(page).toHaveScreenshot('sign-in.png');
-  await page.getByRole('button', { name: /Continue to sign in/ }).click();
+  await page.getByRole('textbox', { name: 'Email address or username' }).fill('demo@example.com');
+  await page.getByLabel('Password').fill('preview-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Ananya Rao' })).toBeVisible();
   await page.getByRole('button', { name: 'Account' }).click();
   await page.getByRole('button', { name: 'Sign out' }).click();
