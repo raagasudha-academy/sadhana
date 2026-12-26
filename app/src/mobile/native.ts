@@ -1,6 +1,6 @@
 import { Capacitor, CapacitorHttp } from '@capacitor/core';
 import { KeychainAccess, SecureStorage } from '@aparajita/capacitor-secure-storage';
-import type { MobileStorage, TokenRequest } from './auth';
+import type { CognitoRequest, MobileStorage, TokenRequest } from './auth';
 
 export const isNativeMobile = () => Capacitor.isNativePlatform();
 export const nativeStorage: MobileStorage = {
@@ -89,3 +89,21 @@ export const nativeApiFetch: typeof fetch = async (input, init) => {
     headers: result.headers,
   });
 };
+
+export function createCognitoRequest(issuer: string): CognitoRequest {
+  const region = issuer.match(
+    /^https:\/\/cognito-idp\.([a-z0-9-]+)\.amazonaws\.com\/[a-z0-9-]+_[A-Za-z0-9]+$/,
+  )?.[1];
+  if (!region) throw new Error('Cognito configuration is invalid.');
+  return async (action, body) => {
+    const response = await nativeApiFetch(`https://cognito-idp.${region}.amazonaws.com/`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/x-amz-json-1.1',
+        'X-Amz-Target': `AWSCognitoIdentityProviderService.${action}`,
+      },
+      body: JSON.stringify(body),
+    });
+    return { status: response.status, data: await response.json().catch(() => null) };
+  };
+}
