@@ -41,6 +41,9 @@ function fixture(linked = true) {
   ];
   const api = {
     listSchedule: vi.fn().mockResolvedValue({ records: classes }),
+    myTeacherClasses: vi.fn().mockResolvedValue({
+      records: linked ? classes.filter((record) => record.teacherId === 'TEACHER-ONE') : [],
+    }),
     listOperations: vi.fn(async (kind: string) => ({
       records:
         (
