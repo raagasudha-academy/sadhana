@@ -5,21 +5,34 @@ import { Browser } from '@capacitor/browser';
 import { createSadhanaApi, type StaffResponse } from '../api/sadhanaClient';
 import { MobileAuth } from './auth';
 import { MOBILE_CALLBACK, MOBILE_LOGOUT, mobileConfig } from './config';
-import { isNativeMobile, nativeApiFetch, nativeStorage, tokenRequest } from './native';
+import {
+  createCognitoRequest,
+  isNativeMobile,
+  nativeApiFetch,
+  nativeStorage,
+  tokenRequest,
+} from './native';
 import type { CloudSession } from '../CloudAuth';
 import { createPhoneActions } from './phoneActions';
-import { MobileSignIn } from './MobileAuthUI';
+import { MobilePasswordSignIn } from './MobilePasswordSignIn';
 import './mobile.css';
 
 const MobilePortal = lazy(() => import('./MobilePortal'));
 const config = mobileConfig(import.meta.env);
-const auth = config ? new MobileAuth(config, nativeStorage, tokenRequest) : null;
+const auth = config
+  ? new MobileAuth(
+      config,
+      nativeStorage,
+      tokenRequest,
+      Date.now,
+      createCognitoRequest(config.issuer),
+    )
+  : null;
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Please try again.');
 
 function MobileRoot() {
   const [staff, setStaff] = useState<StaffResponse | null>(null);
   const [loading, setLoading] = useState(true);
-  const [waiting, setWaiting] = useState(false);
   const [error, setError] = useState('');
   const lastCallback = useRef('');
   const api = useMemo(
@@ -55,7 +68,6 @@ function MobileRoot() {
       }
       if (!url.startsWith(MOBILE_CALLBACK + '?') || lastCallback.current === url) return;
       lastCallback.current = url;
-      setWaiting(false);
       setLoading(true);
       setError('');
       try {
@@ -72,9 +84,6 @@ function MobileRoot() {
     const listeners = Promise.all([
       NativeApp.addListener('appUrlOpen', ({ url }) => {
         void handle(url);
-      }),
-      Browser.addListener('browserFinished', () => {
-        if (active) setWaiting(false);
       }),
     ]);
     void listeners
@@ -102,31 +111,31 @@ function MobileRoot() {
     // The native client and API are constant for the lifetime of this build.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-  const signIn = async () => {
-    if (!auth) return;
-    setError('');
-    setWaiting(true);
-    try {
-      await Browser.open({ url: await auth.startLogin() });
-    } catch (e) {
-      setError(message(e));
-      setWaiting(false);
-    }
-  };
   const signOut = async () => {
     setError('');
     try {
       if (!auth) return;
       const result = await auth.signOut();
       setStaff(null);
-      await Browser.open({ url: result.logoutUrl }).catch(() => {
-        setError('Signed out on this device. Browser sign-out could not be completed.');
-      });
+      if (!result.passwordSession) {
+        await Browser.open({ url: result.logoutUrl }).catch(() => {
+          setError('Signed out on this device. Browser sign-out could not be completed.');
+        });
+      }
       if (!result.revoked)
         setError('Signed out on this device. The remote session could not be revoked.');
     } catch (e) {
       setError(message(e));
       throw e;
+    }
+  };
+  const otherSignIn = async () => {
+    if (!auth) return;
+    setError('');
+    try {
+      await Browser.open({ url: await auth.startLogin() });
+    } catch (e) {
+      setError(message(e));
     }
   };
   const cloud = useMemo<CloudSession | null>(() => {
@@ -172,12 +181,15 @@ function MobileRoot() {
       </main>
     );
   return (
-    <MobileSignIn
-      onSignIn={() => void signIn()}
-      waiting={waiting}
-      onCancel={() => setWaiting(false)}
+    <MobilePasswordSignIn
+      auth={auth}
+      onAuthenticated={async () => {
+        setError('');
+        await check();
+      }}
+      onOtherSignIn={otherSignIn}
       unavailable={!config || !isNativeMobile()}
-      error={
+      initialError={
         error ||
         (!config
           ? 'Mobile configuration is missing. Set the mobile environment values before building.'

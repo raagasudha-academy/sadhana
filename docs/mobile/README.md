@@ -8,7 +8,7 @@ The feature branch is `feature/sadhana-mobile-app`. The Capacitor iOS and Androi
 - Teachers see their assigned classes, students, homework and feedback, resources, messages and the read-only academy directory.
 - Students and guardians can switch between authorised linked learners and academies, and use the full learning, attendance, RSVP, practice, resource and profile workflows.
 - Venue creation, editing, archive, restore and eligible deletion use the existing desktop workflows. Fees appear only for Raaga Sudha.
-- Native sign-in uses Cognito authorization code with PKCE and secure device storage. Phone verification, signed media uploads and authenticated operations use the native HTTP transport.
+- Native sign-in uses the Sadhana email and password form with Cognito. Sessions use secure device storage. Other sign-in options can use Cognito hosted sign-in with PKCE. Phone verification, signed media uploads and authenticated operations use the native HTTP transport.
 
 ## Preview locally
 
@@ -23,7 +23,7 @@ The production web build enables the shared responsive portal directly. Phones u
 ## Device testing
 
 1. Copy `.env.mobile.example` to `.env.mobile.local` and populate the public Dev values. Never put client secrets or AWS credentials in these variables.
-2. Use a dedicated public Cognito app client in the existing Dev user pool with authorization code grant, PKCE, the `openid email phone aws.cognito.signin.user.admin` scopes (the last scope is needed for self-service phone verification) and no client secret. Configure the callback `uk.co.sadhana.academy://auth/callback` and logout URL `uk.co.sadhana.academy://auth/logout`.
+2. Use a dedicated public Cognito app client in the existing Dev user pool with `ALLOW_USER_AUTH`, `ALLOW_REFRESH_TOKEN_AUTH` and no client secret. For hosted sign-in options, also enable authorization code grant and the `openid email phone aws.cognito.signin.user.admin` scopes. Configure the callback `uk.co.sadhana.academy://auth/callback` and logout URL `uk.co.sadhana.academy://auth/logout`.
 3. The API authorizer must explicitly include that mobile client ID in its audience. The optional `CognitoMobileAppClientId` SAM parameter defaults to empty. Review a Dev changeset before applying it. The existing web client must remain in the audience.
 4. Set `VITE_MOBILE_COGNITO_ISSUER`, `VITE_MOBILE_COGNITO_CLIENT_ID`, `VITE_MOBILE_COGNITO_DOMAIN` and `VITE_MOBILE_API_URL` for the same Dev environment. Set `VITE_MOBILE_STAGE=dev`.
    To enable the authorised SwaraMitra and Dev controls, also set `VITE_SWARAMITRA_PAIRING_API_URL`, `VITE_SWARAMITRA_PAIRING_STAGE` and `VITE_DEV_ENVIRONMENT_API_URL` to the matching environment values. Keep production and Dev configurations separate.

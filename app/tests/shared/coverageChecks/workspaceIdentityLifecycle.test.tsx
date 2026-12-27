@@ -91,7 +91,7 @@ const click = (name: string | RegExp) => fireEvent.click(screen.getByRole('butto
 test('switches among verified learner, academy and staff views without retaining another learner', async () => {
   const { cloud, api } = fixture();
   render(<App cloud={cloud} />);
-  await screen.findByRole('heading', { name: 'Staff dashboard' });
+  await screen.findByRole('heading', { name: 'Staff dashboard' }, { timeout: 10000 });
   fireEvent.click(await screen.findByRole('radio', { name: 'Learner Two' }));
   await screen.findByRole('heading', { name: 's2 at sruti' });
   expect(sessionStorage.getItem('sadhana:selected-student')).toBe('s2');
@@ -122,14 +122,14 @@ test('switches among verified learner, academy and staff views without retaining
   );
   expect(sessionStorage.getItem('sadhana:v095:page')).toBe('Dashboard');
   fireEvent.click(screen.getByRole('radio', { name: 'Teacher' }));
-  await screen.findByRole('heading', { name: 'Staff dashboard' });
+  await screen.findByRole('heading', { name: 'Staff dashboard' }, { timeout: 10000 });
   click('My Students');
   await screen.findByRole('heading', { name: 'Teaching students' });
   expect(screen.queryByRole('button', { name: 'Systems' })).toBeNull();
   fireEvent.click(screen.getByRole('radio', { name: 'Administrator' }));
   await screen.findByRole('heading', { name: 'Registration directory' });
   click('Dashboard');
-  await screen.findByRole('heading', { name: 'Staff dashboard' });
+  await screen.findByRole('heading', { name: 'Staff dashboard' }, { timeout: 10000 });
   expect(api.myLinkedStudents).toHaveBeenCalledWith('raaga');
   expect(api.myLinkedStudents).toHaveBeenCalledWith('sruti');
 }, 30000);

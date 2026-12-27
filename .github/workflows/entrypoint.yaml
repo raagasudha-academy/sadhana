@@ -53,16 +53,30 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm run verify
+      - name: Check formatting, lint and types
+        run: npm run verify:static
       - name: Test coverage baseline checker
         run: npm run test:coverage:checker
       - name: Measure frontend line coverage
         run: npm run test:coverage
+      - name: Build frontend
+        run: npm run build
       - uses: actions/upload-artifact@v4
         with:
           name: sadhana-frontend-coverage
           path: coverage/coverage-final.json
           retention-days: 7
+
+  frontend-browser:
+    runs-on: macos-15-intel
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
       - name: Restore Playwright browser cache
         uses: actions/cache@v4
         with:
@@ -148,7 +162,7 @@ jobs:
           retention-days: 7
 
   deploy-dev:
-    needs: [frontend, backend, python-helpers, dev-control-tests]
+    needs: [frontend, frontend-browser, backend, python-helpers, dev-control-tests]
     if: >-
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       github.ref != 'refs/heads/feature/app-coverage-audit'
@@ -207,7 +221,7 @@ jobs:
           artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
 
   deploy-dev-api:
-    needs: [frontend, backend, python-helpers, dev-control-tests]
+    needs: [frontend, frontend-browser, backend, python-helpers, dev-control-tests]
     if: >-
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
       github.ref != 'refs/heads/feature/app-coverage-audit'

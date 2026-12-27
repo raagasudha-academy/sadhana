@@ -847,3 +847,29 @@
     gap: 8px;
   }
 }
+
+@media (max-width: 700px) {
+  .student-portal-v119 .v1376-practice-page .sv1276-practice-form input[type='date'] {
+    -webkit-appearance: none;
+    appearance: none;
+    display: block;
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
+    height: auto;
+    min-height: 46px;
+    padding: 12px;
+    text-align: left;
+    line-height: 20px;
+  }
+
+  .student-portal-v119
+    .v1376-practice-page
+    .sv1276-practice-form
+    input[type='date']::-webkit-date-and-time-value {
+    min-height: 1.2em;
+    margin: 0;
+    text-align: left;
+  }
+}

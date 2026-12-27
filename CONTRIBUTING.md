@@ -32,6 +32,8 @@ Sadhana is a modular monolith: a Vite/React frontend and an AWS Lambda backend. 
 4. Run `npm run test:backend:e2e` or `npm run test:frontend:playwright` when the change affects those paths. Run Python helper tests after changing Python helpers.
 5. Document any known test gap or limitation. A passing local suite does not prove deployed AWS behavior.
 
+CI runs frontend unit tests once with coverage enabled. Browser and mobile playground tests run in a separate job, including mobile layout checks and screenshot comparisons. For a focused mobile check locally, run `npm run test:mobile:playground` or pass a spec path after `--`.
+
 ## Phase boundary
 
 Phase 1 establishes a clean, reviewed, tested code baseline in the existing dev environment. Production environment creation and data movement belong to Phase 2 and must wait for the owner's explicit approval after Phase 1 acceptance. Do not change live data or infrastructure as part of routine code cleanup.
