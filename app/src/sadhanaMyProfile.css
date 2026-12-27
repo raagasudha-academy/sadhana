@@ -400,3 +400,18 @@
 .sadhana-profile-phone-sync button {
   justify-self: start;
 }
+
+.sadhana-my-profile .sadhana-family-confirm {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px 9px;
+}
+.sadhana-my-profile .sadhana-family-confirm input {
+  width: 18px;
+  min-height: 18px;
+  padding: 0;
+}
+.sadhana-family-confirm small {
+  grid-column: 2;
+}

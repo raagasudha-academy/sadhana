@@ -42,7 +42,7 @@ function groupFamilyStudents(
   ];
   const byName = new Map<string, FamilyStudent[]>();
   for (const student of uniqueStudents) {
-    const displayName = displayNames[familyStudentKey(student)]?.trim() || student.name;
+    const displayName = student.name;
     const normalizedName = displayName
       .trim()
       .normalize('NFKC')
@@ -87,11 +87,11 @@ const EMPTY: Profile = {
 function FamilyStudentProfile({
   cloud,
   child,
-  embedded = false,
+  students = [child],
 }: {
   cloud: CloudSession;
   child: FamilyStudent;
-  embedded?: boolean;
+  students?: FamilyStudent[];
 }) {
   const [details, setDetails] = useState<Awaited<
     ReturnType<CloudSession['api']['learnerExtras']>
@@ -101,32 +101,44 @@ function FamilyStudentProfile({
   const [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [notice, setNotice] = useState('');
-  const load = async () => {
-    const [profile, media] = await Promise.all([
-      cloud.api.learnerExtras(child.institution, child.id),
-      cloud.api.listLearnerMedia(child.institution, child.id),
-    ]);
-    setDetails(profile);
-    setDisplayName(profile.profile.preferredName || profile.student.name);
-    const photo = media.records
+  const [confirmed, setConfirmed] = useState(false);
+  const [loadedProfiles, setLoadedProfiles] = useState<
+    Array<{
+      student: FamilyStudent;
+      profile: Awaited<ReturnType<CloudSession['api']['learnerExtras']>>;
+    }>
+  >([]);
+  const needsConfirmation = new Set(students.map((student) => student.id)).size > 1;
+  const studentKeys = students.map(familyStudentKey).join('|');
+  const readProfiles = async () => {
+    const profiles = await Promise.all(
+      students.map(async (student) => {
+        const [profile, media] = await Promise.all([
+          cloud.api.learnerExtras(student.institution, student.id),
+          cloud.api.listLearnerMedia(student.institution, student.id),
+        ]);
+        return { student, profile, media };
+      }),
+    );
+    return profiles;
+  };
+  const applyProfiles = (profiles: Awaited<ReturnType<typeof readProfiles>>) => {
+    const first = profiles[0].profile;
+    setLoadedProfiles(profiles);
+    setDetails(first);
+    setDisplayName(first.profile.preferredName || first.student.name);
+    const photo = profiles
+      .flatMap(({ media }) => media.records)
       .filter((item) => item.purpose === 'profile' && item.mime.startsWith('image/'))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     setPhotoUrl(photo?.url || '');
   };
+  const load = async () => applyProfiles(await readProfiles());
   useEffect(() => {
     let active = true;
-    Promise.all([
-      cloud.api.learnerExtras(child.institution, child.id),
-      cloud.api.listLearnerMedia(child.institution, child.id),
-    ])
-      .then(([profile, media]) => {
-        if (!active) return;
-        setDetails(profile);
-        setDisplayName(profile.profile.preferredName || profile.student.name);
-        const photo = media.records
-          .filter((item) => item.purpose === 'profile' && item.mime.startsWith('image/'))
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
-        setPhotoUrl(photo?.url || '');
+    readProfiles()
+      .then((profiles) => {
+        if (active) applyProfiles(profiles);
       })
       .catch((e) => {
         if (active) setError(e instanceof Error ? e.message : 'Could not load this child profile');
@@ -134,20 +146,33 @@ function FamilyStudentProfile({
     return () => {
       active = false;
     };
-  }, [cloud.api, child.id, child.institution]);
+    // The keys identify the academy records represented by this editor.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cloud.api, studentKeys]);
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!details || busy) return;
+    if (!details || busy || (needsConfirmation && !confirmed)) return;
     setBusy(true);
     setError('');
     setNotice('');
     try {
-      await cloud.api.saveLearnerProfile(child.institution, child.id, {
-        preferredName: displayName,
-        phone: details.profile.phone,
-        about: details.profile.about,
-        expectedVersion: details.profile.version,
-      });
+      // Preserve the versions shown when the editor loaded so concurrent edits
+      // are detected. A shared canonical person needs only one name write.
+      const unique = [
+        ...new Map(loadedProfiles.map((entry) => [entry.student.id, entry])).values(),
+      ];
+      const results = await Promise.allSettled(
+        unique.map(({ student, profile }) =>
+          cloud.api.saveLearnerProfile(student.institution, student.id, {
+            preferredName: displayName,
+            phone: profile.profile.phone,
+            about: profile.profile.about,
+            expectedVersion: profile.profile.version,
+          }),
+        ),
+      );
+      if (results.some((result) => result.status === 'rejected'))
+        throw Error('Some profiles could not be updated. Refresh and retry to synchronise them.');
       await load();
       setNotice('Display name updated.');
     } catch (e) {
@@ -157,25 +182,36 @@ function FamilyStudentProfile({
     }
   };
   const upload = async (file: File | undefined) => {
-    if (!file || busy) return;
+    if (!file || busy || (needsConfirmation && !confirmed)) return;
     setBusy(true);
     setError('');
     setNotice('');
     try {
       const image = await jpegData(file),
         blob = await (await fetch(image)).blob();
-      const signed = await cloud.api.beginLearnerMedia(child.institution, child.id, {
-        mime: 'image/jpeg',
-        size: blob.size,
-        purpose: 'profile',
-      });
-      const result = await (cloud.fetcher || fetch)(signed.uploadUrl, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'image/jpeg' },
-        body: blob,
-      });
-      if (!result.ok) throw Error(`Photo upload failed (${result.status}).`);
-      await cloud.api.finishLearnerMedia(child.institution, child.id, signed.key, 'profile');
+      const results = await Promise.allSettled(
+        students.map(async (student) => {
+          const signed = await cloud.api.beginLearnerMedia(student.institution, student.id, {
+            mime: 'image/jpeg',
+            size: blob.size,
+            purpose: 'profile',
+          });
+          const result = await (cloud.fetcher || fetch)(signed.uploadUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': 'image/jpeg' },
+            body: blob,
+          });
+          if (!result.ok) throw Error(`Photo upload failed (${result.status}).`);
+          await cloud.api.finishLearnerMedia(
+            student.institution,
+            student.id,
+            signed.key,
+            'profile',
+          );
+        }),
+      );
+      if (results.some((result) => result.status === 'rejected'))
+        throw Error('Some photos could not be updated. Refresh and retry the upload.');
       await load();
       setNotice('Profile picture updated.');
     } catch (e) {
@@ -193,6 +229,17 @@ function FamilyStudentProfile({
       )}
       {details ? (
         <form className="sadhana-family-child-form" onSubmit={(e) => void save(e)}>
+          {needsConfirmation && (
+            <label className="sadhana-family-confirm">
+              <input
+                type="checkbox"
+                checked={confirmed}
+                onChange={(e) => setConfirmed(e.target.checked)}
+              />
+              These academy records belong to the same child
+              <small>Confirm before updating the name or picture for both records.</small>
+            </label>
+          )}
           <label>
             Name shown in the portal
             <input
@@ -208,7 +255,7 @@ function FamilyStudentProfile({
             <input
               type="file"
               accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif"
-              disabled={busy}
+              disabled={busy || (needsConfirmation && !confirmed)}
               onChange={(e) => {
                 const file = e.currentTarget.files?.[0];
                 void upload(file);
@@ -217,7 +264,10 @@ function FamilyStudentProfile({
             />
             <small>JPG, PNG, WebP or HEIC · up to 20 MB. Resized before upload.</small>
           </label>
-          <button type="submit" disabled={busy || !displayName.trim()}>
+          <button
+            type="submit"
+            disabled={busy || !displayName.trim() || (needsConfirmation && !confirmed)}
+          >
             {busy ? 'Saving…' : 'Save name'}
           </button>
           {notice && (
@@ -231,7 +281,6 @@ function FamilyStudentProfile({
       )}
     </>
   );
-  if (embedded) return <div className="sadhana-family-child-editor">{content}</div>;
   return (
     <section
       className="sadhana-profile-panel sadhana-family-child-profile"
@@ -247,9 +296,25 @@ function FamilyStudentProfile({
         </div>
         <div>
           <h3>{displayName || child.name}</h3>
-          <p>{child.rollNumber ? `Student · ${child.rollNumber}` : 'Family student profile'}</p>
+          <p>
+            {students.length > 1
+              ? `Student profile · ${students.length} academies`
+              : child.rollNumber
+                ? `Student · ${child.rollNumber}`
+                : 'Family student profile'}
+          </p>
         </div>
       </div>
+      {students.length > 1 && (
+        <ul className="sadhana-family-academy-rolls" aria-label="Academy roll numbers">
+          {students.map((student) => (
+            <li key={familyStudentKey(student)}>
+              <span>{academyName(student.institution)}</span>
+              {student.rollNumber && <strong>{student.rollNumber}</strong>}
+            </li>
+          ))}
+        </ul>
+      )}
       {content}
     </section>
   );
@@ -264,41 +329,7 @@ function FamilyStudentGroupProfile({
   if (group.students.length === 1) {
     return <FamilyStudentProfile cloud={cloud} child={group.students[0]} />;
   }
-  return (
-    <section
-      className="sadhana-profile-panel sadhana-family-child-profile sadhana-family-child-group"
-      aria-label={`${group.name} profile`}
-    >
-      <div className="sadhana-family-child-heading">
-        <div className="sadhana-family-child-avatar">
-          <span>{(group.name || 'S').slice(0, 1).toUpperCase()}</span>
-        </div>
-        <div>
-          <h3>{group.name}</h3>
-          <p>Student profile · {group.students.length} academies</p>
-        </div>
-      </div>
-      <ul className="sadhana-family-academy-rolls" aria-label="Academy roll numbers">
-        {group.students.map((student) => (
-          <li key={familyStudentKey(student)}>
-            <span>{academyName(student.institution)}</span>
-            {student.rollNumber && <strong>{student.rollNumber}</strong>}
-          </li>
-        ))}
-      </ul>
-      <div className="sadhana-family-academy-editors">
-        {group.students.map((student) => (
-          <details key={familyStudentKey(student)}>
-            <summary>
-              Edit {academyName(student.institution)} profile
-              {student.rollNumber ? ` · ${student.rollNumber}` : ''}
-            </summary>
-            <FamilyStudentProfile cloud={cloud} child={student} embedded />
-          </details>
-        ))}
-      </div>
-    </section>
-  );
+  return <FamilyStudentProfile cloud={cloud} child={group.students[0]} students={group.students} />;
 }
 export default function SadhanaMyProfile({
   cloud,
