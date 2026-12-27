@@ -203,6 +203,14 @@ export function createSadhanaApi({ baseUrl, getAccessToken, fetcher = fetch }: S
     return method === 'GET' ? limitRead(perform) : perform();
   };
   return {
+    recordPortalView: (academy: 'sruti' | 'raaga') =>
+      request<{ ok: boolean }>('POST', '/me/usage-count', { body: { academy } }),
+    portalUsage: (range: AnalyticsRange) =>
+      request<{
+        range: AnalyticsRange;
+        checkedAt: string;
+        counts: Array<{ academy: 'sruti' | 'raaga'; views: number }>;
+      }>('GET', '/website-analytics/portal-usage', { params: { range } }),
     websiteAnalytics: (range: AnalyticsRange) =>
       request<WebsiteAnalyticsReport>('GET', '/website-analytics', { params: { range } }),
     listSwaraMitraPreferences: (institution: InstitutionId, classId: string) =>

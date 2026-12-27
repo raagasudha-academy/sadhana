@@ -98,10 +98,6 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
     cloud?.staff.photoUrl || teacherPortraitFallbackUrl(cloud?.staff.displayName || ''),
   );
   const [phoneSyncPrompt, setPhoneSyncPrompt] = useState(false);
-  const [analyticsGuardian, setAnalyticsGuardian] = useState<{
-    subject: string;
-    verified: boolean;
-  } | null>(null);
   const [phoneGateRetry, setPhoneGateRetry] = useState(0);
   const [phoneGate, setPhoneGate] = useState<{
     subject: string;
@@ -119,10 +115,6 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
       .then((profile) => {
         if (active) {
           setOwnPhotoUrl(profile.photoUrl || fallbackPhoto);
-          setAnalyticsGuardian({
-            subject: cloud.staff.subject,
-            verified: profile.hasGuardianProfile === true,
-          });
           const requiresPhoneSetup =
             (profile.hasGuardianProfile || cloud.staff.role === 'learner') &&
             (profile.phoneVerificationRequired || profile.phoneSyncRequired);
@@ -1967,30 +1959,9 @@ export default function App({ cloud }: { cloud?: CloudSession } = {}) {
           </div>
         </main>
         <SadhanaAnalytics
-          key={`${cloud?.staff.subject || 'anonymous'}:${currentWorkspace}:${currentRole}:${visibleStudentChoice?.kind || ''}`}
+          api={cloud?.api}
+          sessionKey={cloud?.staff.subject}
           workspace={currentWorkspace}
-          accessRole={
-            !cloud
-              ? undefined
-              : studentMode
-                ? cloud.staff.role === 'learner' &&
-                  analyticsGuardian?.subject === cloud.staff.subject &&
-                  analyticsGuardian.verified &&
-                  visibleStudentChoice?.kind === 'guardian'
-                  ? 'parent'
-                  : undefined
-                : cloud.staff.role === 'admin'
-                  ? teacherMode
-                    ? 'teacher'
-                    : 'admin'
-                  : cloud.staff.role === 'viewer'
-                    ? verifiedTeachingInstitutions.length
-                      ? 'teacher'
-                      : 'viewer'
-                    : verifiedTeachingInstitutions.length
-                      ? 'teacher'
-                      : undefined
-          }
           page={activePage}
         />
         <footer className="main-footer">

@@ -15,6 +15,10 @@ export default function WebsiteAnalytics({ cloud }: { cloud: CloudSession }) {
   const [range, setRange] = useState<AnalyticsRange>('total');
   const [report, setReport] = useState<WebsiteAnalyticsReport | null>(null);
   const [error, setError] = useState('');
+  const [portal, setPortal] = useState<Awaited<
+    ReturnType<CloudSession['api']['portalUsage']>
+  > | null>(null);
+  const [portalError, setPortalError] = useState('');
   const [loading, setLoading] = useState(true);
   const [refresh, setRefresh] = useState(0);
 
@@ -25,21 +29,28 @@ export default function WebsiteAnalytics({ cloud }: { cloud: CloudSession }) {
       if (pending || !active) return;
       pending = true;
       setLoading(true);
-      try {
-        const data = await cloud.api.websiteAnalytics(range);
-        if (active) {
-          setReport(data);
+      const [web, usage] = await Promise.allSettled([
+        cloud.api.websiteAnalytics(range),
+        cloud.api.portalUsage(range),
+      ]);
+      if (active) {
+        if (web.status === 'fulfilled') {
+          setReport(web.value);
           setError('');
-        }
-      } catch (cause) {
-        if (active) {
+        } else {
           setReport(null);
-          setError(cause instanceof Error ? cause.message : 'Could not load website analytics.');
+          setError('Google Analytics website reports are unavailable.');
         }
-      } finally {
-        pending = false;
-        if (active) setLoading(false);
+        if (usage.status === 'fulfilled') {
+          setPortal(usage.value);
+          setPortalError('');
+        } else {
+          setPortal(null);
+          setPortalError('Sadhana usage counts are unavailable.');
+        }
       }
+      pending = false;
+      if (active) setLoading(false);
     };
     void load();
     const timer = window.setInterval(() => {
@@ -52,6 +63,13 @@ export default function WebsiteAnalytics({ cloud }: { cloud: CloudSession }) {
   }, [cloud.api, range, refresh]);
 
   const current = report?.range === range ? report : null;
+  const portalCurrent = portal?.range === range ? portal : null;
+  const websiteRows = (current?.properties || []).filter((p) => !p.key.endsWith('-sadhana'));
+  const portalRows = (['sruti', 'raaga'] as const).map((academy) => ({
+    key: `${academy}-sadhana`,
+    label: academy === 'sruti' ? 'Śruti Sadhana' : 'Raaga Sudha Sadhana',
+    views: portalCurrent?.counts.find((c) => c.academy === academy)?.views ?? null,
+  }));
   return (
     <section className="website-analytics" aria-labelledby="website-analytics-title">
       <header className="website-analytics-header">
@@ -79,19 +97,19 @@ export default function WebsiteAnalytics({ cloud }: { cloud: CloudSession }) {
         </label>
         <p aria-live="polite">
           {loading
-            ? 'Checking Google Analytics…'
+            ? 'Checking analytics…'
             : current
               ? `Last checked ${new Date(current.checkedAt).toLocaleString('en-GB')}`
               : 'No report available'}
         </p>
       </div>
-      {error && (
+      {(error || portalError) && (
         <p role="alert" className="website-analytics-error">
-          {error}
+          {[error, portalError].filter(Boolean).join(' ')}
         </p>
       )}
       <div className="website-analytics-grid">
-        {(current?.properties || []).map((property) => (
+        {[...websiteRows, ...portalRows].map((property) => (
           <article className="website-analytics-card" key={property.key}>
             <h2>{property.label}</h2>
             <strong className={property.views === null ? 'is-unavailable' : undefined}>
@@ -103,8 +121,9 @@ export default function WebsiteAnalytics({ cloud }: { cloud: CloudSession }) {
       </div>
       <p className="website-analytics-note">
         Refreshes every minute while this page is open. Google Analytics may take time to process
-        recent views. Total includes available GA4 history. Sadhana counts consenting adult staff
-        and verified parents. Student activity is excluded.
+        recent website views. Website totals include available GA4 history. Sadhana counts signed-in
+        page views from the start of aggregate counting, including students, parents, teachers and
+        admins. These are views, not unique people. Paused browsers are excluded.
       </p>
     </section>
   );
