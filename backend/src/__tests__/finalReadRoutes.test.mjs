@@ -68,6 +68,19 @@ const run = (path, options = {}) =>
   );
 const reset = () => calls.splice(0);
 
+test('teacher class choices require academy access and use canonical assignments', async () => {
+  reset();
+  const response = await run('teachers/me/classes');
+  assert.equal(response.status, 200);
+  assert.deepEqual(
+    calls.filter((entry) => entry[0] === 'directory'),
+    [['directory', 'teacherClasses', 'raaga']],
+  );
+  await assert.rejects(() => run('teachers/me/classes', { query: { institution: 'sruti' } }), {
+    status: 403,
+  });
+});
+
 test('existing M9/live mode unchanged: no reader, no guard invocation', async () => {
   reset();
   assert.equal(await run('classes', { env: { SADHANA_ENTITY_TABLE_SET: 'm9' } }), undefined);

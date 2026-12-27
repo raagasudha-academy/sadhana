@@ -5,7 +5,7 @@ export type CanonicalReadDependencies = {
   assertConfigured: () => void;
   schedule: (institution: Scope) => Promise<unknown>;
   directory: (
-    action: 'teacherMe' | 'teacherLinks' | 'teachers' | 'classes' | 'venues',
+    action: 'teacherMe' | 'teacherClasses' | 'teacherLinks' | 'teachers' | 'classes' | 'venues',
     institution: Institution,
     claims: RouteContext['claims'],
   ) => Promise<any>;

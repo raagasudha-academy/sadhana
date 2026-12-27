@@ -13,6 +13,8 @@ export async function finalReadRoute(context, readers, access, env = process.env
   const root = parts[0];
   const ownSummary = root === 'me' && parts.length === 1;
   const teacherMe = root === 'teachers' && parts.length === 2 && parts[1] === 'me';
+  const teacherClasses =
+    root === 'teachers' && parts.length === 3 && parts[1] === 'me' && parts[2] === 'classes';
   const teacherLinks = root === 'schedule' && parts.length === 2 && parts[1] === 'teacher-links';
   const plainDirectory = ['classes', 'venues', 'teachers'].includes(root) && parts.length === 1;
   const schedule = root === 'schedule' && parts.length === 1;
@@ -24,6 +26,7 @@ export async function finalReadRoute(context, readers, access, env = process.env
   if (!(
     ownSummary ||
     teacherMe ||
+    teacherClasses ||
     teacherLinks ||
     plainDirectory ||
     schedule ||
@@ -75,10 +78,16 @@ export async function finalReadRoute(context, readers, access, env = process.env
     return { status: 200, body: await readers.directory('teacherLinks', institution, claims) };
   }
 
-  if (schedule || teacherMe || plainDirectory) {
+  if (schedule || teacherMe || teacherClasses || plainDirectory) {
     access.view(claims, institution);
     if (schedule) return { status: 200, body: await readers.schedule(institution) };
-    const action = teacherMe ? 'teacherMe' : root === 'teachers' ? 'teachers' : root;
+    const action = teacherClasses
+      ? 'teacherClasses'
+      : teacherMe
+        ? 'teacherMe'
+        : root === 'teachers'
+          ? 'teachers'
+          : root;
     return { status: 200, body: await readers.directory(action, institution, claims) };
   }
 

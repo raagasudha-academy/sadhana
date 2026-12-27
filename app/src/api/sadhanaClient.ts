@@ -1412,6 +1412,10 @@ export function createSadhanaApi({ baseUrl, getAccessToken, fetcher = fetch }: S
       request<{ linked: boolean; teacherId: string | null }>('GET', '/teachers/me', {
         institution,
       }),
+    myTeacherClasses: (institution: InstitutionId) =>
+      request<{ records: ScheduleRecord[]; more: boolean }>('GET', '/teachers/me/classes', {
+        institution,
+      }),
     listTeachers: (institution: InstitutionId) =>
       request<{ records: TeacherRecord[]; more: boolean }>('GET', '/teachers', { institution }),
     createTeacher: (institution: InstitutionId, data: ResourcePayload) =>

@@ -12,6 +12,11 @@ import { classTimeZone, classTimeZoneForName, indiaClassTimeDefaults } from './c
 
 export type CompatibleEntity = 'classes' | 'sessions' | 'events' | 'venues' | 'people';
 export type CompatibleItem = {
+  personId?: string;
+  personTypes?: string[];
+  cognitoSub?: string;
+  status?: string;
+  teacherPersonIds?: string[];
   institutionId?: string;
   institutionIds?: string[];
   recordType?: string;

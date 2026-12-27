@@ -135,7 +135,7 @@ export default function AdminStudentWork({
     setScopeBusy(true);
     setError('');
     Promise.all([
-      cloud.api.listSchedule(institution),
+      teacherMode ? cloud.api.myTeacherClasses(institution) : cloud.api.listSchedule(institution),
       cloud.api.listOperations('enrolment', institution),
       cloud.api.listOperations('student', institution),
       teacherMode ? cloud.api.myTeacherIdentity(institution) : Promise.resolve(null),
@@ -147,11 +147,10 @@ export default function AdminStudentWork({
         if (teacherMode) {
           if (!teacherIdentity?.linked || !teacherIdentity.teacherId)
             throw new Error('Verified teacher profile required to view assigned student work.');
+          // The server returns canonical master assignments. Dated calendar
+          // changes can carry a different teacher from the homework master.
           schedule = schedule.filter(
-            (record) =>
-              record.recordType === 'class' &&
-              record.lifecycleStatus !== 'archived' &&
-              String(record.teacherId || '') === teacherIdentity.teacherId,
+            (record) => record.recordType === 'class' && record.lifecycleStatus !== 'archived',
           );
         }
         setScopeData({

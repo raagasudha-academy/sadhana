@@ -13,6 +13,7 @@ import type { CompatibleItem, CompatClient } from './compatibility.ts';
 import type { Claims, InstitutionId } from './model.ts';
 import { demandViewInstitution, permittedInstitutions } from './model.ts';
 import { filterVenuesForInstitution } from './venueVisibility.ts';
+import { matchingCognitoPerson } from './finalAccessCore.mjs';
 
 export type DirectoryEntity = 'people' | 'venues' | 'classes';
 const MAX_ROWS: Record<DirectoryEntity, number> = { people: 1000, venues: 500, classes: 1500 };
@@ -123,6 +124,34 @@ export function presentM9Classes(inst: InstitutionId, claims: Claims, items: Com
     .filter((item) => item.institutionId === inst)
     .map((item) => legacyRecord(item))
     .filter((row) => row.institution === inst && typeof row.id === 'string' && row.id.length > 0);
+  return { records, more: false as const };
+}
+
+/** Match the same canonical master assignment used by homework authorization. */
+export function presentAssignedTeacherClasses(
+  inst: InstitutionId,
+  claims: Claims,
+  people: CompatibleItem[],
+  classes: CompatibleItem[],
+) {
+  demandViewInstitution(claims, inst);
+  const person = matchingCognitoPerson(people, claims.sub, inst);
+  if (!person?.personTypes?.includes('teacher')) return { records: [], more: false as const };
+  const records = classes
+    .filter((item) => {
+      const cls = item as Record<string, any>;
+      return (
+        cls.institutionId === inst &&
+        cls.status !== 'archived' &&
+        Array.isArray(cls.teacherPersonIds) &&
+        cls.teacherPersonIds.includes(person.personId)
+      );
+    })
+    .map((item): Record<string, any> => ({
+      ...legacyRecord(item),
+      id: (item as Record<string, any>).classId,
+    }))
+    .filter((row) => typeof row.id === 'string' && row.recordType === 'class');
   return { records, more: false as const };
 }
 
@@ -291,6 +320,11 @@ export function makeM95DirectoryReader(
     async teacherMe(inst: InstitutionId, claims: Claims) {
       demandViewInstitution(claims, inst);
       return presentM9TeacherIdentity(inst, claims, await peopleForSubject(claims.sub));
+    },
+    async teacherClasses(inst: InstitutionId, claims: Claims) {
+      demandViewInstitution(claims, inst);
+      const [people, classes] = await Promise.all([peopleForSubject(claims.sub), scan('classes')]);
+      return presentAssignedTeacherClasses(inst, claims, people, classes);
     },
     async teacherLinks(inst: InstitutionId, claims: Claims) {
       demandViewInstitution(claims, inst);
