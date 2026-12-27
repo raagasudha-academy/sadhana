@@ -27,6 +27,7 @@ import { m9FinalLearnerRoutes } from './routes/finalLearnerRoutes.ts';
 import { familyRoutes } from './routes/familyRoutes.ts';
 import { staffRoutes } from './routes/staffRoutes.ts';
 import { websiteAnalyticsRoutes } from './routes/websiteAnalyticsRoutes.ts';
+import { portalUsageRoutes } from './routes/portalUsageRoutes.ts';
 import { registrationRoutes } from './routes/registrationRoutes.ts';
 import { m10RegistrationCutoverRoutes } from './routes/registrationCutoverRoutes.ts';
 import { m10IdentityFrontendRoutes } from './routes/identityFrontendRoutes.ts';
@@ -700,6 +701,10 @@ export function createHandler(
       const query = event.queryStringParameters ?? {};
       const inst = query.institution as InstitutionId;
       const routeContext = { event, parts, method, query, inst, claims, groups };
+      {
+        const response = await portalUsageRoutes(routeContext);
+        if (response) return response;
+      }
       {
         const response = await websiteAnalyticsRoutes(routeContext);
         if (response) return response;
