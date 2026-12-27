@@ -4,6 +4,7 @@ import {
   makeM95DirectoryReader,
   presentM9Teachers,
   presentM9TeacherIdentity,
+  presentAssignedTeacherClasses,
   presentM9Venues,
   sameDirectoryRows,
 } from '../directoryCompatibility.ts';
@@ -56,6 +57,32 @@ const srutiVenueClass = {
   legacyPayload: { id: 'CLASS-SRUTI-1', institution: 'sruti' },
 };
 const photo = async (sub: string) => `photo/${sub}`;
+test('homework class choices use canonical master assignments, ignoring dated teacher changes', () => {
+  const person = { ...teacher, status: 'active', cognitoSub: 'cognito-1' };
+  const master = (id: string, teacherPersonIds: string[]) => ({
+    classId: id,
+    institutionId: 'raaga',
+    status: 'confirmed',
+    teacherPersonIds,
+    legacyPayload: { id, recordType: 'class', institution: 'raaga', teacherId: 'old' },
+  });
+  const classes = [
+    master('CLASS-DURHAM', ['T1']),
+    master('CLASS-ONLINE', ['T2']),
+    { ...master('CLASS-ARCHIVED', ['T1']), status: 'archived' },
+    { ...master('CLASS-SRUTI', ['T1']), institutionId: 'sruti' },
+  ];
+  const result = presentAssignedTeacherClasses('raaga', admin, [person], classes);
+  assert.deepEqual(
+    result.records.map((row) => row.id),
+    ['CLASS-DURHAM'],
+  );
+  assert.deepEqual(
+    presentAssignedTeacherClasses('raaga', admin, [{ ...person, status: 'inactive' }], classes)
+      .records,
+    [],
+  );
+});
 test('teacher API retains legacy field shapes and privately hides Cognito subjects from viewers', async () => {
   const a = await presentM9Teachers('raaga', admin, [teacher], photo);
   const b = await presentM9Teachers('raaga', viewer, [teacher], photo);
