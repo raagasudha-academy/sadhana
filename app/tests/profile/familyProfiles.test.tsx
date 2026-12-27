@@ -100,6 +100,7 @@ it('shows one card with both academy roll numbers for a matching child', async (
         profile: { preferredName: '', phone: '', about: '', version: 1 },
       })),
       listLearnerMedia: vi.fn().mockResolvedValue({ records: [] }),
+      saveLearnerProfile: vi.fn().mockResolvedValue({ updated: true, version: 2 }),
     },
   } as any;
   render(<SadhanaMyProfile cloud={cloud} familyStudents={students} />);
@@ -107,7 +108,152 @@ it('shows one card with both academy roll numbers for a matching child', async (
   expect(card.textContent).toContain('RS-001');
   expect(card.textContent).toContain('SR-002');
   expect(screen.getAllByRole('heading', { name: 'Test Learner' })).toHaveLength(1);
-  expect(screen.getByText('Edit Raagasudha profile · RS-001')).toBeTruthy();
-  expect(screen.getByText('Edit Śruti Vedam profile · SR-002')).toBeTruthy();
-  await waitFor(() => expect(cloud.api.learnerExtras).toHaveBeenCalledWith('sruti', 'sruti-1'));
+  const name = await screen.findByRole('textbox', { name: /Name shown in the portal/ });
+  expect(screen.getAllByRole('textbox', { name: /Name shown in the portal/ })).toHaveLength(1);
+  const confirm = screen.getByRole('checkbox', {
+    name: /These academy records belong to the same child/,
+  });
+  expect((screen.getByRole('button', { name: 'Save name' }) as HTMLButtonElement).disabled).toBe(
+    true,
+  );
+  fireEvent.click(confirm);
+  fireEvent.change(name, { target: { value: 'Updated Learner' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
+  await waitFor(() => expect(cloud.api.saveLearnerProfile).toHaveBeenCalledTimes(2));
+  expect(cloud.api.saveLearnerProfile).toHaveBeenCalledWith('raaga', 'raaga-1', {
+    preferredName: 'Updated Learner',
+    phone: '',
+    about: '',
+    expectedVersion: 1,
+  });
+  expect(cloud.api.saveLearnerProfile).toHaveBeenCalledWith('sruti', 'sruti-1', {
+    preferredName: 'Updated Learner',
+    phone: '',
+    about: '',
+    expectedVersion: 1,
+  });
+  expect(await screen.findByText('Display name updated.')).toBeTruthy();
+});
+
+it('writes shared canonical names once when both roll numbers use the same student ID', async () => {
+  const cloud = {
+    staff: { subject: 'guardian-sub', displayName: 'Guardian' },
+    api: {
+      getMyProfile: vi.fn().mockResolvedValue({
+        name: 'Guardian',
+        givenName: '',
+        familyName: '',
+        email: '',
+        phone: '',
+      }),
+      learnerExtras: vi.fn().mockResolvedValue({
+        student: { id: 'PERSON-1', name: 'Test Learner' },
+        profile: { preferredName: '', phone: '', about: '', version: 1 },
+      }),
+      listLearnerMedia: vi.fn().mockResolvedValue({ records: [] }),
+      saveLearnerProfile: vi.fn().mockResolvedValue({ updated: true, version: 2 }),
+    },
+  } as any;
+  render(
+    <SadhanaMyProfile
+      cloud={cloud}
+      familyStudents={[
+        {
+          id: 'PERSON-1',
+          name: 'Test Learner',
+          rollNumber: 'RS-001',
+          institution: 'raaga',
+          kind: 'guardian',
+        },
+        {
+          id: 'PERSON-1',
+          name: 'Test Learner',
+          rollNumber: 'SR-002',
+          institution: 'sruti',
+          kind: 'guardian',
+        },
+      ]}
+    />,
+  );
+  await screen.findByRole('textbox', { name: /Name shown in the portal/ });
+  expect(screen.queryByRole('checkbox', { name: /same child/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Save name' }));
+  await waitFor(() => expect(cloud.api.saveLearnerProfile).toHaveBeenCalledTimes(1));
+});
+
+it('uploads one selected picture to both confirmed academy records', async () => {
+  const cloud = {
+    staff: { subject: 'guardian-sub', displayName: 'Guardian' },
+    fetcher: vi.fn().mockResolvedValue({ ok: true }),
+    api: {
+      getMyProfile: vi
+        .fn()
+        .mockResolvedValue({
+          name: 'Guardian',
+          givenName: '',
+          familyName: '',
+          email: '',
+          phone: '',
+        }),
+      learnerExtras: vi.fn(async (_institution, id) => ({
+        student: { id, name: 'Test Learner' },
+        profile: { preferredName: '', phone: '', about: '', version: 1 },
+      })),
+      listLearnerMedia: vi.fn().mockResolvedValue({ records: [] }),
+      beginLearnerMedia: vi.fn(async (_institution, id) => ({
+        uploadUrl: 'https://upload.example/' + id,
+        key: id,
+      })),
+      finishLearnerMedia: vi.fn().mockResolvedValue({}),
+    },
+  } as any;
+  render(
+    <SadhanaMyProfile
+      cloud={cloud}
+      familyStudents={[
+        {
+          id: 'PERSON-1',
+          name: 'Test Learner',
+          rollNumber: 'RS-001',
+          institution: 'raaga',
+          kind: 'guardian',
+        },
+        {
+          id: 'PERSON-2',
+          name: 'Test Learner',
+          rollNumber: 'SR-002',
+          institution: 'sruti',
+          kind: 'guardian',
+        },
+      ]}
+    />,
+  );
+  const picture = (await screen.findByLabelText(/^Profile picture/)) as HTMLInputElement;
+  expect(picture.disabled).toBe(true);
+  fireEvent.click(
+    screen.getByRole('checkbox', { name: /These academy records belong to the same child/ }),
+  );
+  // The browser image decoder is exercised in Playwright. Supply its result here.
+  const photo = await import('../../src/ProfilePhotoUpload');
+  const encode = vi.spyOn(photo, 'jpegData').mockResolvedValue('data:image/jpeg;base64,YQ==');
+  try {
+    fireEvent.change(picture, {
+      target: { files: [new File(['a'], 'photo.jpg', { type: 'image/jpeg' })] },
+    });
+    expect(await screen.findByText('Profile picture updated.')).toBeTruthy();
+    expect(cloud.api.finishLearnerMedia).toHaveBeenCalledWith(
+      'raaga',
+      'PERSON-1',
+      'PERSON-1',
+      'profile',
+    );
+    expect(cloud.api.finishLearnerMedia).toHaveBeenCalledWith(
+      'sruti',
+      'PERSON-2',
+      'PERSON-2',
+      'profile',
+    );
+  } finally {
+    encode.mockRestore();
+  }
 });
