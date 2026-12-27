@@ -186,15 +186,13 @@ it('uploads one selected picture to both confirmed academy records', async () =>
     staff: { subject: 'guardian-sub', displayName: 'Guardian' },
     fetcher: vi.fn().mockResolvedValue({ ok: true }),
     api: {
-      getMyProfile: vi
-        .fn()
-        .mockResolvedValue({
-          name: 'Guardian',
-          givenName: '',
-          familyName: '',
-          email: '',
-          phone: '',
-        }),
+      getMyProfile: vi.fn().mockResolvedValue({
+        name: 'Guardian',
+        givenName: '',
+        familyName: '',
+        email: '',
+        phone: '',
+      }),
       learnerExtras: vi.fn(async (_institution, id) => ({
         student: { id, name: 'Test Learner' },
         profile: { preferredName: '', phone: '', about: '', version: 1 },
