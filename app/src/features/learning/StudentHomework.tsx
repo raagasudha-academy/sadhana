@@ -24,6 +24,7 @@ export function StudentHomework({ context }: { context: StudentPortalContext }) 
     submissionEditable,
     submissionBusy,
     error,
+    message,
     setConfirmHomework,
     attachments,
     uploadHomeworkFiles,
@@ -207,10 +208,17 @@ export function StudentHomework({ context }: { context: StudentPortalContext }) 
                   </label>
                   <div className="sv1278-upload-note">
                     <strong>Attachments · {submission.attachmentIds.length}/4</strong>
+                    <p className="sv1278-attachment-hint">
+                      Photos over the limit are resized automatically (up to 40 MB). JPG, PNG and
+                      WebP uploads limit 5 MB, HEIC 10 MB. Audio up to 20 MB and video up to 100 MB.
+                    </p>
+                    {message.startsWith('Photos resized and attachments uploaded.') && (
+                      <p role="status">{message}</p>
+                    )}
                     <div className="sv1278-attachment-actions">
                       <label className="sv1278-media-add">
                         <UploadCloud size={18} />
-                        <span>{submissionBusy ? 'Uploading…' : 'Add attachments'}</span>
+                        <span>{submissionBusy ? 'Uploading…' : 'Upload files'}</span>
                         <input
                           aria-label="Add homework attachments"
                           type="file"
@@ -230,12 +238,13 @@ export function StudentHomework({ context }: { context: StudentPortalContext }) 
                       <AudioFeedbackRecorder
                         label="Record an audio attachment"
                         startText="Record audio"
+                        reviewBeforeUpload
                         disabled={
                           !submissionEditable ||
                           submissionBusy ||
                           submission.attachmentIds.length >= 4
                         }
-                        onRecording={(file) => void uploadHomeworkFiles([file])}
+                        onRecording={(file) => uploadHomeworkFiles([file])}
                         onRecordingChange={setAudioRecording}
                       />
                       {submissionBusy && (
@@ -253,7 +262,10 @@ export function StudentHomework({ context }: { context: StudentPortalContext }) 
                       {attachments
                         .filter((a) => submission.attachmentIds.includes(a.id))
                         .map((a) => (
-                          <li key={a.id}>
+                          <li key={a.id} className="sv1278-attachment-card">
+                            <span className="sv1278-attachment-name">
+                              {a.name || `Attached ${homeworkMediaKind(a.mime)}`}
+                            </span>
                             {a.url ? (
                               a.mime.startsWith('image/') ? (
                                 <a href={a.url} target="_blank" rel="noreferrer">

@@ -2,6 +2,7 @@ import { pageForView, savedPage } from './app/pageMemory';
 import './sharedShell.css';
 import './roleWorkspace.css';
 import './workspaceVisualConsistency.css';
+import './teacherPhoneLayout.css';
 import './phoneVerificationGate.css';
 import { learnerPageMap } from './app/learnerNavigation';
 import './learnerContent.css';

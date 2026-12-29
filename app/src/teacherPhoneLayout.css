@@ -1,0 +1,146 @@
+/* Keep teacher forms and navigation within the phone viewport. */
+@media (max-width: 700px) {
+  .app-shell .teacher-workspace,
+  .app-shell
+    .teacher-workspace
+    :is(
+      .tw-panel,
+      .tw-content,
+      .tw-filter,
+      .tw-class-notes,
+      .tw-homework-composer,
+      .sv1276-hw-form,
+      .tw-class-note-form
+    ) {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .app-shell .teacher-workspace .tw-tabs,
+  .app-shell .sadhana-calendar-tabs {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+    max-width: 100%;
+    gap: 4px;
+    overflow: visible;
+  }
+
+  .app-shell .teacher-workspace .tw-tabs > button,
+  .app-shell .sadhana-calendar-tabs > button {
+    min-width: 0;
+    min-height: 44px;
+    padding: 8px 6px !important;
+    justify-content: center;
+    text-align: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .app-shell .teacher-workspace .tw-tabs > button:last-child:nth-child(odd),
+  .app-shell .sadhana-calendar-tabs > button:last-child:nth-child(odd) {
+    grid-column: 1 / -1;
+  }
+
+  .app-shell .teacher-workspace :is(.tw-filter, .sv1276-hw-form, .tw-class-note-form) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-shell .teacher-workspace :is(.tw-filter, .sv1276-hw-form, .tw-class-note-form) label {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .app-shell .teacher-workspace .tw-class-note-actions {
+    grid-column: 1;
+    flex-wrap: wrap;
+  }
+
+  .app-shell .teacher-workspace .tw-section-head {
+    align-items: flex-start;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  /* iOS date controls have an intrinsic minimum width. Keep the native picker. */
+  .app-shell
+    :is(.teacher-workspace, .calendar-surface)
+    :is(input[type='date'], input[type='time']) {
+    display: block;
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    max-width: 100%;
+    min-inline-size: 0;
+    min-height: 44px;
+    font-size: 16px;
+    text-align: start;
+  }
+
+  .app-shell
+    :is(.teacher-workspace, .calendar-surface)
+    :is(input[type='date'], input[type='time'])::-webkit-date-and-time-value {
+    min-width: 0;
+    text-align: start;
+  }
+
+  /* Show every day in the selected week without horizontal scrolling. */
+  .app-shell .calendar-surface .calendar-scroll {
+    overflow: visible;
+  }
+
+  .app-shell .calendar-surface .week-grid {
+    grid-template-columns: minmax(0, 1fr);
+    min-width: 0;
+  }
+
+  .app-shell .calendar-surface .week-col {
+    display: grid;
+    grid-template-columns: 62px minmax(0, 1fr);
+    min-height: 0;
+    border-right: 0;
+    border-bottom: 1px solid #e4e9f1;
+  }
+
+  .app-shell .calendar-surface .week-head {
+    border-bottom: 0;
+    padding: 10px 4px;
+  }
+
+  .app-shell .calendar-surface .week-slot {
+    min-width: 0;
+    padding: 8px;
+    border-left: 1px solid #e4e9f1;
+  }
+
+  .app-shell .calendar-surface .calendar-event {
+    min-height: 0;
+    padding: 10px;
+    gap: 3px;
+    overflow-wrap: anywhere;
+  }
+
+  .app-shell .calendar-surface .calendar-event :is(strong, span, small) {
+    font-size: 13px;
+  }
+
+  .app-shell .calendar-surface .no-class {
+    align-self: center;
+    padding: 4px 8px;
+  }
+
+  .app-shell .sadhana-calendar-toolbar .week-controls {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .app-shell .sadhana-calendar-toolbar .week-controls strong {
+    white-space: normal;
+  }
+
+  .app-shell .sadhana-calendar-toolbar-bottom .sadhana-calendar-class-filter select {
+    width: 100% !important;
+    max-width: 100% !important;
+    min-width: 0 !important;
+  }
+}

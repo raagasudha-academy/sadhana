@@ -4,7 +4,8 @@ import type { CloudSession } from '../../CloudAuth';
 import type { InstitutionId } from '../../types';
 import type { PublishedAcademy } from './StudentAcademy';
 import type { LearnerPage } from '../../StudentHome';
-import { homeworkFileAllowed, learnerHomeworkSelectionAllowed } from '../../homeworkMediaPolicy';
+import { homeworkMimeForFile } from '../../homeworkMediaPolicy';
+import { prepareHomeworkAttachment } from '../../prepareHomeworkAttachment';
 const practiceUploadMime = (file: File) => {
   if (file.type) return file.type;
   const ext = file.name.split('.').pop()?.toLowerCase();
@@ -36,7 +37,6 @@ const ukClock = () =>
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(new Date());
-const supportedHomeworkMime = (file: File) => practiceUploadMime(file);
 export type PracticeMediaFiles = File[];
 export type StudentPortalProps = {
   cloud: CloudSession;
@@ -303,24 +303,22 @@ export function useStudentPortalController({
     homeworkObjectUrls.current.clear();
   };
   const uploadHomeworkFiles = async (files: FileList | File[] | null) => {
-    if (!files || !activeId || !selectedHomework || !submissionEditable || !submission) return;
+    if (!files || !activeId || !selectedHomework || !submissionEditable || !submission)
+      return false;
     const newFiles = Array.from(files);
     const ids = [...submission.attachmentIds];
-    const selected = attachments.filter((x) => ids.includes(x.id)).map((x) => x.mime);
-    const newMimes = newFiles.map(supportedHomeworkMime);
-    const nextTypes = [...selected, ...newMimes];
-    if (
-      !learnerHomeworkSelectionAllowed(nextTypes) ||
-      newFiles.some((file) => !homeworkFileAllowed(file))
-    ) {
-      setError('Choose up to 4 attachments. Check that each file type and size is supported.');
-      return;
+    if (ids.length + newFiles.length > 4) {
+      setError('Add up to 4 attachments. Remove a file before adding more.');
+      return false;
     }
     setSubmissionBusy(true);
     setError('');
     try {
-      for (const file of newFiles) {
-        const mime = supportedHomeworkMime(file);
+      // Prepare every file before starting uploads so an invalid selection does not partially upload.
+      const prepared: File[] = [];
+      for (const file of newFiles) prepared.push(await prepareHomeworkAttachment(file));
+      for (const file of prepared) {
+        const mime = homeworkMimeForFile(file);
         const signed = await cloud.api.beginHomeworkEvidence(
           inst,
           activeId,
@@ -341,7 +339,6 @@ export function useStudentPortalController({
           signed.key,
         );
         ids.push(confirmed.attachmentId);
-        selected.push(mime);
         const previewUrl = URL.createObjectURL(file);
         homeworkObjectUrls.current.add(previewUrl);
         setAttachments((a) => [
@@ -350,10 +347,16 @@ export function useStudentPortalController({
         ]);
       }
       setSubmission((old) => (old ? { ...old, attachmentIds: ids } : old));
-      setMessage('Attachments uploaded. Submit the homework to send them to your teacher.');
+      setMessage(
+        prepared.some((file, index) => file !== newFiles[index])
+          ? 'Photos resized and attachments uploaded. Submit the homework to send them to your teacher.'
+          : 'Attachments uploaded. Submit the homework to send them to your teacher.',
+      );
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Private media upload failed.');
       setSubmission((old) => (old ? { ...old, attachmentIds: ids } : old));
+      return false;
     } finally {
       setSubmissionBusy(false);
     }
@@ -362,6 +365,7 @@ export function useStudentPortalController({
   const openAssignment = async (id: string) => {
     if (!activeId) return;
     clearHomeworkObjectUrls();
+    setMessage('');
     setAttachments([]);
     setConfirmHomework(null);
     setError('');

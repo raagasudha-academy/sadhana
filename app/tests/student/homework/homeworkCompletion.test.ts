@@ -30,8 +30,9 @@ describe('homework completion UX', () => {
 
   it('uploads recorded audio as an attachment for submission', () => {
     expect(homework).toContain(compactSource('<AudioFeedbackRecorder'));
+    expect(homework).toContain(compactSource('reviewBeforeUpload'));
     expect(homework).toContain(
-      compactSource('onRecording={(file) => void uploadHomeworkFiles([file])}'),
+      compactSource('onRecording={(file) => uploadHomeworkFiles([file])}'),
     );
     expect(controller).toContain(compactSource('beginHomeworkEvidence('));
     expect(controller).toContain(compactSource('finishHomeworkEvidence('));

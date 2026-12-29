@@ -516,3 +516,103 @@
   opacity: 0.55;
   cursor: not-allowed;
 }
+
+/* Keep homework evidence controls readable and reachable on touch screens. */
+.sv1278-upload-note .sv1278-attachment-hint {
+  font-size: 0.875rem;
+  line-height: 1.45;
+}
+.sv1278-attachment-actions .homework-audio-recorder {
+  min-width: 0;
+}
+.sv1278-attachment-actions .homework-audio-recorder:has(audio) {
+  display: grid;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid #cbd7e7;
+  border-radius: 12px;
+  background: #fff;
+}
+.homework-audio-recorder audio,
+.sv1278-attachment-card audio,
+.sv1278-attachment-card video {
+  max-width: 100%;
+}
+.homework-audio-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.homework-audio-actions button,
+.sv1278-attachment-card button {
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid #cbd7e7;
+  border-radius: 9px;
+  background: #fff;
+  color: #244f87;
+  font: inherit;
+  cursor: pointer;
+}
+.homework-audio-actions button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.homework-audio-actions .homework-audio-attach {
+  background: #183954;
+  border-color: #183954;
+  color: #fff;
+}
+.sv1278-upload-note .sv1278-attachment-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.sv1278-attachment-name {
+  overflow-wrap: anywhere;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #344861;
+}
+.sv1278-attachment-card > audio,
+.sv1278-attachment-card > video,
+.sv1278-attachment-card > a,
+.sv1278-attachment-card > img {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.sv1278-attachment-card > button {
+  grid-column: 2;
+  grid-row: 1;
+  color: #8b3030;
+}
+@media (max-width: 700px) {
+  .sv1278-attachment-actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .sv1278-attachment-actions .sv1278-media-add,
+  .sv1278-attachment-actions .tw-audio-recorder-button {
+    min-height: 46px;
+    justify-content: center;
+    text-align: center;
+    padding: 8px;
+  }
+  .sv1278-attachment-actions .homework-audio-recorder {
+    display: contents;
+  }
+  .sv1278-attachment-actions .homework-audio-recorder:has(audio) {
+    display: grid;
+    grid-column: 1 / -1;
+  }
+  .homework-audio-actions button {
+    flex: 1 1 auto;
+  }
+  .sv1278-attachment-actions .homework-audio-recorder > span:not(:empty),
+  .sv1278-attachment-status {
+    grid-column: 1 / -1;
+  }
+}
